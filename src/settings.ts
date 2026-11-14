@@ -163,6 +163,98 @@ class SortSettingsCard extends FormattingSettingsCard {
 }
 
 /**
+ * Small multiples Card (additive, card #1137). Off by default; every sub-setting is shown only while the
+ * mode is on (visual.ts sets `visible` in getFormattingModel, which keeps the stored values). Numeric
+ * bounds mirror SM_LIMITS in multiples.ts, where saved out-of-range values are clamped again.
+ */
+function smRange(min: number, max: number): powerbi.visuals.NumUpDownFormat {
+    return {
+        minValue: { type: powerbi.visuals.ValidatorType.Min, value: min },
+        maxValue: { type: powerbi.visuals.ValidatorType.Max, value: max }
+    };
+}
+
+export class SmallMultiplesSettingsCard extends FormattingSettingsCard {
+    enabled = new formattingSettings.ToggleSwitch({
+        name: "enabled",
+        displayName: "Small multiples",
+        description: "Draw one bridge per value of the Panel field",
+        value: false
+    });
+
+    style = new formattingSettings.ItemDropdown({
+        name: "style",
+        displayName: "Look",
+        description: "How each panel draws its bridge",
+        items: [
+            { displayName: "Bars against baseline", value: "baselineBars" },
+            { displayName: "Vertical bridge grid", value: "verticalBridge" },
+            { displayName: "Horizontal ranked grid", value: "horizontalRanked" }
+        ],
+        value: { displayName: "Vertical bridge grid", value: "verticalBridge" }
+    });
+
+    columns = new formattingSettings.NumUpDown({
+        name: "columns",
+        displayName: "Columns (0 = auto)",
+        description: "Most panels per row (0 to 12); narrow cards use fewer",
+        value: 2,
+        options: smRange(0, 12)
+    });
+
+    maxPanels = new formattingSettings.NumUpDown({
+        name: "maxPanels",
+        displayName: "Max panels",
+        description: "Most panels drawn (1 to 36)",
+        value: 12,
+        options: smRange(1, 36)
+    });
+
+    independentScales = new formattingSettings.ToggleSwitch({
+        name: "independentScales",
+        displayName: "Independent scales",
+        description: "Give each panel its own value scale (off: one shared scale, bars comparable across panels)",
+        value: false
+    });
+
+    panelSort = new formattingSettings.ItemDropdown({
+        name: "panelSort",
+        displayName: "Panel order",
+        description: "Order of the panels in the grid",
+        items: [
+            { displayName: "Data order", value: "data" },
+            { displayName: "Net change (High to Low)", value: "netChange" },
+            { displayName: "End total (High to Low)", value: "endTotal" },
+            { displayName: "Panel (A-Z)", value: "alphabetical" }
+        ],
+        value: { displayName: "Data order", value: "data" }
+    });
+
+    panelOverflow = new formattingSettings.ItemDropdown({
+        name: "panelOverflow",
+        displayName: "Panels over the limit",
+        description: "Panels past Max panels: state how many are hidden, or sum them into one Other panel (additive values only)",
+        items: [
+            { displayName: "Show count of hidden panels", value: "disclose" },
+            { displayName: "Sum into Other (additive values)", value: "sumOther" }
+        ],
+        value: { displayName: "Show count of hidden panels", value: "disclose" }
+    });
+
+    topLevelSlice = this.enabled;
+    name: string = "smallMultiples";
+    displayName: string = "Small multiples";
+    slices: Array<FormattingSettingsSlice> = [
+        this.style,
+        this.columns,
+        this.maxPanels,
+        this.independentScales,
+        this.panelSort,
+        this.panelOverflow
+    ];
+}
+
+/**
  * Label Formatting Card
  */
 class LabelSettingsCard extends FormattingSettingsCard {
@@ -375,6 +467,7 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     cardSignature = new CardSignatureSettings();
     titleSettings = new TitleSettings();
     waterfallCard = new WaterfallSettingsCard();
+    smallMultiplesCard = new SmallMultiplesSettingsCard();
     sortCard = new SortSettingsCard();
     labelCard = new LabelSettingsCard();
     axisCard = new AxisSettingsCard();
@@ -404,7 +497,7 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
 
     licence = new LicenceSettings();
 
-    cards = [this.titleSettings, this.waterfallCard, this.sortCard, this.labelCard, this.axisCard, this.background,
+    cards = [this.titleSettings, this.waterfallCard, this.smallMultiplesCard, this.sortCard, this.labelCard, this.axisCard, this.background,
         this.codexTheme, this.cardSignature, this.visualBorder,
 
         this.licence

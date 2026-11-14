@@ -17,6 +17,12 @@
       "name": "variance",
       "kind": "Measure",
       "description": "Per-category variance amount"
+    },
+    {
+      "displayName": "Panel",
+      "name": "panel",
+      "kind": "Grouping",
+      "description": "Small multiples: one bridge per value (e.g. Region)"
     }
   ],
   "objects": {
@@ -617,15 +623,162 @@
           }
         }
       }
+    },
+    "smallMultiples": {
+      "displayName": "Small multiples",
+      "properties": {
+        "enabled": {
+          "displayName": "Small multiples",
+          "type": {
+            "bool": true
+          }
+        },
+        "style": {
+          "displayName": "Look",
+          "type": {
+            "enumeration": [
+              {
+                "displayName": "Bars against baseline",
+                "value": "baselineBars"
+              },
+              {
+                "displayName": "Vertical bridge grid",
+                "value": "verticalBridge"
+              },
+              {
+                "displayName": "Horizontal ranked grid",
+                "value": "horizontalRanked"
+              }
+            ]
+          }
+        },
+        "columns": {
+          "displayName": "Columns (0 = auto)",
+          "type": {
+            "numeric": true
+          }
+        },
+        "maxPanels": {
+          "displayName": "Max panels",
+          "type": {
+            "numeric": true
+          }
+        },
+        "independentScales": {
+          "displayName": "Independent scales",
+          "type": {
+            "bool": true
+          }
+        },
+        "panelSort": {
+          "displayName": "Panel order",
+          "type": {
+            "enumeration": [
+              {
+                "displayName": "Data order",
+                "value": "data"
+              },
+              {
+                "displayName": "Net change (High to Low)",
+                "value": "netChange"
+              },
+              {
+                "displayName": "End total (High to Low)",
+                "value": "endTotal"
+              },
+              {
+                "displayName": "Panel (A-Z)",
+                "value": "alphabetical"
+              }
+            ]
+          }
+        },
+        "panelOverflow": {
+          "displayName": "Panels over the limit",
+          "type": {
+            "enumeration": [
+              {
+                "displayName": "Show count of hidden panels",
+                "value": "disclose"
+              },
+              {
+                "displayName": "Sum into Other (additive values)",
+                "value": "sumOther"
+              }
+            ]
+          }
+        }
+      }
     }
   },
   "dataViewMappings": [
     {
+      "conditions": [
+        {
+          "panel": {
+            "max": 0
+          }
+        }
+      ],
       "categorical": {
         "categories": {
           "for": {
             "in": "category"
           },
+          "dataReductionAlgorithm": {
+            "top": {
+              "count": 30000
+            }
+          }
+        },
+        "values": {
+          "select": [
+            {
+              "bind": {
+                "to": "startValue"
+              }
+            },
+            {
+              "bind": {
+                "to": "variance"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "conditions": [
+        {
+          "panel": {
+            "min": 1,
+            "max": 1
+          },
+          "category": {
+            "max": 1
+          },
+          "startValue": {
+            "max": 1
+          },
+          "variance": {
+            "max": 1
+          }
+        }
+      ],
+      "categorical": {
+        "categories": {
+          "select": [
+            {
+              "for": {
+                "in": "category"
+              }
+            },
+            {
+              "for": {
+                "in": "panel"
+              }
+            }
+          ],
           "dataReductionAlgorithm": {
             "top": {
               "count": 30000
