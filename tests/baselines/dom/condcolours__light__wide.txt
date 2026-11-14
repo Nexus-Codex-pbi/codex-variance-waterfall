@@ -1,0 +1,124 @@
+<div id="host" style="width: 1024px; height: 560px; position: relative;">
+  <svg class="variance-waterfall" height="560" width="1024">
+    <rect class="wf-background" fill="rgba(255,255,255,0)" height="560" width="1024">
+    <text class="wf-title" style="font-family: "Segoe UI", sans-serif; font-size: 14px; font-weight: 700; font-style: normal; text-decoration: none; fill: rgb(0, 0, 0);" text-anchor="start" x="8" y="18">
+      "Revenue bridge FY26"
+      <title>
+        "Revenue bridge FY26"
+    <g class="chart-area" transform="translate(60.58,50)">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="943.42" y1="446" y2="446">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="943.42" y1="390.25" y2="390.25">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="943.42" y1="334.5" y2="334.5">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="943.42" y1="278.75" y2="278.75">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="943.42" y1="223" y2="223">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="943.42" y1="167.25" y2="167.25">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="943.42" y1="111.5" y2="111.5">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="943.42" y1="55.75" y2="55.75">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="943.42" y1="0" y2="0">
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="446">
+        "0.0K"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="390.25">
+        "0.2K"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="334.5">
+        "0.4K"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="278.75">
+        "0.6K"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="223">
+        "0.8K"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="167.25">
+        "1.0K"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="111.5">
+        "1.2K"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="55.75">
+        "1.4K"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="0">
+        "1.6K"
+      <line class="axis-line" stroke="#b4b2a9" stroke-width="1" x1="0" x2="0" y1="0" y2="446">
+      <line class="axis-line" stroke="#b4b2a9" stroke-width="1" x1="0" x2="943.42" y1="446" y2="446">
+      <text class="x-label" dominant-baseline="hanging" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="103.19" y="458">
+        "Budget"
+        <title>
+          "Budget"
+      <text class="x-label" dominant-baseline="hanging" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="250.6" y="458">
+        "Price"
+        <title>
+          "Price"
+      <text class="x-label" dominant-baseline="hanging" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="398.01" y="458">
+        "Mix"
+        <title>
+          "Mix"
+      <text class="x-label" dominant-baseline="hanging" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="545.42" y="458">
+        "FX"
+        <title>
+          "FX"
+      <text class="x-label" dominant-baseline="hanging" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="692.83" y="458">
+        "Volume"
+        <title>
+          "Volume"
+      <text class="x-label" dominant-baseline="hanging" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="840.24" y="458">
+        "Outturn"
+        <title>
+          "Outturn"
+      <line class="connector" opacity="0.55" stroke="#ff00aa" stroke-width="1.5" x1="147.41" x2="206.37" y1="111.5" y2="111.5">
+      <line class="connector" opacity="0.55" stroke="#ff00aa" stroke-width="1.5" x1="294.82" x2="353.78" y1="61.32" y2="61.32">
+      <line class="connector" opacity="0.55" stroke="#ff00aa" stroke-width="1.5" x1="442.23" x2="501.19" y1="49.62" y2="49.62">
+      <line class="connector" opacity="0.55" stroke="#ff00aa" stroke-width="1.5" x1="589.64" x2="648.6" y1="57.98" y2="57.98">
+      <line class="connector" opacity="0.55" stroke="#ff00aa" stroke-width="1.5" x1="737.05" x2="796.01" y1="84.46" y2="84.46">
+      <g aria-label="Budget: 1.2K" class="wf-bar" style="--wf-focus: #000000;">
+        <rect class="wf-hit" fill="transparent" height="350.5" style="pointer-events: all;" width="88.45" x="58.96" y="95.5">
+        <rect fill="url(#wf-grad-0384a3)" height="334.5" rx="3" ry="3" width="88.45" x="58.96" y="111.5">
+        <text class="bar-label" dominant-baseline="auto" fill="#000000" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="13px" style="font-weight: 700; font-style: italic; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="103.19" y="107.5">
+          "1.2K"
+      <g aria-label="Price: 0.2K" class="wf-bar" role="button" style="--wf-focus: #000000;" tabindex="0">
+        <rect class="wf-hit" fill="transparent" height="66.18" style="pointer-events: all;" width="88.45" x="206.37" y="45.33">
+        <rect fill="url(#wf-grad-2266ff)" height="50.18" rx="3" ry="3" width="88.45" x="206.37" y="61.32">
+        <text class="bar-label" dominant-baseline="auto" fill="#aa5500" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="13px" style="font-weight: 700; font-style: italic; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="250.6" y="57.32">
+          "+0.2K"
+      <g aria-label="Mix: 0K" class="wf-bar" role="button" style="--wf-focus: #000000;" tabindex="0">
+        <rect class="wf-hit" fill="transparent" height="27.71" style="pointer-events: all;" width="88.45" x="353.78" y="33.62">
+        <rect fill="url(#wf-grad-1f8a3b)" height="11.71" rx="3" ry="3" width="88.45" x="353.78" y="49.62">
+        <text class="bar-label" dominant-baseline="auto" fill="#1c7c35" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="13px" style="font-weight: 700; font-style: italic; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="398.01" y="45.62">
+          "+0.0K"
+      <g aria-label="FX: 0K" class="wf-bar" role="button" style="--wf-focus: #000000;" tabindex="0">
+        <rect class="wf-hit" fill="transparent" height="26.36" style="pointer-events: all;" width="88.45" x="501.19" y="49.62">
+        <rect fill="url(#wf-grad-663399)" height="8.36" rx="3" ry="3" width="88.45" x="501.19" y="49.62">
+        <text class="bar-label" dominant-baseline="auto" fill="#c81d6b" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="13px" style="font-weight: 700; font-style: italic; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="545.42" y="72.98">
+          "0.0K"
+      <g aria-label="Volume: -0.1K" class="wf-bar" role="button" style="--wf-focus: #000000;" tabindex="0">
+        <rect class="wf-hit" fill="transparent" height="44.48" style="pointer-events: all;" width="88.45" x="648.6" y="57.98">
+        <rect fill="url(#wf-grad-ff8800)" height="26.48" rx="3" ry="3" width="88.45" x="648.6" y="57.98">
+        <text class="bar-label" dominant-baseline="auto" fill="#c81d6b" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="13px" style="font-weight: 700; font-style: italic; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="692.83" y="99.46">
+          "-0.1K"
+      <g aria-label="Outturn: 1.3K" class="wf-bar" style="--wf-focus: #000000;">
+        <rect class="wf-hit" fill="transparent" height="377.54" style="pointer-events: all;" width="88.45" x="796.01" y="68.46">
+        <rect fill="url(#wf-grad-0384a3)" height="361.54" rx="3" ry="3" width="88.45" x="796.01" y="84.46">
+        <text class="bar-label" dominant-baseline="auto" fill="#000000" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="13px" style="font-weight: 700; font-style: italic; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="840.24" y="80.46">
+          "1.3K"
+      <defs class="wf-grads">
+        <lineargradient id="wf-grad-0384a3" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stop-color="#8ec8d6">
+          <stop offset="40%" stop-color="#0384a3">
+          <stop offset="100%" stop-color="#012831">
+        <lineargradient id="wf-grad-2266ff" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stop-color="#9cbaff">
+          <stop offset="40%" stop-color="#2266ff">
+          <stop offset="100%" stop-color="#0a1f4d">
+        <lineargradient id="wf-grad-1f8a3b" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stop-color="#9acaa7">
+          <stop offset="40%" stop-color="#1f8a3b">
+          <stop offset="100%" stop-color="#092912">
+        <lineargradient id="wf-grad-663399" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stop-color="#baa3d1">
+          <stop offset="40%" stop-color="#663399">
+          <stop offset="100%" stop-color="#1f0f2e">
+        <lineargradient id="wf-grad-ff8800" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stop-color="#ffc98c">
+          <stop offset="40%" stop-color="#ff8800">
+          <stop offset="100%" stop-color="#4d2900">
+      <text class="axis-title x-axis-title" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="12px" font-weight="600" text-anchor="middle" x="471.71" y="494">
+        "Driver"
+      <text class="axis-title y-axis-title" dominant-baseline="middle" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="12px" font-weight="600" text-anchor="middle" transform="translate(-46.58,223) rotate(-90)">
+        "Revenue"
+    <rect class="wf-border" fill="none" style="pointer-events: none; display: none;">
+  <div class="codex-card-signature codex-card-signature-tl" style="position: absolute; pointer-events: none; background: none; border-width: 4px medium medium 4px; border-style: solid none none solid; border-color: rgb(3, 132, 163) currentcolor currentcolor rgb(3, 132, 163); border-image: none; width: 52px; height: 52px; opacity: 1; filter: none; border-radius: 10px 0px 0px; top: 0px; left: 0px;">
+  <div class="codex-card-signature codex-card-signature-br" style="position: absolute; pointer-events: none; background: none; border-width: medium 4px 4px medium; border-style: none solid solid none; border-color: currentcolor rgb(3, 132, 163) rgb(3, 132, 163) currentcolor; border-image: none; width: 52px; height: 52px; opacity: 1; filter: none; border-radius: 0px 0px 10px; right: 0px; bottom: 0px;">

@@ -1,0 +1,124 @@
+<div id="host" style="width: 360px; height: 520px; position: relative;">
+  <svg class="variance-waterfall" height="520" width="360">
+    <rect class="wf-background" fill="rgba(255,255,255,0)" height="520" width="360">
+    <text class="wf-title" style="display: none;">
+    <g class="chart-area" transform="translate(18,24)">
+      <line class="axis-line" stroke="#8f8ab8" stroke-width="1" x1="0" x2="0" y1="0" y2="462">
+      <line class="axis-line" stroke="#8f8ab8" stroke-width="1" x1="0" x2="322" y1="462" y2="462">
+      <text class="x-label" dominant-baseline="hanging" fill="#8f8f98" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="51.23" y="474">
+        "Forecast"
+        <title>
+          "Forecast"
+      <text class="x-label" dominant-baseline="hanging" fill="#8f8f98" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="124.41" y="474">
+        "sub"
+        <title>
+          "sub"
+      <text class="x-label" dominant-baseline="hanging" fill="#8f8f98" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="197.59" y="474">
+        "min"
+        <title>
+          "min"
+      <text class="x-label" dominant-baseline="hanging" fill="#8f8f98" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="270.77" y="474">
+        "Actual"
+        <title>
+          "Actual"
+      <line class="connector" opacity="0.55" stroke="#8f8ab8" stroke-width="1.5" x1="73.18" x2="102.45" y1="462" y2="462">
+      <line class="connector" opacity="0.55" stroke="#8f8ab8" stroke-width="1.5" x1="146.36" x2="175.64" y1="2.28e-11" y2="2.28e-11">
+      <line class="connector" opacity="0.55" stroke="#8f8ab8" stroke-width="1.5" x1="219.55" x2="248.82" y1="0" y2="0">
+      <g aria-label="Forecast: 0" class="wf-bar" style="--wf-focus: #ffffff;">
+        <rect class="wf-hit" fill="transparent" height="12" style="pointer-events: all;" width="6.13" x="48.16" y="448">
+        <text class="bar-label" dominant-baseline="auto" fill="#ffffff" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="11px" style="font-weight: 700; font-style: normal; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="51.23" y="458">
+          "0"
+      <g aria-label="sub: 0" class="wf-bar" role="button" style="--wf-focus: #ffffff;" tabindex="0">
+        <rect class="wf-hit" fill="transparent" height="462" style="pointer-events: all;" width="43.91" x="102.45" y="2.28e-11">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="2.28e-11">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="12.24">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="24.47">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="36.71">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="48.95">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="61.18">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="73.42">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="85.66">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="97.89">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="110.13">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="122.37">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="134.61">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="146.84">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="159.08">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="171.32">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="183.55">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="195.79">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="208.03">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="220.26">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="232.5">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="244.74">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="256.97">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="269.21">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="281.45">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="293.68">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="305.92">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="318.16">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="330.39">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="342.63">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="354.87">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="367.11">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="379.34">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="391.58">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="403.82">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="416.05">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="428.29">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="440.53">
+        <rect class="wf-led" fill="#8aff2b" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="102.45" y="452.76">
+        <rect class="wf-label-backing" fill="#8aff2b" height="14" style="pointer-events: none;" width="16.55" x="116.14" y="224">
+        <text class="bar-label" dominant-baseline="central" fill="#000000" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="11px" style="font-weight: 700; font-style: normal; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="124.41" y="231">
+          "+0"
+      <g aria-label="min: 0" class="wf-bar" role="button" style="--wf-focus: #ffffff;" tabindex="0">
+        <rect class="wf-hit" fill="transparent" height="12" style="pointer-events: all;" width="12.55" x="191.32" y="-14">
+        <rect class="wf-led" fill="#8aff2b" height="2.28e-11" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(138, 255, 43), transparent) 0px 0px 9px);" width="43.91" x="175.64" y="0">
+        <text class="bar-label" dominant-baseline="auto" fill="#8aff2b" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="11px" style="font-weight: 700; font-style: normal; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="197.59" y="-4">
+          "+0"
+      <g aria-label="Actual: 0" class="wf-bar" style="--wf-focus: #ffffff;">
+        <rect class="wf-hit" fill="transparent" height="462" style="pointer-events: all;" width="43.91" x="248.82" y="0">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="0">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="12.24">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="24.47">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="36.71">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="48.95">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="61.18">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="73.42">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="85.66">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="97.89">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="110.13">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="122.37">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="134.61">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="146.84">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="159.08">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="171.32">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="183.55">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="195.79">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="208.03">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="220.26">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="232.5">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="244.74">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="256.97">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="269.21">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="281.45">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="293.68">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="305.92">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="318.16">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="330.39">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="342.63">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="354.87">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="367.11">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="379.34">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="391.58">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="403.82">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="416.05">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="428.29">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="440.53">
+        <rect class="wf-led" fill="#00d9ff" height="9.24" rx="2" ry="2" style="filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 9px);" width="43.91" x="248.82" y="452.76">
+        <rect class="wf-label-backing" fill="#00d9ff" height="14" style="pointer-events: none;" width="10.13" x="265.71" y="224">
+        <text class="bar-label" dominant-baseline="central" fill="#000000" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="11px" style="font-weight: 700; font-style: normal; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="270.77" y="231">
+          "0"
+    <rect class="wf-border" fill="none" style="pointer-events: none; display: none;">
+  <div class="codex-card-signature codex-card-signature-tl" style="position: absolute; pointer-events: none; background: none; border-width: 4px medium medium 4px; border-style: solid none none solid; border-color: rgb(0, 217, 255) currentcolor currentcolor rgb(0, 217, 255); border-image: none; width: 52px; height: 52px; opacity: 1; filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 6px); border-radius: 10px 0px 0px; top: 0px; left: 0px;">
+  <div class="codex-card-signature codex-card-signature-br" style="position: absolute; pointer-events: none; background: none; border-width: medium 4px 4px medium; border-style: none solid solid none; border-color: currentcolor rgb(0, 217, 255) rgb(0, 217, 255) currentcolor; border-image: none; width: 52px; height: 52px; opacity: 1; filter: drop-shadow(color-mix(in srgb, rgb(0, 217, 255), transparent) 0px 0px 6px); border-radius: 0px 0px 10px; right: 0px; bottom: 0px;">

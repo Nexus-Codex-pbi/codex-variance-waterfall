@@ -1,0 +1,10 @@
+<div id="host" style="width: 1024px; height: 560px; position: relative;">
+  <svg class="variance-waterfall" height="560" width="1024">
+    <rect class="wf-background" fill="rgba(255,255,255,0)" height="560" width="1024">
+    <text class="wf-title" style="display: none;">
+    <g class="chart-area">
+    <rect class="wf-border" fill="none" style="pointer-events: none; display: none;">
+    <text class="empty-message" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="14px" text-anchor="middle" x="512" y="280">
+      "Start Value has no numeric opening balance for this selection — the waterfall cannot be based."
+  <div class="codex-card-signature codex-card-signature-tl" style="position: absolute; pointer-events: none; background: none; border-width: 4px medium medium 4px; border-style: solid none none solid; border-color: rgb(143, 138, 184) currentcolor currentcolor rgb(143, 138, 184); border-image: none; width: 52px; height: 52px; opacity: 0.4; filter: none; border-radius: 10px 0px 0px; top: 0px; left: 0px;">
+  <div class="codex-card-signature codex-card-signature-br" style="position: absolute; pointer-events: none; background: none; border-width: medium 4px 4px medium; border-style: none solid solid none; border-color: currentcolor rgb(143, 138, 184) rgb(143, 138, 184) currentcolor; border-image: none; width: 52px; height: 52px; opacity: 0.4; filter: none; border-radius: 0px 0px 10px; right: 0px; bottom: 0px;">

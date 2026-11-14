@@ -1,0 +1,20 @@
+{
+ "segment-vertical": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95},
+   {"category": "Mix", "start": 1200, "variance": 42}, {"category": "FX", "start": 1200, "variance": -30}],
+   "segment": true, "objects": {}},
+ "segment-horizontal": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95},
+   {"category": "Mix", "start": 1200, "variance": 42}, {"category": "FX", "start": 1200, "variance": -30}],
+   "segment": true, "objects": {"waterfallSettings": {"orientation": "horizontal"}}},
+ "segment-battery": {"rows": [
+   {"category": "k0", "start": 100, "variance": null}, {"category": "k1", "start": 100, "variance": "n/a"},
+   {"category": "k3", "start": 100, "variance": 5}, {"category": "k4", "start": 100, "variance": -2}],
+   "segment": true, "objects": {}},
+ "segment-noend": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95}],
+   "segment": true, "objects": {"waterfallSettings": {"showEndTotal": false}}},
+ "segment-title": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95}],
+   "segment": true, "objects": {"titleSettings": {"showTitle": true, "titleText": "Revenue bridge FY26"}}}
+}

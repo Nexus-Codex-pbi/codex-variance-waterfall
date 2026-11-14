@@ -1,0 +1,156 @@
+{
+ "vertical": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95},
+   {"category": "Mix", "start": 1200, "variance": 42}, {"category": "FX", "start": 1200, "variance": -30},
+   {"category": "Freight", "start": 1200, "variance": 66}, {"category": "Rebates", "start": 1200, "variance": -12}], "objects": {}},
+ "horizontal": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95},
+   {"category": "Mix", "start": 1200, "variance": 42}, {"category": "FX", "start": 1200, "variance": -30},
+   {"category": "Freight", "start": 1200, "variance": 66}, {"category": "Rebates", "start": 1200, "variance": -12}],
+   "objects": {"waterfallSettings": {"orientation": "horizontal"}}},
+ "nostart": {"rows": [
+   {"category": "Price", "variance": 180}, {"category": "Volume", "variance": -95}, {"category": "Mix", "variance": 42},
+   {"category": "FX", "variance": -30}], "objects": {}},
+ "nostart-h": {"rows": [
+   {"category": "Price", "variance": 180}, {"category": "Volume", "variance": -95}, {"category": "Mix", "variance": 42},
+   {"category": "FX", "variance": -30}], "objects": {"waterfallSettings": {"orientation": "horizontal"}}},
+ "blank-opening": {"rows": [
+   {"category": "Price", "start": null, "variance": 5}, {"category": "Volume", "start": null, "variance": -2}], "objects": {}},
+ "text-opening": {"rows": [
+   {"category": "Price", "start": "n/a", "variance": 5}, {"category": "Volume", "start": "n/a", "variance": -2}], "objects": {}},
+ "inconsistent-opening": {"rows": [
+   {"category": "Price", "start": 100, "variance": 5}, {"category": "Volume", "start": 120, "variance": -2}], "objects": {}},
+ "sorted-other": {"rows": [
+   {"category": "c01", "start": 500, "variance": 12}, {"category": "c02", "start": 500, "variance": -40},
+   {"category": "c03", "start": 500, "variance": 7}, {"category": "c04", "start": 500, "variance": 66},
+   {"category": "c05", "start": 500, "variance": -3}, {"category": "c06", "start": 500, "variance": 25},
+   {"category": "c07", "start": 500, "variance": -18}, {"category": "c08", "start": 500, "variance": 9},
+   {"category": "c09", "start": 500, "variance": -51}, {"category": "c10", "start": 500, "variance": 2},
+   {"category": "c11", "start": 500, "variance": 31}, {"category": "c12", "start": 500, "variance": -6},
+   {"category": "c13", "start": 500, "variance": 14}, {"category": "c14", "start": 500, "variance": -22}],
+   "objects": {"sortSettings": {"sortBy": "absolute_desc", "maxCategories": 5}}},
+ "sort-category-dupes": {"rows": [
+   {"category": "North", "start": 300, "variance": 40}, {"category": "Forecast", "start": 300, "variance": -15},
+   {"category": "East", "start": 300, "variance": 22}, {"category": "North", "start": 300, "variance": -9},
+   {"category": "actual", "start": 300, "variance": 5}, {"category": "Été", "start": 300, "variance": 11}],
+   "objects": {"sortSettings": {"sortBy": "category"}}},
+ "sort-asc-h": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95},
+   {"category": "Mix", "start": 1200, "variance": 42}, {"category": "FX", "start": 1200, "variance": -30}],
+   "objects": {"sortSettings": {"sortBy": "variance_asc"}, "waterfallSettings": {"orientation": "horizontal"}}},
+ "zeros": {"rows": [
+   {"category": "A", "start": 50, "variance": 0}, {"category": "B", "start": 50, "variance": 25},
+   {"category": "C", "start": 50, "variance": 0}, {"category": "D", "start": 50, "variance": -10}], "objects": {}},
+ "battery": {"rows": [
+   {"category": "k0", "start": 100, "variance": null}, {"category": "k1", "start": 100, "variance": "n/a"},
+   {"category": "k2", "start": 100, "variance": 0}, {"category": "k3", "start": 100, "variance": 5},
+   {"category": "k4", "start": 100, "variance": -2}, {"category": "k5", "start": 100, "variance": ""},
+   {"category": "k6", "start": 100, "variance": "@@undef"}, {"category": "k7", "start": 100, "variance": "@@NaN"},
+   {"category": "k8", "start": 100, "variance": "@@Inf"}], "objects": {}},
+ "battery-h": {"rows": [
+   {"category": "k0", "start": 100, "variance": null}, {"category": "k1", "start": 100, "variance": "n/a"},
+   {"category": "k2", "start": 100, "variance": 0}, {"category": "k3", "start": 100, "variance": 5},
+   {"category": "k4", "start": 100, "variance": -2}, {"category": "k5", "start": 100, "variance": ""},
+   {"category": "k6", "start": 100, "variance": "@@undef"}, {"category": "k7", "start": 100, "variance": "@@NaN"},
+   {"category": "k8", "start": 100, "variance": "@@Inf"}], "objects": {"waterfallSettings": {"orientation": "horizontal"}}},
+ "all-unusable": {"rows": [
+   {"category": "x", "start": 100, "variance": null}, {"category": "y", "start": 100, "variance": "n/a"},
+   {"category": "z", "start": 100, "variance": ""}], "objects": {}},
+ "extreme": {"rows": [
+   {"category": "huge", "start": 1e300, "variance": 1e300}, {"category": "half", "start": 1e300, "variance": -5e299},
+   {"category": "tiny", "start": 1e300, "variance": 1e-300}, {"category": "drop", "start": 1e300, "variance": -2e300}], "objects": {}},
+ "extreme-max": {"rows": [
+   {"category": "max", "start": 0, "variance": "@@MAX"}, {"category": "back", "start": 0, "variance": "@@-MAX"},
+   {"category": "one", "start": 0, "variance": 1}], "objects": {}},
+ "extreme-overflow": {"rows": [
+   {"category": "max1", "start": 0, "variance": "@@MAX"}, {"category": "max2", "start": 0, "variance": "@@MAX"}], "objects": {}},
+ "extreme-overflow-h": {"rows": [
+   {"category": "max1", "start": 0, "variance": "@@MAX"}, {"category": "max2", "start": 0, "variance": "@@MAX"}],
+   "objects": {"waterfallSettings": {"orientation": "horizontal"}}},
+ "subnormal": {"rows": [
+   {"category": "min", "start": 0, "variance": "@@MIN"}, {"category": "sub", "start": 0, "variance": 1e-310}], "objects": {}},
+ "cancel": {"rows": [
+   {"category": "big", "start": 0, "variance": 1e16}, {"category": "one", "start": 0, "variance": 1},
+   {"category": "back", "start": 0, "variance": -1e16}], "objects": {}},
+ "condcolours": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95},
+   {"category": "Mix", "start": 1200, "variance": 42}, {"category": "FX", "start": 1200, "variance": -30}],
+   "categoryObjects": [
+     {"waterfallSettings": {"positiveColor": {"solid": {"color": "#2266ff"}}}, "labelSettings": {"valueFontColor": {"solid": {"color": "#aa5500"}}}},
+     {"waterfallSettings": {"negativeColor": {"solid": {"color": "#ff8800"}}}},
+     null,
+     {"waterfallSettings": {"negativeColor": {"solid": {"color": "#663399"}}}}],
+   "objects": {"waterfallSettings": {"quantisedMode": false, "connectorColor": {"solid": {"color": "#ff00aa"}}, "startLabel": "Budget", "endLabel": "Outturn"},
+               "labelSettings": {"valuePosition": "outside", "displayUnits": "thousands", "decimalPlaces": 1, "fontSize": 13, "italic": true},
+               "titleSettings": {"showTitle": true, "titleText": "Revenue bridge FY26"},
+               "axisSettings": {"showAxisTitles": true, "xAxisTitle": "Driver", "yAxisTitle": "Revenue"}}},
+ "explicit-h": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95},
+   {"category": "Mix", "start": 1200, "variance": 42}, {"category": "FX", "start": 1200, "variance": -30}],
+   "objects": {"waterfallSettings": {"orientation": "horizontal", "quantisedMode": false, "connectorLine": false,
+                                     "positiveColor": {"solid": {"color": "#118844"}}, "barWidth": 0.9},
+               "labelSettings": {"valuePosition": "inside", "bold": false},
+               "axisSettings": {"showGridlines": false, "showAxisTitles": true, "xAxisTitle": "Revenue", "yAxisTitle": "Driver"},
+               "titleSettings": {"showTitle": true, "titleText": "Centred title", "titleAlign": "center"}}},
+ "labels-off": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95}],
+   "objects": {"labelSettings": {"showValues": false}, "axisSettings": {"showAxisLabels": false}}},
+ "noend": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95}],
+   "objects": {"waterfallSettings": {"showEndTotal": false}}},
+ "model-format": {"rows": [
+   {"category": "Price", "start": 125000, "variance": 18000.5}, {"category": "Volume", "start": 125000, "variance": -9500.25},
+   {"category": "Mix", "start": 125000, "variance": 4200}],
+   "formats": {"variance": "$#,0.00;($#,0.00)", "startValue": "$#,0.00;($#,0.00)"}, "objects": {"labelSettings": {"decimalPlaces": 2}}},
+ "percent-format": {"rows": [
+   {"category": "Price", "start": 0.5, "variance": 0.12}, {"category": "Volume", "start": 0.5, "variance": -0.05}],
+   "formats": {"variance": "0.0%", "startValue": "0.0%"}, "objects": {}},
+ "codex-dark": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95}],
+   "objects": {"codexTheme": {"mode": "dark"}}},
+ "codex-retired-neon": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95}],
+   "objects": {"codexTheme": {"mode": "neon"}}},
+ "background": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95}],
+   "objects": {"background": {"backgroundColor": {"solid": {"color": "#1d2a44"}}, "transparency": 0}}},
+ "long-labels": {"rows": [
+   {"category": "Price realisation across the enterprise portfolio", "start": 900, "variance": 120},
+   {"category": "Volume shortfall in regional distribution partners", "start": 900, "variance": -75},
+   {"category": "Product mix", "start": 900, "variance": 18}], "objects": {}},
+ "many-cats": {"rows": [
+   {"category": "m01", "start": 0, "variance": 5}, {"category": "m02", "start": 0, "variance": -3}, {"category": "m03", "start": 0, "variance": 8},
+   {"category": "m04", "start": 0, "variance": -1}, {"category": "m05", "start": 0, "variance": 4}, {"category": "m06", "start": 0, "variance": -6},
+   {"category": "m07", "start": 0, "variance": 2}, {"category": "m08", "start": 0, "variance": 9}, {"category": "m09", "start": 0, "variance": -4},
+   {"category": "m10", "start": 0, "variance": 3}, {"category": "m11", "start": 0, "variance": -2}, {"category": "m12", "start": 0, "variance": 7},
+   {"category": "m13", "start": 0, "variance": -5}, {"category": "m14", "start": 0, "variance": 1}, {"category": "m15", "start": 0, "variance": 6},
+   {"category": "m16", "start": 0, "variance": -7}, {"category": "m17", "start": 0, "variance": 2}, {"category": "m18", "start": 0, "variance": -1}],
+   "objects": {"sortSettings": {"maxCategories": 30}}},
+ "empty": {"rows": [], "noDataView": true, "objects": {}},
+ "nocat": {"rows": [{"start": 100, "variance": 5}, {"start": 100, "variance": -2}], "objects": {}},
+ "novariance": {"rows": [{"category": "Price", "start": 100}, {"category": "Volume", "start": 100}], "objects": {}},
+ "novalues": {"rows": [{"category": "Price"}, {"category": "Volume"}], "noValues": true, "objects": {}},
+ "zerorows": {"rows": [{"category": "Price", "start": 100, "variance": 5}], "zeroRows": true, "objects": {}},
+ "two-category": {"rows": [
+   {"category": "Price", "category2": "North", "start": 400, "variance": 20}, {"category": "Price", "category2": "South", "start": 400, "variance": -8},
+   {"category": "Volume", "category2": "North", "start": 400, "variance": 11}, {"category": "Volume", "category2": "South", "start": 400, "variance": -4}],
+   "objects": {}},
+ "two-variance": {"rows": [
+   {"category": "Price", "start": 400, "variance": 20, "variance2": 7}, {"category": "Volume", "start": 400, "variance": -8, "variance2": 3}],
+   "objects": {}},
+ "two-start": {"rows": [
+   {"category": "Price", "start": 400, "start2": 900, "variance": 20}, {"category": "Volume", "start": 400, "start2": 900, "variance": -8}],
+   "objects": {}},
+ "licence-blocked": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95}],
+   "licencePlans": {"isLicenseInfoAvailable": true, "isLicenseUnsupportedEnv": false, "plans": []}, "objects": {}},
+ "licence-absent": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95}],
+   "noLicenseManager": true, "objects": {}},
+ "licence-unsupported": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95}],
+   "licencePlans": {"isLicenseInfoAvailable": true, "isLicenseUnsupportedEnv": true, "plans": []}, "objects": {}},
+ "hc-yellow": {"rows": [
+   {"category": "Price", "start": 1200, "variance": 180}, {"category": "Volume", "start": 1200, "variance": -95},
+   {"category": "Mix", "start": 1200, "variance": 42}], "hcForeground": "#ffff00", "hcBackground": "#000000", "objects": {}}
+}

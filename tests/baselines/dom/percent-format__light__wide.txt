@@ -1,0 +1,148 @@
+<div id="host" style="width: 1024px; height: 560px; position: relative;">
+  <svg class="variance-waterfall" height="560" width="1024">
+    <rect class="wf-background" fill="rgba(255,255,255,0)" height="560" width="1024">
+    <text class="wf-title" style="display: none;">
+    <g class="chart-area" transform="translate(38.02,24)">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="965.98" y1="502" y2="502">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="965.98" y1="424.77" y2="424.77">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="965.98" y1="347.54" y2="347.54">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="965.98" y1="270.31" y2="270.31">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="965.98" y1="193.08" y2="193.08">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="965.98" y1="115.85" y2="115.85">
+      <line class="grid-line" stroke="#e8e2d3" stroke-width="0.5" x1="0" x2="965.98" y1="38.62" y2="38.62">
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="502">
+        "0%"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="424.77">
+        "10%"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="347.54">
+        "20%"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="270.31">
+        "30%"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="193.08">
+        "40%"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="115.85">
+        "50%"
+      <text class="y-tick" dominant-baseline="central" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="end" x="-8" y="38.62">
+        "60%"
+      <line class="axis-line" stroke="#b4b2a9" stroke-width="1" x1="0" x2="0" y1="0" y2="502">
+      <line class="axis-line" stroke="#b4b2a9" stroke-width="1" x1="0" x2="965.98" y1="502" y2="502">
+      <text class="x-label" dominant-baseline="hanging" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="153.68" y="514">
+        "Forecast"
+        <title>
+          "Forecast"
+      <text class="x-label" dominant-baseline="hanging" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="373.22" y="514">
+        "Price"
+        <title>
+          "Price"
+      <text class="x-label" dominant-baseline="hanging" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="592.76" y="514">
+        "Volume"
+        <title>
+          "Volume"
+      <text class="x-label" dominant-baseline="hanging" fill="#595959" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="10px" style="font-weight: 400; font-style: normal; text-decoration: none;" text-anchor="middle" x="812.31" y="514">
+        "Actual"
+        <title>
+          "Actual"
+      <line class="connector" opacity="0.55" stroke="#5b5b74" stroke-width="1.5" x1="219.54" x2="307.36" y1="115.85" y2="115.85">
+      <line class="connector" opacity="0.55" stroke="#5b5b74" stroke-width="1.5" x1="439.08" x2="526.9" y1="23.17" y2="23.17">
+      <line class="connector" opacity="0.55" stroke="#5b5b74" stroke-width="1.5" x1="658.63" x2="746.44" y1="61.78" y2="61.78">
+      <g aria-label="Forecast: 50%" class="wf-bar" style="--wf-focus: #000000;">
+        <rect class="wf-hit" fill="transparent" height="386.15" style="pointer-events: all;" width="131.73" x="87.82" y="115.85">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="115.85">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="128.01">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="140.17">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="152.33">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="164.49">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="176.65">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="188.81">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="200.97">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="213.13">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="225.3">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="237.46">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="249.62">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="261.78">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="273.94">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="286.1">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="298.26">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="310.42">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="322.58">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="334.75">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="346.91">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="359.07">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="371.23">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="383.39">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="395.55">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="407.71">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="419.87">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="432.03">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="444.19">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="456.36">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="468.52">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="480.68">
+        <rect class="wf-led" fill="#0384a3" height="9.16" rx="2" ry="2" width="131.73" x="87.82" y="492.84">
+        <rect class="wf-label-backing" fill="#0384a3" height="14" style="pointer-events: none;" width="26.24" x="140.66" y="301.92">
+        <text class="bar-label" dominant-baseline="central" fill="#000000" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="11px" style="font-weight: 700; font-style: normal; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="153.68" y="308.92">
+          "50%"
+      <g aria-label="Price: 12%" class="wf-bar" role="button" style="--wf-focus: #000000;" tabindex="0">
+        <rect class="wf-hit" fill="transparent" height="92.68" style="pointer-events: all;" width="131.73" x="307.36" y="23.17">
+        <rect class="wf-led" fill="#1f8a3b" height="10.67" rx="2" ry="2" width="131.73" x="307.36" y="23.17">
+        <rect class="wf-led" fill="#1f8a3b" height="10.67" rx="2" ry="2" width="131.73" x="307.36" y="36.84">
+        <rect class="wf-led" fill="#1f8a3b" height="10.67" rx="2" ry="2" width="131.73" x="307.36" y="50.51">
+        <rect class="wf-led" fill="#1f8a3b" height="10.67" rx="2" ry="2" width="131.73" x="307.36" y="64.17">
+        <rect class="wf-led" fill="#1f8a3b" height="10.67" rx="2" ry="2" width="131.73" x="307.36" y="77.84">
+        <rect class="wf-led" fill="#1f8a3b" height="10.67" rx="2" ry="2" width="131.73" x="307.36" y="91.51">
+        <rect class="wf-led" fill="#1f8a3b" height="10.67" rx="2" ry="2" width="131.73" x="307.36" y="105.18">
+        <rect class="wf-label-backing" fill="#1f8a3b" height="14" style="pointer-events: none;" width="32.66" x="356.99" y="62.51">
+        <text class="bar-label" dominant-baseline="central" fill="#000000" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="11px" style="font-weight: 700; font-style: normal; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="373.22" y="69.51">
+          "+12%"
+      <g aria-label="Volume: -5%" class="wf-bar" role="button" style="--wf-focus: #000000;" tabindex="0">
+        <rect class="wf-hit" fill="transparent" height="38.62" style="pointer-events: all;" width="131.73" x="526.9" y="23.17">
+        <rect class="wf-led" fill="#c81d6b" height="10.87" rx="2" ry="2" width="131.73" x="526.9" y="23.17">
+        <rect class="wf-led" fill="#c81d6b" height="10.87" rx="2" ry="2" width="131.73" x="526.9" y="37.04">
+        <rect class="wf-led" fill="#c81d6b" height="10.87" rx="2" ry="2" width="131.73" x="526.9" y="50.91">
+        <rect class="wf-label-backing" fill="#c81d6b" height="14" style="pointer-events: none;" width="23.78" x="580.98" y="35.48">
+        <text class="bar-label" dominant-baseline="central" fill="#ffffff" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="11px" style="font-weight: 700; font-style: normal; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="592.76" y="42.48">
+          "-5%"
+      <g aria-label="Actual: 57%" class="wf-bar" style="--wf-focus: #000000;">
+        <rect class="wf-hit" fill="transparent" height="440.22" style="pointer-events: all;" width="131.73" x="746.44" y="61.78">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="61.78">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="74.1">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="86.41">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="98.72">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="111.03">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="123.34">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="135.65">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="147.97">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="160.28">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="172.59">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="184.9">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="197.21">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="209.52">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="221.83">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="234.15">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="246.46">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="258.77">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="271.08">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="283.39">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="295.7">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="308.02">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="320.33">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="332.64">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="344.95">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="357.26">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="369.57">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="381.88">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="394.2">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="406.51">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="418.82">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="431.13">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="443.44">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="455.75">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="468.07">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="480.38">
+        <rect class="wf-led" fill="#0384a3" height="9.31" rx="2" ry="2" width="131.73" x="746.44" y="492.69">
+        <rect class="wf-label-backing" fill="#0384a3" height="14" style="pointer-events: none;" width="26.24" x="799.29" y="274.89">
+        <text class="bar-label" dominant-baseline="central" fill="#000000" font-family="Segoe UI, Tahoma, Geneva, Verdana, sans-serif" font-size="11px" style="font-weight: 700; font-style: normal; text-decoration: none; font-feature-settings: "tnum";" text-anchor="middle" x="812.31" y="281.89">
+          "57%"
+    <rect class="wf-border" fill="none" style="pointer-events: none; display: none;">
+  <div class="codex-card-signature codex-card-signature-tl" style="position: absolute; pointer-events: none; background: none; border-width: 4px medium medium 4px; border-style: solid none none solid; border-color: rgb(3, 132, 163) currentcolor currentcolor rgb(3, 132, 163); border-image: none; width: 52px; height: 52px; opacity: 1; filter: none; border-radius: 10px 0px 0px; top: 0px; left: 0px;">
+  <div class="codex-card-signature codex-card-signature-br" style="position: absolute; pointer-events: none; background: none; border-width: medium 4px 4px medium; border-style: none solid solid none; border-color: currentcolor rgb(3, 132, 163) rgb(3, 132, 163) currentcolor; border-image: none; width: 52px; height: 52px; opacity: 1; filter: none; border-radius: 0px 0px 10px; right: 0px; bottom: 0px;">
