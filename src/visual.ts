@@ -37,6 +37,8 @@ import { resolveCodexTheme, neonColorFor, neonFilter, forcedInk, forcedChrome, i
 import { settle } from "./shared/motion";
 import { applyHighContrast, statusGlyph, HighContrastResolved } from "./shared/highContrast";
 import { LicenseGate } from "./shared/licensing";
+import { buildMultiples, resolveSmSettings, MultiplesModel, PanelInput } from "./multiples";
+import { renderMultiples, renderConfigState, SmMarkDatum, SmPalette } from "./multiplesRenderers";
 
 type Selection<T extends d3Selection.BaseType> = d3Selection.Selection<T, unknown, null, undefined>;
 
@@ -129,6 +131,18 @@ export class Visual implements IVisual {
     private destroyed = false;
     private removeListeners: Array<() => void> = [];
 
+    // ─── Small multiples (card #1137) ──────────────────────────
+    // An HTML layer created on first use and removed (with its own listeners)
+    // whenever the single-chart path draws, so a report that never turns the
+    // mode on never carries it.
+    private smRoot: HTMLDivElement | null = null;
+    private smRemoveListeners: Array<() => void> = [];
+    private smCatCol: powerbi.DataViewCategoryColumn | null = null;
+    private smPanelCol: powerbi.DataViewCategoryColumn | null = null;
+    private smModel: MultiplesModel | null = null;
+    private smIds = new Map<string, ISelectionId>();
+    private smFormat: (v: number) => string = v => String(v);
+    private smKeyboardTip = false;
 
     constructor(options: VisualConstructorOptions) {
 
@@ -153,6 +167,7 @@ export class Visual implements IVisual {
 
         // Context menu on right-click
         this.listen("contextmenu", (e: MouseEvent) => {
+            if (this.inSmallMultiples(e)) return;
             e.preventDefault();
             if (this.host.allowInteractions === false) return;
             const bar = this.findBarFromEvent(e);
@@ -191,6 +206,7 @@ export class Visual implements IVisual {
 
         // Tooltip on bar hover
         this.listen("mousemove", (e: MouseEvent) => {
+            if (this.inSmallMultiples(e)) return;
             const bar = this.findBarFromEvent(e);
             if (bar) {
                 const items: VisualTooltipDataItem[] = [
@@ -215,6 +231,7 @@ export class Visual implements IVisual {
 
         // Cross-filtering on bar click
         this.listen("click", (e: MouseEvent) => {
+            if (this.inSmallMultiples(e)) return;
             if (this.host.allowInteractions === false) return;
             const bar = this.findBarFromEvent(e);
             if (bar && bar.selectionId) {
@@ -225,6 +242,7 @@ export class Visual implements IVisual {
             }
         });
         this.listen("keydown", (e: KeyboardEvent) => {
+            if (this.inSmallMultiples(e)) return;
             if (this.host.allowInteractions === false) return;
             const bar = this.findBarFromEvent(e);
             if ((e.key === "Enter" || e.key === " ") && bar?.selectionId) {
@@ -682,6 +700,14 @@ export class Visual implements IVisual {
             this.fitText(this.titleEl.node() as SVGTextElement, Math.max(0, width - 16));
         } else {
             this.titleEl.style("display", "none");
+        }
+
+        // ─── Small multiples (card #1137): dispatched BEFORE the single-chart
+        // path, which it never re-enters. Without a bound Panel field and with
+        // the mode off this returns false and removes nothing but its own layer.
+        if (this.dispatchSmallMultiples(options, dataView, width, height, titleH, rb ? rb.width : 0)) {
+            this.eventService.renderingFinished(options);
+            return;
         }
 
         // Validate data
@@ -1780,6 +1806,405 @@ export class Visual implements IVisual {
         }
     }
 
+    // ─── Small multiples (card #1137) ──────────────────────────────
+
+    /** True when an event comes from the Small multiples layer (the legacy listeners stand aside). */
+    private inSmallMultiples(e: Event): boolean {
+        return !!this.smRoot && this.smRoot.contains(e.target as Node);
+    }
+
+    private smText(key: string, fallback: string): string {
+        return this.localizationManager.getDisplayName(key) || fallback;
+    }
+
+    private isEditMode(options: VisualUpdateOptions): boolean {
+        return options.viewMode === powerbi.ViewMode.Edit || options.viewMode === powerbi.ViewMode.InFocusEdit;
+    }
+
+    /**
+     * Decide the path. Returns false (single chart) only when the mode is off AND no Panel field is
+     * bound. Otherwise this draws either a stated configuration state or the panels and returns true;
+     * the caller fires the one renderingFinished, and an exception reaches update()'s catch.
+     */
+    private dispatchSmallMultiples(options: VisualUpdateOptions, dataView: DataView | undefined,
+        width: number, height: number, titleH: number, inset: number): boolean {
+        const sm = this.formattingSettings.smallMultiplesCard;
+        // A persisted non-boolean (e.g. "bogus") is truthy; only a real `true` turns the mode on.
+        const enabled = sm.enabled.value === true;
+        const categories = dataView?.categorical?.categories || [];
+        const panelCol = categories.find(c => !!c.source?.roles?.["panel"]) || null;
+        if (!enabled && !panelCol) {
+            this.removeSmRoot();
+            return false;
+        }
+        const root = this.ensureSmRoot(width, height, titleH, inset);
+        this.smModel = null;
+        this.smIds.clear();
+        this.smCatCol = null;
+        this.smPanelCol = null;
+        const edit = this.isEditMode(options);
+        const family = "Segoe UI, Tahoma, Geneva, Verdana, sans-serif";
+        const ink = this.isHighContrast ? this.colorPalette.foreground.value : this.surfaceInk;
+        const muted = this.isHighContrast ? this.colorPalette.foreground.value : mutedInk(this.surfaceInk, this.surfaceHex);
+        const state = (message: string, hint: string | null) => renderConfigState(root, message, edit ? hint : null, family, ink, muted);
+        if (!enabled) {
+            state(this.smText("SM_State_PanelOff", "Small multiples are turned off, so the Panel field is not drawn."),
+                this.smText("SM_Hint_PanelOff", "Turn on Small multiples in the format pane to draw one bridge per Panel value, or remove the Panel field."));
+            return true;
+        }
+        if (!panelCol) {
+            state(this.smText("SM_State_NoPanel", "Small multiples needs a Panel field."),
+                this.smText("SM_Hint_NoPanel", "Add a field to Panel to draw one bridge per value, or turn Small multiples off in the format pane."));
+            return true;
+        }
+        const catCol = categories.find(c => !!c.source?.roles?.["category"]) || null;
+        let startCol: powerbi.DataViewValueColumn | null = null;
+        let varianceCol: powerbi.DataViewValueColumn | null = null;
+        for (const col of dataView?.categorical?.values || []) {
+            const roles = col.source.roles;
+            if (roles && roles["startValue"]) startCol = col;
+            if (roles && roles["variance"]) varianceCol = col;
+        }
+        if (!catCol || !varianceCol || !catCol.values.length || !panelCol.values.length) {
+            state(this.localizationManager.getDisplayName("Empty_Title")
+                || "Add Category, Start Value, and Variance fields to build the waterfall.", null);
+            return true;
+        }
+        this.renderSmallMultiples(root, options, catCol, panelCol, startCol, varianceCol,
+            Math.max(0, width - 2 * inset), Math.max(0, height - titleH - inset));
+        return true;
+    }
+
+    private ensureSmRoot(width: number, height: number, titleH: number, inset: number): HTMLDivElement {
+        if (!this.smRoot) {
+            const root = document.createElement("div");
+            root.className = "wf-sm";
+            this.target.insertBefore(root, (this.svg.node() as SVGSVGElement).nextSibling);
+            this.smRoot = root;
+            this.attachSmListeners(root);
+        }
+        const root = this.smRoot;
+        while (root.firstChild) root.removeChild(root.firstChild);
+        root.style.left = `${inset}px`;
+        root.style.top = `${titleH}px`;
+        root.style.width = `${Math.max(0, width - 2 * inset)}px`;
+        root.style.height = `${Math.max(0, height - titleH - inset)}px`;
+        return root;
+    }
+
+    private removeSmRoot(): void {
+        if (!this.smRoot) return;
+        this.smRemoveListeners.forEach(remove => remove());
+        this.smRemoveListeners = [];
+        if (this.smKeyboardTip) this.tooltipService.hide({ isTouchEvent: false, immediately: true });
+        this.smKeyboardTip = false;
+        this.smRoot.remove();
+        this.smRoot = null;
+        this.smModel = null;
+        this.smIds.clear();
+        this.smCatCol = null;
+        this.smPanelCol = null;
+    }
+
+    private renderSmallMultiples(root: HTMLDivElement, options: VisualUpdateOptions,
+        catCol: powerbi.DataViewCategoryColumn, panelCol: powerbi.DataViewCategoryColumn,
+        startCol: powerbi.DataViewValueColumn | null, varianceCol: powerbi.DataViewValueColumn,
+        width: number, height: number): void {
+        this.smCatCol = catCol;
+        this.smPanelCol = panelCol;
+        this.modelFormat = (varianceCol.source.format || (startCol && startCol.source.format)) || null;
+        this.hostLocale = this.host.locale || undefined;
+
+        const wf = this.formattingSettings.waterfallCard;
+        const sort = this.formattingSettings.sortCard;
+        const lbl = this.formattingSettings.labelCard;
+        const ax = this.formattingSettings.axisCard;
+        const sm = this.formattingSettings.smallMultiplesCard;
+        const codex = this.codex;
+
+        // The single chart's colour resolution, repeated for this path (it never shares state with it).
+        const positiveColor = wf.positiveColor.value.value !== POSITIVE_COLOR_DEFAULT ? wf.positiveColor.value.value : directionColor(1, this.theme);
+        const negativeColor = wf.negativeColor.value.value !== NEGATIVE_COLOR_DEFAULT ? wf.negativeColor.value.value : directionColor(-1, this.theme);
+        const totalColor = wf.totalColor.value.value !== TOTAL_COLOR_DEFAULT ? wf.totalColor.value.value : accentToken(this.theme);
+        const setConnector = wf.connectorColor.value.value;
+        const connectorDefault = surfaceTokens(this.theme).muted;
+        const connectorColor = setConnector === CONNECTOR_COLOR_DEFAULT
+            ? connectorDefault
+            : forcedChrome(setConnector, connectorDefault, codex, false);
+        const displayUnits = String(lbl.displayUnits.value?.value || "auto");
+        const decimalPlaces = clamp(lbl.decimalPlaces.value ?? 0, 0, 6);
+        this.currentDisplayUnits = displayUnits;
+        this.currentDecimalPlaces = decimalPlaces;
+        this.smFormat = (v: number) => this.formatMeasure(v, displayUnits, decimalPlaces);
+
+        const hc = this.isHighContrast;
+        const hcFg = this.colorPalette.foreground.value;
+        const hcBg = this.colorPalette.background.value;
+        const surface = this.surfaceHex;
+        const palette: SmPalette = {
+            positive: positiveColor, negative: negativeColor, total: totalColor, connector: connectorColor,
+            text: this.surfaceInk, muted: mutedInk(this.surfaceInk, surface), baseline: this.surfaceInk,
+            track: surfaceTokens(this.theme).track, surface, hc, hcFg, hcBg,
+            stepColor: (kind, rowIndex) => {
+                const base = kind === "positive" ? positiveColor : negativeColor;
+                const instance = rowIndex >= 0 ? catCol.objects?.[rowIndex] : undefined;
+                const rule = instance && dataViewObjects.getFillColor(instance, {
+                    objectName: "waterfallSettings", propertyName: kind === "positive" ? "positiveColor" : "negativeColor"
+                });
+                return rule || base;
+            },
+            soften: (hex: string) => mix(hex, surface, 0.55),
+        };
+        const fontSize = clamp(lbl.fontSize.value || 11, 6, 30);
+        const fonts = {
+            family: lbl.fontFamily.value || "Segoe UI, Tahoma, Geneva, Verdana, sans-serif",
+            titleSize: Math.min(30, fontSize + 1),
+            valueSize: fontSize,
+            valueWeight: lbl.bold.value ? "700" : "400",
+            axisSize: clamp(ax.axisLabelFontSize.value || 10, 6, 30),
+        };
+
+        const settings = resolveSmSettings({
+            style: sm.style.value?.value, columns: sm.columns.value, maxPanels: sm.maxPanels.value,
+            independentScales: sm.independentScales.value, panelSort: sm.panelSort.value?.value,
+            panelOverflow: sm.panelOverflow.value?.value, maxCategories: sort.maxCategories.value,
+        });
+        const blank = this.smText("SM_Blank", "(Blank)");
+        const otherLabel = this.localizationManager.getDisplayName("Overflow_Other") || "Other";
+        const input: PanelInput = {
+            categoryValues: catCol.values as unknown[],
+            panelValues: panelCol.values as unknown[],
+            startValues: startCol ? startCol.values as unknown[] : null,
+            varianceValues: varianceCol.values as unknown[],
+            blankLabel: blank,
+            otherLabel,
+            startLabel: wf.startLabel.value || "Forecast",
+            endLabel: wf.endLabel.value || "Actual",
+        };
+        const model = buildMultiples(input, settings);
+        this.smModel = model;
+        // Auto display units abbreviate per value: 1,200 and 1,297 both print "1K", which would state a
+        // panel's opening and closing as equal while its change reads +97. Panel headers must not do
+        // that, so under Auto the precision rises (up to 2 places) until every panel's endpoints read
+        // apart, and units drop to None if that is still not enough. An explicit unit is never changed.
+        if (displayUnits === "auto") {
+            // Only abbreviated values (K/M/B) carry extra places; 900 stays "900".
+            const withPlaces = (places: number) => (v: number) =>
+                this.formatMeasure(v, "auto", unitScale(v, "auto").divisor > 1 ? places : decimalPlaces);
+            const lies = (fmt: (v: number) => string) => model.panels.some(p => p.status === "ok" && p.net !== 0
+                && fmt(p.opening) === fmt(p.closing));
+            let places = decimalPlaces;
+            while (lies(withPlaces(places)) && places < Math.min(6, decimalPlaces + 2)) places++;
+            const raised = withPlaces(places);
+            if (lies(raised)) this.smFormat = (v: number) => this.formatMeasure(v, "none", decimalPlaces);
+            else if (places !== decimalPlaces) this.smFormat = raised;
+        }
+        const format = this.smFormat;
+
+        const edit = this.isEditMode(options);
+        const notices: string[] = [];
+        if (model.panels.length > 1) {
+            notices.push(settings.independentScales
+                ? this.smText("SM_Note_Independent", "Independent scales: each panel has its own scale, so compare shapes, not bar lengths.")
+                : this.smText("SM_Note_Shared", "One shared scale: bar lengths compare across panels."));
+        }
+        if (model.omittedPanels > 0) {
+            notices.push(`${model.omittedPanels} of ${model.totalPanels} panels not shown (Max panels ${settings.maxPanels}).`);
+            if (edit) notices.push(this.smText("SM_Hint_Overflow", "Raise Max panels in the format pane, or sum the rest into Other when the values add up."));
+        }
+        if (model.summedPanels > 0) {
+            notices.push(`${model.summedPanels} panels summed into Other (additive values).`);
+        }
+        if (model.unusableRows > 0) {
+            const n = model.unusableRows;
+            notices.push(`${n} ${n === 1 ? "row" : "rows"} omitted - no numeric value; totals are partial`);
+        }
+
+        const allow = this.host.allowInteractions !== false;
+        const text = {
+            noOpening: this.smText("SM_Panel_NoOpening", "No numeric opening balance for this panel."),
+            inconsistentOpening: this.smText("SM_Panel_Inconsistent", "Start Value differs within this panel, so it has no single opening balance."),
+            overflow: this.smText("SM_Panel_Overflow", "Totals in this panel are too large to draw."),
+            otherIncomplete: this.smText("SM_Panel_OtherIncomplete", "Not summed: a hidden panel has no valid opening balance."),
+            hiddenLevels: (n: number) => `${n} more ${n === 1 ? "step" : "steps"} not drawn; the header shows the full change.`,
+            partialPanel: this.smText("SM_Panel_Partial", "Some rows have no numeric value; totals are partial."),
+            independentMarker: this.smText("SM_Own_Scale", "own scale"),
+            blank,
+            otherPanel: (n: number) => `${otherLabel} (${n} panels)`,
+            panelGroup: (label: string, summary: string) => `${label}: ${summary}`,
+            selectPanel: (label: string) => `Select panel ${label}`,
+        };
+        // The layer's own padding (style/visual.less .wf-sm: 6px 8px 8px) is not drawing room.
+        renderMultiples({
+            root, width: Math.max(0, width - 16), height: Math.max(0, height - 14), model, settings, barWidthRatio: clamp(wf.barWidth.value, 0.1, 1.0),
+            palette, fonts, format, notices, text,
+            selectable: d => allow && !!this.smIdFor(d),
+            ariaLabel: d => this.smAriaLabel(d),
+        });
+    }
+
+    /** Identity of a mark: (category row, panel row) for a delivered step, the panel's own identity for a
+     *  panel title, none for anchors, Other steps and the Other panel. Built from the ROW, never a caption. */
+    private smIdFor(d: SmMarkDatum): ISelectionId | null {
+        const catCol = this.smCatCol, panelCol = this.smPanelCol;
+        if (!catCol || !panelCol || d.panel.isOther) return null;
+        const row = d.step ? d.step.rowIndex : d.level ? d.level.rowIndex : -2;
+        let key: string;
+        if (row === -2) key = `p${d.panel.firstRow}`;
+        else if (row >= 0) key = `r${row}`;
+        else return null;
+        let id = this.smIds.get(key);
+        if (!id) {
+            const builder = this.host.createSelectionIdBuilder();
+            id = row === -2
+                ? builder.withCategory(panelCol, d.panel.firstRow).createSelectionId()
+                : builder.withCategory(catCol, row).withCategory(panelCol, row).createSelectionId();
+            this.smIds.set(key, id);
+        }
+        return id;
+    }
+
+    private smPanelName(d: SmMarkDatum): string {
+        return d.panel.isOther
+            ? `${this.localizationManager.getDisplayName("Overflow_Other") || "Other"} (${d.panel.otherCount} panels)`
+            : (d.panel.label ?? this.smText("SM_Blank", "(Blank)"));
+    }
+
+    private smSigned(v: number): string {
+        return (v > 0 ? "+" : "") + this.smFormat(v);
+    }
+
+    private smTooltipItems(d: SmMarkDatum): VisualTooltipDataItem[] {
+        const f = this.smFormat;
+        const items: VisualTooltipDataItem[] = [{ displayName: this.smText("SM_Tip_Panel", "Panel"), value: this.smPanelName(d) }];
+        if (d.step) {
+            const s = d.step;
+            if (s.kind === "start" || s.kind === "end") {
+                items.push({ displayName: s.label, value: f(s.value) });
+            } else {
+                items.push({ displayName: s.label, value: this.smSigned(s.value) });
+                items.push({ displayName: "Running Total", value: f(s.cumEnd) });
+                if (s.kind === "other") items.push({ displayName: this.smText("SM_Tip_Folded", "Steps in Other"), value: String(s.folded) });
+            }
+        } else if (d.level) {
+            const l = d.level;
+            items.push({ displayName: l.label, value: l.level === null ? this.smText("SM_Tip_NoValue", "No numeric value") : f(l.level) });
+            if (l.delta !== null) items.push({ displayName: this.smText("SM_Tip_Change", "Change"), value: this.smSigned(l.delta) });
+            if (l.partial) items.push({ displayName: this.smText("SM_Tip_Note", "Note"), value: this.smText("SM_Tip_Partial", "An earlier step has no numeric value; this level is partial") });
+        } else if (d.panel.status === "ok") {
+            items.push({ displayName: "Opening", value: f(d.panel.opening) });
+            items.push({ displayName: "Closing", value: f(d.panel.closing) });
+            items.push({ displayName: this.smText("SM_Tip_Change", "Change"), value: this.smSigned(d.panel.net) });
+        }
+        return items;
+    }
+
+    private smAriaLabel(d: SmMarkDatum): string {
+        return this.smTooltipItems(d).map(i => `${i.displayName}: ${i.value}`).join(", ");
+    }
+
+    private smDatumFrom(e: Event): { datum: SmMarkDatum; el: Element; title: boolean } | null {
+        const el = (e.target as Element)?.closest?.(".wf-sm-mark, .wf-sm-title");
+        if (!el || !this.smRoot || !this.smRoot.contains(el)) return null;
+        const datum = d3Selection.select<Element, SmMarkDatum>(el).datum();
+        return datum ? { datum, el, title: el.classList.contains("wf-sm-title") } : null;
+    }
+
+    private smShowTip(d: SmMarkDatum, x: number, y: number): void {
+        const id = this.smIdFor(d);
+        this.tooltipService.show({
+            coordinates: [x, y], isTouchEvent: false,
+            dataItems: this.smTooltipItems(d), identities: id ? [id] : []
+        });
+    }
+
+    private attachSmListeners(root: HTMLDivElement): void {
+        const on = <K extends keyof HTMLElementEventMap>(type: K, handler: (event: HTMLElementEventMap[K]) => void) => {
+            root.addEventListener(type, handler);
+            this.smRemoveListeners.push(() => root.removeEventListener(type, handler));
+        };
+        on("click", (e: MouseEvent) => {
+            if (this.host.allowInteractions === false) return;
+            const hit = this.smDatumFrom(e);
+            const id = hit ? this.smIdFor(hit.datum) : null;
+            if (id) {
+                this.selectionManager.select(id, e.ctrlKey || e.metaKey);
+            } else if (!hit) {
+                this.selectionManager.clear();
+            }
+        });
+        on("contextmenu", (e: MouseEvent) => {
+            e.preventDefault();
+            if (this.host.allowInteractions === false) return;
+            const hit = this.smDatumFrom(e);
+            const id = hit ? this.smIdFor(hit.datum) : null;
+            this.selectionManager.showContextMenu(id || {}, { x: e.clientX, y: e.clientY });
+        });
+        on("mousemove", (e: MouseEvent) => {
+            const hit = this.smDatumFrom(e);
+            if (hit && !hit.title) {
+                this.smKeyboardTip = false;
+                this.smShowTip(hit.datum, e.clientX, e.clientY);
+            } else if (!this.smKeyboardTip) {
+                this.tooltipService.hide({ isTouchEvent: false, immediately: false });
+            }
+        });
+        on("mouseleave", () => {
+            if (!this.smKeyboardTip) this.tooltipService.hide({ isTouchEvent: false, immediately: false });
+        });
+        on("focusin", (e: FocusEvent) => {
+            const hit = this.smDatumFrom(e);
+            if (!hit || hit.title) return;
+            const box = hit.el.getBoundingClientRect();
+            this.smKeyboardTip = true;
+            this.smShowTip(hit.datum, box.x + box.width / 2, box.y);
+        });
+        on("focusout", () => {
+            if (!this.smKeyboardTip) return;
+            this.smKeyboardTip = false;
+            this.tooltipService.hide({ isTouchEvent: false, immediately: true });
+        });
+        on("keydown", (e: KeyboardEvent) => {
+            const hit = this.smDatumFrom(e);
+            // Escape is consumed ONLY when it dismisses local state (the keyboard tooltip).
+            if (e.key === "Escape") {
+                if (this.smKeyboardTip) {
+                    e.preventDefault();
+                    this.smKeyboardTip = false;
+                    this.tooltipService.hide({ isTouchEvent: false, immediately: true });
+                }
+                return;
+            }
+            if (!hit) return;
+            const allow = this.host.allowInteractions !== false;
+            const id = this.smIdFor(hit.datum);
+            if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && allow) {
+                e.preventDefault();
+                const box = hit.el.getBoundingClientRect();
+                this.selectionManager.showContextMenu(id || {}, { x: box.x, y: box.bottom });
+                return;
+            }
+            if (hit.title) return; // a native <button>: Enter/Space arrive as click
+            if ((e.key === "Enter" || e.key === " ") && id && allow) {
+                e.preventDefault();
+                this.selectionManager.select(id, e.ctrlKey || e.metaKey);
+                return;
+            }
+            const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+            const edge = e.key === "Home" ? "first" : e.key === "End" ? "last" : null;
+            if (!step && !edge) return;
+            const plot = hit.el.closest("svg.wf-sm-plot");
+            if (!plot) return;
+            const marks = Array.from(plot.querySelectorAll<SVGGElement>(".wf-sm-mark"));
+            const at = marks.indexOf(hit.el as SVGGElement);
+            const next = edge === "first" ? 0 : edge === "last" ? marks.length - 1 : Math.max(0, Math.min(marks.length - 1, at + step));
+            e.preventDefault();
+            if (next === at) return;
+            marks.forEach((m, k) => m.setAttribute("tabindex", k === next ? "0" : "-1"));
+            marks[next].focus();
+        });
+    }
+
     /** Render empty state message */
     private renderEmpty(width: number, height: number, message?: string): void {
         // Muted card signature on the landing/empty state (§4).
@@ -1827,6 +2252,7 @@ export class Visual implements IVisual {
         this.tooltipService.hide({ isTouchEvent: false, immediately: true });
         this.cornerSignature?.destroy();
         this.cornerSignature = null;
+        this.removeSmRoot();
         this.svg.remove();
     }
 
@@ -1835,6 +2261,18 @@ export class Visual implements IVisual {
      */
     public getFormattingModel(): powerbi.visuals.FormattingModel {
         this.formattingSettings.codexTheme.reveal();
+        // Small multiples: its settings show only while the mode is on (hidden values are kept); while
+        // it is on, the single-chart Orientation and Sort By (inactive in panels) step aside, and the
+        // Horizontal ranked look, which always ranks by net change, drops Panel order.
+        const fs = this.formattingSettings;
+        const sm = fs.smallMultiplesCard;
+        const on = sm.enabled.value === true;
+        sm.slices.forEach(slice => { slice.visible = on; });
+        if (on) {
+            sm.panelSort.visible = String(sm.style.value?.value) !== "horizontalRanked";
+            fs.waterfallCard.orientation.visible = false;
+            fs.sortCard.sortBy.visible = false;
+        }
         return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
     }
 }

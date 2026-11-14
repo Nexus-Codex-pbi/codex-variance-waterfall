@@ -1,0 +1,3919 @@
+{
+ "sm-vertical": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": 210,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -180,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 66,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 35,
+    "start": 640
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 48,
+    "start": 640
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": -22,
+    "start": 640
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9,
+    "start": 640
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true
+   }
+  }
+ },
+ "sm-baseline": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": 210,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -180,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 66,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 35,
+    "start": 640
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 48,
+    "start": 640
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": -22,
+    "start": 640
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9,
+    "start": 640
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "baselineBars"
+   }
+  }
+ },
+ "sm-horizontal": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": 210,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -180,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 66,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 35,
+    "start": 640
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 48,
+    "start": 640
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": -22,
+    "start": 640
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9,
+    "start": 640
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "horizontalRanked"
+   }
+  }
+ },
+ "sm-independent": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "Large",
+    "variance": 9000,
+    "start": 120000
+   },
+   {
+    "category": "Volume",
+    "panel": "Large",
+    "variance": -4000,
+    "start": 120000
+   },
+   {
+    "category": "Mix",
+    "panel": "Large",
+    "variance": 2500,
+    "start": 120000
+   },
+   {
+    "category": "FX",
+    "panel": "Large",
+    "variance": -1200,
+    "start": 120000
+   },
+   {
+    "category": "Price",
+    "panel": "Small",
+    "variance": 40,
+    "start": 300
+   },
+   {
+    "category": "Volume",
+    "panel": "Small",
+    "variance": -12,
+    "start": 300
+   },
+   {
+    "category": "Mix",
+    "panel": "Small",
+    "variance": 9,
+    "start": 300
+   },
+   {
+    "category": "FX",
+    "panel": "Small",
+    "variance": -3,
+    "start": 300
+   },
+   {
+    "category": "Price",
+    "panel": "Mid",
+    "variance": 600,
+    "start": 8000
+   },
+   {
+    "category": "Volume",
+    "panel": "Mid",
+    "variance": -250,
+    "start": 8000
+   },
+   {
+    "category": "Mix",
+    "panel": "Mid",
+    "variance": 90,
+    "start": 8000
+   },
+   {
+    "category": "FX",
+    "panel": "Mid",
+    "variance": -40,
+    "start": 8000
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "independentScales": true,
+    "columns": 3
+   }
+  }
+ },
+ "sm-shared-mixed": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "Large",
+    "variance": 9000,
+    "start": 120000
+   },
+   {
+    "category": "Volume",
+    "panel": "Large",
+    "variance": -4000,
+    "start": 120000
+   },
+   {
+    "category": "Mix",
+    "panel": "Large",
+    "variance": 2500,
+    "start": 120000
+   },
+   {
+    "category": "FX",
+    "panel": "Large",
+    "variance": -1200,
+    "start": 120000
+   },
+   {
+    "category": "Price",
+    "panel": "Small",
+    "variance": 40,
+    "start": 300
+   },
+   {
+    "category": "Volume",
+    "panel": "Small",
+    "variance": -12,
+    "start": 300
+   },
+   {
+    "category": "Mix",
+    "panel": "Small",
+    "variance": 9,
+    "start": 300
+   },
+   {
+    "category": "FX",
+    "panel": "Small",
+    "variance": -3,
+    "start": 300
+   },
+   {
+    "category": "Price",
+    "panel": "Mid",
+    "variance": 600,
+    "start": 8000
+   },
+   {
+    "category": "Volume",
+    "panel": "Mid",
+    "variance": -250,
+    "start": 8000
+   },
+   {
+    "category": "Mix",
+    "panel": "Mid",
+    "variance": 90,
+    "start": 8000
+   },
+   {
+    "category": "FX",
+    "panel": "Mid",
+    "variance": -40,
+    "start": 8000
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "columns": 3
+   }
+  }
+ },
+ "sm-at-limit": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "P00",
+    "variance": 1,
+    "start": 100
+   },
+   {
+    "category": "Volume",
+    "panel": "P00",
+    "variance": 0,
+    "start": 100
+   },
+   {
+    "category": "Mix",
+    "panel": "P00",
+    "variance": 2,
+    "start": 100
+   },
+   {
+    "category": "FX",
+    "panel": "P00",
+    "variance": -1,
+    "start": 100
+   },
+   {
+    "category": "Price",
+    "panel": "P01",
+    "variance": 2,
+    "start": 101
+   },
+   {
+    "category": "Volume",
+    "panel": "P01",
+    "variance": -1,
+    "start": 101
+   },
+   {
+    "category": "Mix",
+    "panel": "P01",
+    "variance": 2,
+    "start": 101
+   },
+   {
+    "category": "FX",
+    "panel": "P01",
+    "variance": -1,
+    "start": 101
+   },
+   {
+    "category": "Price",
+    "panel": "P02",
+    "variance": 3,
+    "start": 102
+   },
+   {
+    "category": "Volume",
+    "panel": "P02",
+    "variance": -2,
+    "start": 102
+   },
+   {
+    "category": "Mix",
+    "panel": "P02",
+    "variance": 2,
+    "start": 102
+   },
+   {
+    "category": "FX",
+    "panel": "P02",
+    "variance": -1,
+    "start": 102
+   },
+   {
+    "category": "Price",
+    "panel": "P03",
+    "variance": 4,
+    "start": 103
+   },
+   {
+    "category": "Volume",
+    "panel": "P03",
+    "variance": 0,
+    "start": 103
+   },
+   {
+    "category": "Mix",
+    "panel": "P03",
+    "variance": 2,
+    "start": 103
+   },
+   {
+    "category": "FX",
+    "panel": "P03",
+    "variance": -1,
+    "start": 103
+   },
+   {
+    "category": "Price",
+    "panel": "P04",
+    "variance": 5,
+    "start": 104
+   },
+   {
+    "category": "Volume",
+    "panel": "P04",
+    "variance": -1,
+    "start": 104
+   },
+   {
+    "category": "Mix",
+    "panel": "P04",
+    "variance": 2,
+    "start": 104
+   },
+   {
+    "category": "FX",
+    "panel": "P04",
+    "variance": -1,
+    "start": 104
+   },
+   {
+    "category": "Price",
+    "panel": "P05",
+    "variance": 6,
+    "start": 105
+   },
+   {
+    "category": "Volume",
+    "panel": "P05",
+    "variance": -2,
+    "start": 105
+   },
+   {
+    "category": "Mix",
+    "panel": "P05",
+    "variance": 2,
+    "start": 105
+   },
+   {
+    "category": "FX",
+    "panel": "P05",
+    "variance": -1,
+    "start": 105
+   },
+   {
+    "category": "Price",
+    "panel": "P06",
+    "variance": 7,
+    "start": 106
+   },
+   {
+    "category": "Volume",
+    "panel": "P06",
+    "variance": 0,
+    "start": 106
+   },
+   {
+    "category": "Mix",
+    "panel": "P06",
+    "variance": 2,
+    "start": 106
+   },
+   {
+    "category": "FX",
+    "panel": "P06",
+    "variance": -1,
+    "start": 106
+   },
+   {
+    "category": "Price",
+    "panel": "P07",
+    "variance": 8,
+    "start": 107
+   },
+   {
+    "category": "Volume",
+    "panel": "P07",
+    "variance": -1,
+    "start": 107
+   },
+   {
+    "category": "Mix",
+    "panel": "P07",
+    "variance": 2,
+    "start": 107
+   },
+   {
+    "category": "FX",
+    "panel": "P07",
+    "variance": -1,
+    "start": 107
+   },
+   {
+    "category": "Price",
+    "panel": "P08",
+    "variance": 9,
+    "start": 108
+   },
+   {
+    "category": "Volume",
+    "panel": "P08",
+    "variance": -2,
+    "start": 108
+   },
+   {
+    "category": "Mix",
+    "panel": "P08",
+    "variance": 2,
+    "start": 108
+   },
+   {
+    "category": "FX",
+    "panel": "P08",
+    "variance": -1,
+    "start": 108
+   },
+   {
+    "category": "Price",
+    "panel": "P09",
+    "variance": 10,
+    "start": 109
+   },
+   {
+    "category": "Volume",
+    "panel": "P09",
+    "variance": 0,
+    "start": 109
+   },
+   {
+    "category": "Mix",
+    "panel": "P09",
+    "variance": 2,
+    "start": 109
+   },
+   {
+    "category": "FX",
+    "panel": "P09",
+    "variance": -1,
+    "start": 109
+   },
+   {
+    "category": "Price",
+    "panel": "P10",
+    "variance": 11,
+    "start": 110
+   },
+   {
+    "category": "Volume",
+    "panel": "P10",
+    "variance": -1,
+    "start": 110
+   },
+   {
+    "category": "Mix",
+    "panel": "P10",
+    "variance": 2,
+    "start": 110
+   },
+   {
+    "category": "FX",
+    "panel": "P10",
+    "variance": -1,
+    "start": 110
+   },
+   {
+    "category": "Price",
+    "panel": "P11",
+    "variance": 12,
+    "start": 111
+   },
+   {
+    "category": "Volume",
+    "panel": "P11",
+    "variance": -2,
+    "start": 111
+   },
+   {
+    "category": "Mix",
+    "panel": "P11",
+    "variance": 2,
+    "start": 111
+   },
+   {
+    "category": "FX",
+    "panel": "P11",
+    "variance": -1,
+    "start": 111
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "maxPanels": 12,
+    "columns": 4
+   }
+  }
+ },
+ "sm-disclose": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "P00",
+    "variance": 1,
+    "start": 100
+   },
+   {
+    "category": "Volume",
+    "panel": "P00",
+    "variance": 0,
+    "start": 100
+   },
+   {
+    "category": "Mix",
+    "panel": "P00",
+    "variance": 2,
+    "start": 100
+   },
+   {
+    "category": "FX",
+    "panel": "P00",
+    "variance": -1,
+    "start": 100
+   },
+   {
+    "category": "Price",
+    "panel": "P01",
+    "variance": 2,
+    "start": 101
+   },
+   {
+    "category": "Volume",
+    "panel": "P01",
+    "variance": -1,
+    "start": 101
+   },
+   {
+    "category": "Mix",
+    "panel": "P01",
+    "variance": 2,
+    "start": 101
+   },
+   {
+    "category": "FX",
+    "panel": "P01",
+    "variance": -1,
+    "start": 101
+   },
+   {
+    "category": "Price",
+    "panel": "P02",
+    "variance": 3,
+    "start": 102
+   },
+   {
+    "category": "Volume",
+    "panel": "P02",
+    "variance": -2,
+    "start": 102
+   },
+   {
+    "category": "Mix",
+    "panel": "P02",
+    "variance": 2,
+    "start": 102
+   },
+   {
+    "category": "FX",
+    "panel": "P02",
+    "variance": -1,
+    "start": 102
+   },
+   {
+    "category": "Price",
+    "panel": "P03",
+    "variance": 4,
+    "start": 103
+   },
+   {
+    "category": "Volume",
+    "panel": "P03",
+    "variance": 0,
+    "start": 103
+   },
+   {
+    "category": "Mix",
+    "panel": "P03",
+    "variance": 2,
+    "start": 103
+   },
+   {
+    "category": "FX",
+    "panel": "P03",
+    "variance": -1,
+    "start": 103
+   },
+   {
+    "category": "Price",
+    "panel": "P04",
+    "variance": 5,
+    "start": 104
+   },
+   {
+    "category": "Volume",
+    "panel": "P04",
+    "variance": -1,
+    "start": 104
+   },
+   {
+    "category": "Mix",
+    "panel": "P04",
+    "variance": 2,
+    "start": 104
+   },
+   {
+    "category": "FX",
+    "panel": "P04",
+    "variance": -1,
+    "start": 104
+   },
+   {
+    "category": "Price",
+    "panel": "P05",
+    "variance": 6,
+    "start": 105
+   },
+   {
+    "category": "Volume",
+    "panel": "P05",
+    "variance": -2,
+    "start": 105
+   },
+   {
+    "category": "Mix",
+    "panel": "P05",
+    "variance": 2,
+    "start": 105
+   },
+   {
+    "category": "FX",
+    "panel": "P05",
+    "variance": -1,
+    "start": 105
+   },
+   {
+    "category": "Price",
+    "panel": "P06",
+    "variance": 7,
+    "start": 106
+   },
+   {
+    "category": "Volume",
+    "panel": "P06",
+    "variance": 0,
+    "start": 106
+   },
+   {
+    "category": "Mix",
+    "panel": "P06",
+    "variance": 2,
+    "start": 106
+   },
+   {
+    "category": "FX",
+    "panel": "P06",
+    "variance": -1,
+    "start": 106
+   },
+   {
+    "category": "Price",
+    "panel": "P07",
+    "variance": 8,
+    "start": 107
+   },
+   {
+    "category": "Volume",
+    "panel": "P07",
+    "variance": -1,
+    "start": 107
+   },
+   {
+    "category": "Mix",
+    "panel": "P07",
+    "variance": 2,
+    "start": 107
+   },
+   {
+    "category": "FX",
+    "panel": "P07",
+    "variance": -1,
+    "start": 107
+   },
+   {
+    "category": "Price",
+    "panel": "P08",
+    "variance": 9,
+    "start": 108
+   },
+   {
+    "category": "Volume",
+    "panel": "P08",
+    "variance": -2,
+    "start": 108
+   },
+   {
+    "category": "Mix",
+    "panel": "P08",
+    "variance": 2,
+    "start": 108
+   },
+   {
+    "category": "FX",
+    "panel": "P08",
+    "variance": -1,
+    "start": 108
+   },
+   {
+    "category": "Price",
+    "panel": "P09",
+    "variance": 10,
+    "start": 109
+   },
+   {
+    "category": "Volume",
+    "panel": "P09",
+    "variance": 0,
+    "start": 109
+   },
+   {
+    "category": "Mix",
+    "panel": "P09",
+    "variance": 2,
+    "start": 109
+   },
+   {
+    "category": "FX",
+    "panel": "P09",
+    "variance": -1,
+    "start": 109
+   },
+   {
+    "category": "Price",
+    "panel": "P10",
+    "variance": 11,
+    "start": 110
+   },
+   {
+    "category": "Volume",
+    "panel": "P10",
+    "variance": -1,
+    "start": 110
+   },
+   {
+    "category": "Mix",
+    "panel": "P10",
+    "variance": 2,
+    "start": 110
+   },
+   {
+    "category": "FX",
+    "panel": "P10",
+    "variance": -1,
+    "start": 110
+   },
+   {
+    "category": "Price",
+    "panel": "P11",
+    "variance": 12,
+    "start": 111
+   },
+   {
+    "category": "Volume",
+    "panel": "P11",
+    "variance": -2,
+    "start": 111
+   },
+   {
+    "category": "Mix",
+    "panel": "P11",
+    "variance": 2,
+    "start": 111
+   },
+   {
+    "category": "FX",
+    "panel": "P11",
+    "variance": -1,
+    "start": 111
+   },
+   {
+    "category": "Price",
+    "panel": "P12",
+    "variance": 13,
+    "start": 112
+   },
+   {
+    "category": "Volume",
+    "panel": "P12",
+    "variance": 0,
+    "start": 112
+   },
+   {
+    "category": "Mix",
+    "panel": "P12",
+    "variance": 2,
+    "start": 112
+   },
+   {
+    "category": "FX",
+    "panel": "P12",
+    "variance": -1,
+    "start": 112
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "maxPanels": 12,
+    "columns": 4
+   }
+  }
+ },
+ "sm-sumother": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "P00",
+    "variance": 1,
+    "start": 100
+   },
+   {
+    "category": "Volume",
+    "panel": "P00",
+    "variance": 0,
+    "start": 100
+   },
+   {
+    "category": "Mix",
+    "panel": "P00",
+    "variance": 2,
+    "start": 100
+   },
+   {
+    "category": "FX",
+    "panel": "P00",
+    "variance": -1,
+    "start": 100
+   },
+   {
+    "category": "Price",
+    "panel": "P01",
+    "variance": 2,
+    "start": 101
+   },
+   {
+    "category": "Volume",
+    "panel": "P01",
+    "variance": -1,
+    "start": 101
+   },
+   {
+    "category": "Mix",
+    "panel": "P01",
+    "variance": 2,
+    "start": 101
+   },
+   {
+    "category": "FX",
+    "panel": "P01",
+    "variance": -1,
+    "start": 101
+   },
+   {
+    "category": "Price",
+    "panel": "P02",
+    "variance": 3,
+    "start": 102
+   },
+   {
+    "category": "Volume",
+    "panel": "P02",
+    "variance": -2,
+    "start": 102
+   },
+   {
+    "category": "Mix",
+    "panel": "P02",
+    "variance": 2,
+    "start": 102
+   },
+   {
+    "category": "FX",
+    "panel": "P02",
+    "variance": -1,
+    "start": 102
+   },
+   {
+    "category": "Price",
+    "panel": "P03",
+    "variance": 4,
+    "start": 103
+   },
+   {
+    "category": "Volume",
+    "panel": "P03",
+    "variance": 0,
+    "start": 103
+   },
+   {
+    "category": "Mix",
+    "panel": "P03",
+    "variance": 2,
+    "start": 103
+   },
+   {
+    "category": "FX",
+    "panel": "P03",
+    "variance": -1,
+    "start": 103
+   },
+   {
+    "category": "Price",
+    "panel": "P04",
+    "variance": 5,
+    "start": 104
+   },
+   {
+    "category": "Volume",
+    "panel": "P04",
+    "variance": -1,
+    "start": 104
+   },
+   {
+    "category": "Mix",
+    "panel": "P04",
+    "variance": 2,
+    "start": 104
+   },
+   {
+    "category": "FX",
+    "panel": "P04",
+    "variance": -1,
+    "start": 104
+   },
+   {
+    "category": "Price",
+    "panel": "P05",
+    "variance": 6,
+    "start": 105
+   },
+   {
+    "category": "Volume",
+    "panel": "P05",
+    "variance": -2,
+    "start": 105
+   },
+   {
+    "category": "Mix",
+    "panel": "P05",
+    "variance": 2,
+    "start": 105
+   },
+   {
+    "category": "FX",
+    "panel": "P05",
+    "variance": -1,
+    "start": 105
+   },
+   {
+    "category": "Price",
+    "panel": "P06",
+    "variance": 7,
+    "start": 106
+   },
+   {
+    "category": "Volume",
+    "panel": "P06",
+    "variance": 0,
+    "start": 106
+   },
+   {
+    "category": "Mix",
+    "panel": "P06",
+    "variance": 2,
+    "start": 106
+   },
+   {
+    "category": "FX",
+    "panel": "P06",
+    "variance": -1,
+    "start": 106
+   },
+   {
+    "category": "Price",
+    "panel": "P07",
+    "variance": 8,
+    "start": 107
+   },
+   {
+    "category": "Volume",
+    "panel": "P07",
+    "variance": -1,
+    "start": 107
+   },
+   {
+    "category": "Mix",
+    "panel": "P07",
+    "variance": 2,
+    "start": 107
+   },
+   {
+    "category": "FX",
+    "panel": "P07",
+    "variance": -1,
+    "start": 107
+   },
+   {
+    "category": "Price",
+    "panel": "P08",
+    "variance": 9,
+    "start": 108
+   },
+   {
+    "category": "Volume",
+    "panel": "P08",
+    "variance": -2,
+    "start": 108
+   },
+   {
+    "category": "Mix",
+    "panel": "P08",
+    "variance": 2,
+    "start": 108
+   },
+   {
+    "category": "FX",
+    "panel": "P08",
+    "variance": -1,
+    "start": 108
+   },
+   {
+    "category": "Price",
+    "panel": "P09",
+    "variance": 10,
+    "start": 109
+   },
+   {
+    "category": "Volume",
+    "panel": "P09",
+    "variance": 0,
+    "start": 109
+   },
+   {
+    "category": "Mix",
+    "panel": "P09",
+    "variance": 2,
+    "start": 109
+   },
+   {
+    "category": "FX",
+    "panel": "P09",
+    "variance": -1,
+    "start": 109
+   },
+   {
+    "category": "Price",
+    "panel": "P10",
+    "variance": 11,
+    "start": 110
+   },
+   {
+    "category": "Volume",
+    "panel": "P10",
+    "variance": -1,
+    "start": 110
+   },
+   {
+    "category": "Mix",
+    "panel": "P10",
+    "variance": 2,
+    "start": 110
+   },
+   {
+    "category": "FX",
+    "panel": "P10",
+    "variance": -1,
+    "start": 110
+   },
+   {
+    "category": "Price",
+    "panel": "P11",
+    "variance": 12,
+    "start": 111
+   },
+   {
+    "category": "Volume",
+    "panel": "P11",
+    "variance": -2,
+    "start": 111
+   },
+   {
+    "category": "Mix",
+    "panel": "P11",
+    "variance": 2,
+    "start": 111
+   },
+   {
+    "category": "FX",
+    "panel": "P11",
+    "variance": -1,
+    "start": 111
+   },
+   {
+    "category": "Price",
+    "panel": "P12",
+    "variance": 13,
+    "start": 112
+   },
+   {
+    "category": "Volume",
+    "panel": "P12",
+    "variance": 0,
+    "start": 112
+   },
+   {
+    "category": "Mix",
+    "panel": "P12",
+    "variance": 2,
+    "start": 112
+   },
+   {
+    "category": "FX",
+    "panel": "P12",
+    "variance": -1,
+    "start": 112
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "maxPanels": 12,
+    "columns": 4,
+    "panelOverflow": "sumOther"
+   }
+  }
+ },
+ "sm-many": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "P00",
+    "variance": 1,
+    "start": 100
+   },
+   {
+    "category": "Volume",
+    "panel": "P00",
+    "variance": 0,
+    "start": 100
+   },
+   {
+    "category": "Mix",
+    "panel": "P00",
+    "variance": 2,
+    "start": 100
+   },
+   {
+    "category": "FX",
+    "panel": "P00",
+    "variance": -1,
+    "start": 100
+   },
+   {
+    "category": "Price",
+    "panel": "P01",
+    "variance": 2,
+    "start": 101
+   },
+   {
+    "category": "Volume",
+    "panel": "P01",
+    "variance": -1,
+    "start": 101
+   },
+   {
+    "category": "Mix",
+    "panel": "P01",
+    "variance": 2,
+    "start": 101
+   },
+   {
+    "category": "FX",
+    "panel": "P01",
+    "variance": -1,
+    "start": 101
+   },
+   {
+    "category": "Price",
+    "panel": "P02",
+    "variance": 3,
+    "start": 102
+   },
+   {
+    "category": "Volume",
+    "panel": "P02",
+    "variance": -2,
+    "start": 102
+   },
+   {
+    "category": "Mix",
+    "panel": "P02",
+    "variance": 2,
+    "start": 102
+   },
+   {
+    "category": "FX",
+    "panel": "P02",
+    "variance": -1,
+    "start": 102
+   },
+   {
+    "category": "Price",
+    "panel": "P03",
+    "variance": 4,
+    "start": 103
+   },
+   {
+    "category": "Volume",
+    "panel": "P03",
+    "variance": 0,
+    "start": 103
+   },
+   {
+    "category": "Mix",
+    "panel": "P03",
+    "variance": 2,
+    "start": 103
+   },
+   {
+    "category": "FX",
+    "panel": "P03",
+    "variance": -1,
+    "start": 103
+   },
+   {
+    "category": "Price",
+    "panel": "P04",
+    "variance": 5,
+    "start": 104
+   },
+   {
+    "category": "Volume",
+    "panel": "P04",
+    "variance": -1,
+    "start": 104
+   },
+   {
+    "category": "Mix",
+    "panel": "P04",
+    "variance": 2,
+    "start": 104
+   },
+   {
+    "category": "FX",
+    "panel": "P04",
+    "variance": -1,
+    "start": 104
+   },
+   {
+    "category": "Price",
+    "panel": "P05",
+    "variance": 6,
+    "start": 105
+   },
+   {
+    "category": "Volume",
+    "panel": "P05",
+    "variance": -2,
+    "start": 105
+   },
+   {
+    "category": "Mix",
+    "panel": "P05",
+    "variance": 2,
+    "start": 105
+   },
+   {
+    "category": "FX",
+    "panel": "P05",
+    "variance": -1,
+    "start": 105
+   },
+   {
+    "category": "Price",
+    "panel": "P06",
+    "variance": 7,
+    "start": 106
+   },
+   {
+    "category": "Volume",
+    "panel": "P06",
+    "variance": 0,
+    "start": 106
+   },
+   {
+    "category": "Mix",
+    "panel": "P06",
+    "variance": 2,
+    "start": 106
+   },
+   {
+    "category": "FX",
+    "panel": "P06",
+    "variance": -1,
+    "start": 106
+   },
+   {
+    "category": "Price",
+    "panel": "P07",
+    "variance": 8,
+    "start": 107
+   },
+   {
+    "category": "Volume",
+    "panel": "P07",
+    "variance": -1,
+    "start": 107
+   },
+   {
+    "category": "Mix",
+    "panel": "P07",
+    "variance": 2,
+    "start": 107
+   },
+   {
+    "category": "FX",
+    "panel": "P07",
+    "variance": -1,
+    "start": 107
+   },
+   {
+    "category": "Price",
+    "panel": "P08",
+    "variance": 9,
+    "start": 108
+   },
+   {
+    "category": "Volume",
+    "panel": "P08",
+    "variance": -2,
+    "start": 108
+   },
+   {
+    "category": "Mix",
+    "panel": "P08",
+    "variance": 2,
+    "start": 108
+   },
+   {
+    "category": "FX",
+    "panel": "P08",
+    "variance": -1,
+    "start": 108
+   },
+   {
+    "category": "Price",
+    "panel": "P09",
+    "variance": 10,
+    "start": 109
+   },
+   {
+    "category": "Volume",
+    "panel": "P09",
+    "variance": 0,
+    "start": 109
+   },
+   {
+    "category": "Mix",
+    "panel": "P09",
+    "variance": 2,
+    "start": 109
+   },
+   {
+    "category": "FX",
+    "panel": "P09",
+    "variance": -1,
+    "start": 109
+   },
+   {
+    "category": "Price",
+    "panel": "P10",
+    "variance": 11,
+    "start": 110
+   },
+   {
+    "category": "Volume",
+    "panel": "P10",
+    "variance": -1,
+    "start": 110
+   },
+   {
+    "category": "Mix",
+    "panel": "P10",
+    "variance": 2,
+    "start": 110
+   },
+   {
+    "category": "FX",
+    "panel": "P10",
+    "variance": -1,
+    "start": 110
+   },
+   {
+    "category": "Price",
+    "panel": "P11",
+    "variance": 12,
+    "start": 111
+   },
+   {
+    "category": "Volume",
+    "panel": "P11",
+    "variance": -2,
+    "start": 111
+   },
+   {
+    "category": "Mix",
+    "panel": "P11",
+    "variance": 2,
+    "start": 111
+   },
+   {
+    "category": "FX",
+    "panel": "P11",
+    "variance": -1,
+    "start": 111
+   },
+   {
+    "category": "Price",
+    "panel": "P12",
+    "variance": 13,
+    "start": 112
+   },
+   {
+    "category": "Volume",
+    "panel": "P12",
+    "variance": 0,
+    "start": 112
+   },
+   {
+    "category": "Mix",
+    "panel": "P12",
+    "variance": 2,
+    "start": 112
+   },
+   {
+    "category": "FX",
+    "panel": "P12",
+    "variance": -1,
+    "start": 112
+   },
+   {
+    "category": "Price",
+    "panel": "P13",
+    "variance": 14,
+    "start": 113
+   },
+   {
+    "category": "Volume",
+    "panel": "P13",
+    "variance": -1,
+    "start": 113
+   },
+   {
+    "category": "Mix",
+    "panel": "P13",
+    "variance": 2,
+    "start": 113
+   },
+   {
+    "category": "FX",
+    "panel": "P13",
+    "variance": -1,
+    "start": 113
+   },
+   {
+    "category": "Price",
+    "panel": "P14",
+    "variance": 15,
+    "start": 114
+   },
+   {
+    "category": "Volume",
+    "panel": "P14",
+    "variance": -2,
+    "start": 114
+   },
+   {
+    "category": "Mix",
+    "panel": "P14",
+    "variance": 2,
+    "start": 114
+   },
+   {
+    "category": "FX",
+    "panel": "P14",
+    "variance": -1,
+    "start": 114
+   },
+   {
+    "category": "Price",
+    "panel": "P15",
+    "variance": 16,
+    "start": 115
+   },
+   {
+    "category": "Volume",
+    "panel": "P15",
+    "variance": 0,
+    "start": 115
+   },
+   {
+    "category": "Mix",
+    "panel": "P15",
+    "variance": 2,
+    "start": 115
+   },
+   {
+    "category": "FX",
+    "panel": "P15",
+    "variance": -1,
+    "start": 115
+   },
+   {
+    "category": "Price",
+    "panel": "P16",
+    "variance": 17,
+    "start": 116
+   },
+   {
+    "category": "Volume",
+    "panel": "P16",
+    "variance": -1,
+    "start": 116
+   },
+   {
+    "category": "Mix",
+    "panel": "P16",
+    "variance": 2,
+    "start": 116
+   },
+   {
+    "category": "FX",
+    "panel": "P16",
+    "variance": -1,
+    "start": 116
+   },
+   {
+    "category": "Price",
+    "panel": "P17",
+    "variance": 18,
+    "start": 117
+   },
+   {
+    "category": "Volume",
+    "panel": "P17",
+    "variance": -2,
+    "start": 117
+   },
+   {
+    "category": "Mix",
+    "panel": "P17",
+    "variance": 2,
+    "start": 117
+   },
+   {
+    "category": "FX",
+    "panel": "P17",
+    "variance": -1,
+    "start": 117
+   },
+   {
+    "category": "Price",
+    "panel": "P18",
+    "variance": 19,
+    "start": 118
+   },
+   {
+    "category": "Volume",
+    "panel": "P18",
+    "variance": 0,
+    "start": 118
+   },
+   {
+    "category": "Mix",
+    "panel": "P18",
+    "variance": 2,
+    "start": 118
+   },
+   {
+    "category": "FX",
+    "panel": "P18",
+    "variance": -1,
+    "start": 118
+   },
+   {
+    "category": "Price",
+    "panel": "P19",
+    "variance": 20,
+    "start": 119
+   },
+   {
+    "category": "Volume",
+    "panel": "P19",
+    "variance": -1,
+    "start": 119
+   },
+   {
+    "category": "Mix",
+    "panel": "P19",
+    "variance": 2,
+    "start": 119
+   },
+   {
+    "category": "FX",
+    "panel": "P19",
+    "variance": -1,
+    "start": 119
+   },
+   {
+    "category": "Price",
+    "panel": "P20",
+    "variance": 21,
+    "start": 120
+   },
+   {
+    "category": "Volume",
+    "panel": "P20",
+    "variance": -2,
+    "start": 120
+   },
+   {
+    "category": "Mix",
+    "panel": "P20",
+    "variance": 2,
+    "start": 120
+   },
+   {
+    "category": "FX",
+    "panel": "P20",
+    "variance": -1,
+    "start": 120
+   },
+   {
+    "category": "Price",
+    "panel": "P21",
+    "variance": 22,
+    "start": 121
+   },
+   {
+    "category": "Volume",
+    "panel": "P21",
+    "variance": 0,
+    "start": 121
+   },
+   {
+    "category": "Mix",
+    "panel": "P21",
+    "variance": 2,
+    "start": 121
+   },
+   {
+    "category": "FX",
+    "panel": "P21",
+    "variance": -1,
+    "start": 121
+   },
+   {
+    "category": "Price",
+    "panel": "P22",
+    "variance": 23,
+    "start": 122
+   },
+   {
+    "category": "Volume",
+    "panel": "P22",
+    "variance": -1,
+    "start": 122
+   },
+   {
+    "category": "Mix",
+    "panel": "P22",
+    "variance": 2,
+    "start": 122
+   },
+   {
+    "category": "FX",
+    "panel": "P22",
+    "variance": -1,
+    "start": 122
+   },
+   {
+    "category": "Price",
+    "panel": "P23",
+    "variance": 24,
+    "start": 123
+   },
+   {
+    "category": "Volume",
+    "panel": "P23",
+    "variance": -2,
+    "start": 123
+   },
+   {
+    "category": "Mix",
+    "panel": "P23",
+    "variance": 2,
+    "start": 123
+   },
+   {
+    "category": "FX",
+    "panel": "P23",
+    "variance": -1,
+    "start": 123
+   },
+   {
+    "category": "Price",
+    "panel": "P24",
+    "variance": 25,
+    "start": 124
+   },
+   {
+    "category": "Volume",
+    "panel": "P24",
+    "variance": 0,
+    "start": 124
+   },
+   {
+    "category": "Mix",
+    "panel": "P24",
+    "variance": 2,
+    "start": 124
+   },
+   {
+    "category": "FX",
+    "panel": "P24",
+    "variance": -1,
+    "start": 124
+   },
+   {
+    "category": "Price",
+    "panel": "P25",
+    "variance": 26,
+    "start": 125
+   },
+   {
+    "category": "Volume",
+    "panel": "P25",
+    "variance": -1,
+    "start": 125
+   },
+   {
+    "category": "Mix",
+    "panel": "P25",
+    "variance": 2,
+    "start": 125
+   },
+   {
+    "category": "FX",
+    "panel": "P25",
+    "variance": -1,
+    "start": 125
+   },
+   {
+    "category": "Price",
+    "panel": "P26",
+    "variance": 27,
+    "start": 126
+   },
+   {
+    "category": "Volume",
+    "panel": "P26",
+    "variance": -2,
+    "start": 126
+   },
+   {
+    "category": "Mix",
+    "panel": "P26",
+    "variance": 2,
+    "start": 126
+   },
+   {
+    "category": "FX",
+    "panel": "P26",
+    "variance": -1,
+    "start": 126
+   },
+   {
+    "category": "Price",
+    "panel": "P27",
+    "variance": 28,
+    "start": 127
+   },
+   {
+    "category": "Volume",
+    "panel": "P27",
+    "variance": 0,
+    "start": 127
+   },
+   {
+    "category": "Mix",
+    "panel": "P27",
+    "variance": 2,
+    "start": 127
+   },
+   {
+    "category": "FX",
+    "panel": "P27",
+    "variance": -1,
+    "start": 127
+   },
+   {
+    "category": "Price",
+    "panel": "P28",
+    "variance": 29,
+    "start": 128
+   },
+   {
+    "category": "Volume",
+    "panel": "P28",
+    "variance": -1,
+    "start": 128
+   },
+   {
+    "category": "Mix",
+    "panel": "P28",
+    "variance": 2,
+    "start": 128
+   },
+   {
+    "category": "FX",
+    "panel": "P28",
+    "variance": -1,
+    "start": 128
+   },
+   {
+    "category": "Price",
+    "panel": "P29",
+    "variance": 30,
+    "start": 129
+   },
+   {
+    "category": "Volume",
+    "panel": "P29",
+    "variance": -2,
+    "start": 129
+   },
+   {
+    "category": "Mix",
+    "panel": "P29",
+    "variance": 2,
+    "start": 129
+   },
+   {
+    "category": "FX",
+    "panel": "P29",
+    "variance": -1,
+    "start": 129
+   },
+   {
+    "category": "Price",
+    "panel": "P30",
+    "variance": 31,
+    "start": 130
+   },
+   {
+    "category": "Volume",
+    "panel": "P30",
+    "variance": 0,
+    "start": 130
+   },
+   {
+    "category": "Mix",
+    "panel": "P30",
+    "variance": 2,
+    "start": 130
+   },
+   {
+    "category": "FX",
+    "panel": "P30",
+    "variance": -1,
+    "start": 130
+   },
+   {
+    "category": "Price",
+    "panel": "P31",
+    "variance": 32,
+    "start": 131
+   },
+   {
+    "category": "Volume",
+    "panel": "P31",
+    "variance": -1,
+    "start": 131
+   },
+   {
+    "category": "Mix",
+    "panel": "P31",
+    "variance": 2,
+    "start": 131
+   },
+   {
+    "category": "FX",
+    "panel": "P31",
+    "variance": -1,
+    "start": 131
+   },
+   {
+    "category": "Price",
+    "panel": "P32",
+    "variance": 33,
+    "start": 132
+   },
+   {
+    "category": "Volume",
+    "panel": "P32",
+    "variance": -2,
+    "start": 132
+   },
+   {
+    "category": "Mix",
+    "panel": "P32",
+    "variance": 2,
+    "start": 132
+   },
+   {
+    "category": "FX",
+    "panel": "P32",
+    "variance": -1,
+    "start": 132
+   },
+   {
+    "category": "Price",
+    "panel": "P33",
+    "variance": 34,
+    "start": 133
+   },
+   {
+    "category": "Volume",
+    "panel": "P33",
+    "variance": 0,
+    "start": 133
+   },
+   {
+    "category": "Mix",
+    "panel": "P33",
+    "variance": 2,
+    "start": 133
+   },
+   {
+    "category": "FX",
+    "panel": "P33",
+    "variance": -1,
+    "start": 133
+   },
+   {
+    "category": "Price",
+    "panel": "P34",
+    "variance": 35,
+    "start": 134
+   },
+   {
+    "category": "Volume",
+    "panel": "P34",
+    "variance": -1,
+    "start": 134
+   },
+   {
+    "category": "Mix",
+    "panel": "P34",
+    "variance": 2,
+    "start": 134
+   },
+   {
+    "category": "FX",
+    "panel": "P34",
+    "variance": -1,
+    "start": 134
+   },
+   {
+    "category": "Price",
+    "panel": "P35",
+    "variance": 36,
+    "start": 135
+   },
+   {
+    "category": "Volume",
+    "panel": "P35",
+    "variance": -2,
+    "start": 135
+   },
+   {
+    "category": "Mix",
+    "panel": "P35",
+    "variance": 2,
+    "start": 135
+   },
+   {
+    "category": "FX",
+    "panel": "P35",
+    "variance": -1,
+    "start": 135
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "maxPanels": 36,
+    "columns": 0
+   }
+  }
+ },
+ "sm-invalid-opening": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price",
+    "panel": "Blank start",
+    "start": null,
+    "variance": 5
+   },
+   {
+    "category": "Volume",
+    "panel": "Blank start",
+    "start": null,
+    "variance": 6
+   },
+   {
+    "category": "Mix",
+    "panel": "Blank start",
+    "start": null,
+    "variance": 7
+   },
+   {
+    "category": "FX",
+    "panel": "Blank start",
+    "start": null,
+    "variance": 8
+   },
+   {
+    "category": "Price",
+    "panel": "Mixed start",
+    "start": 100,
+    "variance": 1
+   },
+   {
+    "category": "Volume",
+    "panel": "Mixed start",
+    "start": 100,
+    "variance": 2
+   },
+   {
+    "category": "Mix",
+    "panel": "Mixed start",
+    "start": 101,
+    "variance": 3
+   },
+   {
+    "category": "FX",
+    "panel": "Mixed start",
+    "start": 100,
+    "variance": 4
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25,
+    "start": 900
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true
+   }
+  }
+ },
+ "sm-unusable": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "start": 1200,
+    "variance": 180
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "start": 1200,
+    "variance": null
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "start": 1200,
+    "variance": 42
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "start": 1200,
+    "variance": "n/a"
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "start": 900,
+    "variance": -60
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "start": 900,
+    "variance": 120
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "start": 900,
+    "variance": 0
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "start": 900,
+    "variance": 25
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "baselineBars"
+   }
+  }
+ },
+ "sm-typed-panels": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": 1,
+    "start": 10,
+    "variance": 1
+   },
+   {
+    "category": "Price",
+    "panel": "1",
+    "start": 20,
+    "variance": 2
+   },
+   {
+    "category": "Price",
+    "panel": null,
+    "start": 30,
+    "variance": 3
+   },
+   {
+    "category": "Mix",
+    "panel": 1,
+    "start": 10,
+    "variance": -1
+   },
+   {
+    "category": "Mix",
+    "panel": "1",
+    "start": 20,
+    "variance": -2
+   },
+   {
+    "category": "Mix",
+    "panel": null,
+    "start": 30,
+    "variance": -3
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "columns": 3
+   }
+  }
+ },
+ "sm-long-labels": {
+  "rows": [
+   {
+    "category": "Price realisation after rebates",
+    "panel": "Northern Territory and Regional Distribution Partners",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume growth in core accounts",
+    "panel": "Northern Territory and Regional Distribution Partners",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Product mix shift",
+    "panel": "Northern Territory and Regional Distribution Partners",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "Foreign exchange translation",
+    "panel": "Northern Territory and Regional Distribution Partners",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price realisation after rebates",
+    "panel": "South Australian Metropolitan Retail Channel",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume growth in core accounts",
+    "panel": "South Australian Metropolitan Retail Channel",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Product mix shift",
+    "panel": "South Australian Metropolitan Retail Channel",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "Foreign exchange translation",
+    "panel": "South Australian Metropolitan Retail Channel",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Price realisation after rebates",
+    "panel": "Eastern Seaboard Wholesale",
+    "variance": 210,
+    "start": 1500
+   },
+   {
+    "category": "Volume growth in core accounts",
+    "panel": "Eastern Seaboard Wholesale",
+    "variance": -180,
+    "start": 1500
+   },
+   {
+    "category": "Product mix shift",
+    "panel": "Eastern Seaboard Wholesale",
+    "variance": 66,
+    "start": 1500
+   },
+   {
+    "category": "Foreign exchange translation",
+    "panel": "Eastern Seaboard Wholesale",
+    "variance": 12,
+    "start": 1500
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "columns": 3
+   },
+   "labelSettings": {
+    "fontSize": 16
+   },
+   "axisSettings": {
+    "axisLabelFontSize": 14
+   }
+  }
+ },
+ "sm-extreme": {
+  "rows": [
+   {
+    "category": "a",
+    "panel": "Opposite large",
+    "start": 0,
+    "variance": "@@MAX"
+   },
+   {
+    "category": "b",
+    "panel": "Opposite large",
+    "start": 0,
+    "variance": "@@-MAX"
+   },
+   {
+    "category": "a",
+    "panel": "Cancel",
+    "start": 1e+16,
+    "variance": 1
+   },
+   {
+    "category": "b",
+    "panel": "Cancel",
+    "start": 1e+16,
+    "variance": -1e+16
+   },
+   {
+    "category": "a",
+    "panel": "Overflow",
+    "start": "@@MAX",
+    "variance": "@@MAX"
+   },
+   {
+    "category": "b",
+    "panel": "Overflow",
+    "start": "@@MAX",
+    "variance": 1
+   },
+   {
+    "category": "a",
+    "panel": "Subnormal",
+    "start": 0,
+    "variance": "@@MIN"
+   },
+   {
+    "category": "b",
+    "panel": "Subnormal",
+    "start": 0,
+    "variance": "@@MIN"
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "columns": 2,
+    "independentScales": true
+   }
+  }
+ },
+ "sm-unaligned": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Freight",
+    "panel": "South",
+    "variance": 10,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -20,
+    "start": 900
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "horizontalRanked"
+   }
+  }
+ },
+ "sm-nostart": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": 210
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -180
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 66
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": 12
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 35
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 48
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": -22
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true
+   }
+  }
+ },
+ "sm-panel-first": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": 210,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -180,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 66,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 35,
+    "start": 640
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 48,
+    "start": 640
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": -22,
+    "start": 640
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9,
+    "start": 640
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true
+   }
+  },
+  "categoryOrder": [
+   "panel",
+   "category"
+  ]
+ },
+ "sm-alpha": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": 210,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -180,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 66,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 35,
+    "start": 640
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 48,
+    "start": 640
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": -22,
+    "start": 640
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9,
+    "start": 640
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "panelSort": "alphabetical"
+   }
+  }
+ },
+ "sm-endtotal": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": 210,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -180,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 66,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 35,
+    "start": 640
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 48,
+    "start": 640
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": -22,
+    "start": 640
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9,
+    "start": 640
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "panelSort": "endTotal",
+    "style": "baselineBars"
+   }
+  }
+ },
+ "sm-steps-other": {
+  "rows": [
+   {
+    "category": "d0",
+    "panel": "North",
+    "variance": 10,
+    "start": 1000
+   },
+   {
+    "category": "d1",
+    "panel": "North",
+    "variance": -5,
+    "start": 1000
+   },
+   {
+    "category": "d2",
+    "panel": "North",
+    "variance": 7,
+    "start": 1000
+   },
+   {
+    "category": "d3",
+    "panel": "North",
+    "variance": -3,
+    "start": 1000
+   },
+   {
+    "category": "d4",
+    "panel": "North",
+    "variance": 4,
+    "start": 1000
+   },
+   {
+    "category": "d5",
+    "panel": "North",
+    "variance": 2,
+    "start": 1000
+   },
+   {
+    "category": "d6",
+    "panel": "North",
+    "variance": -1,
+    "start": 1000
+   },
+   {
+    "category": "d7",
+    "panel": "North",
+    "variance": 6,
+    "start": 1000
+   },
+   {
+    "category": "d0",
+    "panel": "South",
+    "variance": 3,
+    "start": 800
+   },
+   {
+    "category": "d1",
+    "panel": "South",
+    "variance": 4,
+    "start": 800
+   },
+   {
+    "category": "d2",
+    "panel": "South",
+    "variance": -2,
+    "start": 800
+   },
+   {
+    "category": "d3",
+    "panel": "South",
+    "variance": 1,
+    "start": 800
+   },
+   {
+    "category": "d4",
+    "panel": "South",
+    "variance": 5,
+    "start": 800
+   },
+   {
+    "category": "d5",
+    "panel": "South",
+    "variance": -6,
+    "start": 800
+   },
+   {
+    "category": "d6",
+    "panel": "South",
+    "variance": 2,
+    "start": 800
+   },
+   {
+    "category": "d7",
+    "panel": "South",
+    "variance": 2,
+    "start": 800
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true
+   },
+   "sortSettings": {
+    "maxCategories": 4
+   }
+  }
+ },
+ "sm-edit-overflow": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "P00",
+    "variance": 1,
+    "start": 100
+   },
+   {
+    "category": "Volume",
+    "panel": "P00",
+    "variance": 0,
+    "start": 100
+   },
+   {
+    "category": "Mix",
+    "panel": "P00",
+    "variance": 2,
+    "start": 100
+   },
+   {
+    "category": "FX",
+    "panel": "P00",
+    "variance": -1,
+    "start": 100
+   },
+   {
+    "category": "Price",
+    "panel": "P01",
+    "variance": 2,
+    "start": 101
+   },
+   {
+    "category": "Volume",
+    "panel": "P01",
+    "variance": -1,
+    "start": 101
+   },
+   {
+    "category": "Mix",
+    "panel": "P01",
+    "variance": 2,
+    "start": 101
+   },
+   {
+    "category": "FX",
+    "panel": "P01",
+    "variance": -1,
+    "start": 101
+   },
+   {
+    "category": "Price",
+    "panel": "P02",
+    "variance": 3,
+    "start": 102
+   },
+   {
+    "category": "Volume",
+    "panel": "P02",
+    "variance": -2,
+    "start": 102
+   },
+   {
+    "category": "Mix",
+    "panel": "P02",
+    "variance": 2,
+    "start": 102
+   },
+   {
+    "category": "FX",
+    "panel": "P02",
+    "variance": -1,
+    "start": 102
+   },
+   {
+    "category": "Price",
+    "panel": "P03",
+    "variance": 4,
+    "start": 103
+   },
+   {
+    "category": "Volume",
+    "panel": "P03",
+    "variance": 0,
+    "start": 103
+   },
+   {
+    "category": "Mix",
+    "panel": "P03",
+    "variance": 2,
+    "start": 103
+   },
+   {
+    "category": "FX",
+    "panel": "P03",
+    "variance": -1,
+    "start": 103
+   },
+   {
+    "category": "Price",
+    "panel": "P04",
+    "variance": 5,
+    "start": 104
+   },
+   {
+    "category": "Volume",
+    "panel": "P04",
+    "variance": -1,
+    "start": 104
+   },
+   {
+    "category": "Mix",
+    "panel": "P04",
+    "variance": 2,
+    "start": 104
+   },
+   {
+    "category": "FX",
+    "panel": "P04",
+    "variance": -1,
+    "start": 104
+   },
+   {
+    "category": "Price",
+    "panel": "P05",
+    "variance": 6,
+    "start": 105
+   },
+   {
+    "category": "Volume",
+    "panel": "P05",
+    "variance": -2,
+    "start": 105
+   },
+   {
+    "category": "Mix",
+    "panel": "P05",
+    "variance": 2,
+    "start": 105
+   },
+   {
+    "category": "FX",
+    "panel": "P05",
+    "variance": -1,
+    "start": 105
+   },
+   {
+    "category": "Price",
+    "panel": "P06",
+    "variance": 7,
+    "start": 106
+   },
+   {
+    "category": "Volume",
+    "panel": "P06",
+    "variance": 0,
+    "start": 106
+   },
+   {
+    "category": "Mix",
+    "panel": "P06",
+    "variance": 2,
+    "start": 106
+   },
+   {
+    "category": "FX",
+    "panel": "P06",
+    "variance": -1,
+    "start": 106
+   },
+   {
+    "category": "Price",
+    "panel": "P07",
+    "variance": 8,
+    "start": 107
+   },
+   {
+    "category": "Volume",
+    "panel": "P07",
+    "variance": -1,
+    "start": 107
+   },
+   {
+    "category": "Mix",
+    "panel": "P07",
+    "variance": 2,
+    "start": 107
+   },
+   {
+    "category": "FX",
+    "panel": "P07",
+    "variance": -1,
+    "start": 107
+   },
+   {
+    "category": "Price",
+    "panel": "P08",
+    "variance": 9,
+    "start": 108
+   },
+   {
+    "category": "Volume",
+    "panel": "P08",
+    "variance": -2,
+    "start": 108
+   },
+   {
+    "category": "Mix",
+    "panel": "P08",
+    "variance": 2,
+    "start": 108
+   },
+   {
+    "category": "FX",
+    "panel": "P08",
+    "variance": -1,
+    "start": 108
+   },
+   {
+    "category": "Price",
+    "panel": "P09",
+    "variance": 10,
+    "start": 109
+   },
+   {
+    "category": "Volume",
+    "panel": "P09",
+    "variance": 0,
+    "start": 109
+   },
+   {
+    "category": "Mix",
+    "panel": "P09",
+    "variance": 2,
+    "start": 109
+   },
+   {
+    "category": "FX",
+    "panel": "P09",
+    "variance": -1,
+    "start": 109
+   },
+   {
+    "category": "Price",
+    "panel": "P10",
+    "variance": 11,
+    "start": 110
+   },
+   {
+    "category": "Volume",
+    "panel": "P10",
+    "variance": -1,
+    "start": 110
+   },
+   {
+    "category": "Mix",
+    "panel": "P10",
+    "variance": 2,
+    "start": 110
+   },
+   {
+    "category": "FX",
+    "panel": "P10",
+    "variance": -1,
+    "start": 110
+   },
+   {
+    "category": "Price",
+    "panel": "P11",
+    "variance": 12,
+    "start": 111
+   },
+   {
+    "category": "Volume",
+    "panel": "P11",
+    "variance": -2,
+    "start": 111
+   },
+   {
+    "category": "Mix",
+    "panel": "P11",
+    "variance": 2,
+    "start": 111
+   },
+   {
+    "category": "FX",
+    "panel": "P11",
+    "variance": -1,
+    "start": 111
+   },
+   {
+    "category": "Price",
+    "panel": "P12",
+    "variance": 13,
+    "start": 112
+   },
+   {
+    "category": "Volume",
+    "panel": "P12",
+    "variance": 0,
+    "start": 112
+   },
+   {
+    "category": "Mix",
+    "panel": "P12",
+    "variance": 2,
+    "start": 112
+   },
+   {
+    "category": "FX",
+    "panel": "P12",
+    "variance": -1,
+    "start": 112
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "maxPanels": 12,
+    "columns": 4
+   }
+  },
+  "editMode": true
+ },
+ "sm-saved-out-of-range": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": 210,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -180,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 66,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 35,
+    "start": 640
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 48,
+    "start": 640
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": -22,
+    "start": 640
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9,
+    "start": 640
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "columns": 99,
+    "maxPanels": -4
+   }
+  }
+ },
+ "sm-panel-off": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": 210,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -180,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 66,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 35,
+    "start": 640
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 48,
+    "start": 640
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": -22,
+    "start": 640
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9,
+    "start": 640
+   }
+  ],
+  "objects": {}
+ },
+ "sm-panel-off-edit": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": 210,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -180,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 66,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 35,
+    "start": 640
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 48,
+    "start": 640
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": -22,
+    "start": 640
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9,
+    "start": 640
+   }
+  ],
+  "objects": {},
+  "editMode": true
+ },
+ "sm-no-panel": {
+  "rows": [
+   {
+    "category": "Price",
+    "start": 1200,
+    "variance": 180
+   },
+   {
+    "category": "Volume",
+    "start": 1200,
+    "variance": -95
+   },
+   {
+    "category": "Mix",
+    "start": 1200,
+    "variance": 42
+   },
+   {
+    "category": "FX",
+    "start": 1200,
+    "variance": -30
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true
+   }
+  },
+  "editMode": true
+ },
+ "sm-novariance": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "start": 1200
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true
+   }
+  }
+ }
+}

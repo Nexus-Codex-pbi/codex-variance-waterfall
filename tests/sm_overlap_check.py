@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Small multiples layout sanity, every fixtures_sm.json case x light/dark x narrow/wide + HC wide:
+no two visible text boxes overlap, no text leaves its panel or the card horizontally, no notice is
+truncated, no NaN/Infinity in geometry or text, the grid never scrolls sideways, and every started update
+ended in exactly one terminal rendering event. Truncated NAMES (ellipsis by design, full text on hover)
+are counted, not failed.
+
+  python3 tests/sm_overlap_check.py      (needs node tests/build.cjs first)
+Exit 1 on any problem, 2 on a harness error.
+"""
+import json
+import sys
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import render  # noqa: E402
+
+JS = r"""() => {
+  const root = document.querySelector('.wf-sm');
+  if (!root) return { problems: ['no .wf-sm rendered'], texts: 0, truncatedNames: 0 };
+  const card = root.getBoundingClientRect();
+  const problems = [];
+  const scroller = root.querySelector('.wf-sm-scroll');
+  if (scroller && scroller.scrollWidth > scroller.clientWidth + 1) problems.push('grid scrolls sideways ' + scroller.scrollWidth + '>' + scroller.clientWidth);
+  const visible = el => { const s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden'; };
+  const leaves = Array.from(root.querySelectorAll('p, span, button, text')).filter(e => visible(e) && e.textContent.trim()
+    && !(e.tagName === 'text' && e.closest('.wf-sm-names') && false));
+  let truncatedNames = 0;
+  const boxes = [];
+  for (const e of leaves) {
+    if (e.tagName === 'span' && e.querySelector('span')) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) continue;
+    // Text scrolled out of view inside the grid is legitimately off-card vertically; only x matters.
+    if (r.left < card.left - 0.5 || r.right > card.right + 0.5) problems.push('leaves card x "' + e.textContent.slice(0, 24) + '"');
+    const panel = e.closest('.wf-sm-panel');
+    if (panel) {
+      const pb = panel.getBoundingClientRect();
+      if (r.left < pb.left - 0.5 || r.right > pb.right + 0.5) problems.push('leaves panel x "' + e.textContent.slice(0, 24) + '"');
+    }
+    if (e.classList.contains('wf-sm-note') && e.scrollWidth > e.clientWidth + 1) problems.push('notice truncated "' + e.textContent.slice(0, 30) + '"');
+    if (/…$/.test(e.textContent) || (e.classList.contains('wf-sm-title') && e.scrollHeight > e.clientHeight + 1)) truncatedNames++;
+    boxes.push([e, r]);
+  }
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const [ea, a] = boxes[i], [eb, b] = boxes[j];
+    if (ea.contains(eb) || eb.contains(ea)) continue;
+    const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    if (w > 1 && h > 1) problems.push('overlap "' + ea.textContent.slice(0, 20) + '" x "' + eb.textContent.slice(0, 20) + '"');
+  }
+  for (const e of root.querySelectorAll('*')) {
+    for (const attr of ['x', 'y', 'width', 'height', 'x1', 'x2', 'y1', 'y2', 'style']) {
+      const v = e.getAttribute(attr);
+      if (v && /NaN|Infinity/.test(v)) problems.push('bad ' + attr + ' on ' + e.tagName + ': ' + v.slice(0, 40));
+      if (v && ['width', 'height'].includes(attr) && parseFloat(v) < 0) problems.push('negative ' + attr);
+    }
+  }
+  if (/NaN|Infinity/.test(root.textContent)) problems.push('NaN/Infinity in text');
+  const rc = VW.instances.host.receipts;
+  if (rc.started !== rc.finished + rc.failed.length) problems.push('terminal events ' + rc.started + ' started, ' + rc.finished + ' finished, ' + rc.failed.length + ' failed');
+  if (rc.failed.length) problems.push('renderingFailed ' + JSON.stringify(rc.failed).slice(0, 120));
+  return { problems, texts: boxes.length, truncatedNames };
+}"""
+
+
+def main():
+    bundle = render.OUT_ROOT / 'bundle' / 'visual.js'
+    fixtures = render.load_fixtures('fixtures_sm.json')
+    results, bad = [], 0
+    try:
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(executable_path=render.CHROME, headless=True, args=['--no-sandbox'])
+            for name, fx, theme, vp in render.case_matrix(fixtures):
+                width, height = render.VIEWPORTS[vp]
+                config = render.mount_config(fixtures[fx], theme, width, height)
+                ctx, page, errors = render.make_page(browser, width, height, bundle)
+                try:
+                    page.evaluate('c => VW.mountVisual(c)', config)
+                    page.evaluate('VW.settle()')
+                    out = page.evaluate(JS)
+                finally:
+                    ctx.close()
+                if errors:
+                    out['problems'].append(f'page errors {errors}')
+                results.append(dict(out, case=name))
+                if out['problems']:
+                    bad += 1
+            browser.close()
+    except Exception as error:
+        print(f'SM_LAYOUT: HARNESS ERROR {error}')
+        sys.exit(2)
+    for r in results:
+        if r['problems']:
+            print('PROBLEM', r['case'], r['problems'][:4])
+    texts = sum(r['texts'] for r in results)
+    names = sum(r['truncatedNames'] for r in results)
+    print(f'SM_LAYOUT: {len(results) - bad}/{len(results)} cases clean; {texts} text boxes checked; {names} names ellipsized (by design)')
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == '__main__':
+    main()
