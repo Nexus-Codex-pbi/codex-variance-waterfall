@@ -92,6 +92,9 @@ export class Visual implements IVisual {
      * omission on the canvas. Not the same as a category whose variance is a real
      * zero, which legitimately draws no bar. */
     private unusableCategoryCount = 0;
+    /** The host set metadata.segment: more rows exist than this render received, so every total
+     *  drawn covers only part of the data and is disclosed as such (card #1137). */
+    private hostTruncated = false;
     private currentDisplayUnits: string = "auto";
     private currentDecimalPlaces: number = 0;
     /** The bound measure's own Power BI format string and the host locale —
@@ -913,6 +916,7 @@ export class Visual implements IVisual {
         interface CatVar { cat: string; variance: number; catIndex: number; }
         let items: CatVar[] = [];
         this.unusableCategoryCount = 0;
+        this.hostTruncated = !!dataView.metadata?.segment;
         for (let i = 0; i < categories.length; i++) {
             const v = asNumberOrNull(varianceCol.values[i]);
             if (v === null) {
@@ -1068,7 +1072,7 @@ export class Visual implements IVisual {
         this.lastDataSignature = dataSignature;
 
         const orientation = String(wf.orientation.value?.value || "vertical");
-        const noticeHeight = this.unusableCategoryCount > 0 ? 20 : 0;
+        let noticeHeight = this.unusableCategoryCount > 0 ? 20 : 0;
         if (noticeHeight) {
             const count = this.unusableCategoryCount;
             this.svg.append("text")
@@ -1077,6 +1081,16 @@ export class Visual implements IVisual {
                 .attr("font-size", "11px")
                 .attr("fill", this.isHighContrast ? this.colorPalette.foreground.value : axisLabelColor)
                 .text(`${count} ${count === 1 ? "category" : "categories"} omitted - no numeric value; totals are partial`);
+        }
+        if (this.hostTruncated) {
+            this.svg.append("text")
+                .classed("wf-unusable-notice wf-segment-notice", true)
+                .attr("x", 8).attr("y", titleH + noticeHeight + 14)
+                .attr("font-size", "11px")
+                .attr("fill", this.isHighContrast ? this.colorPalette.foreground.value : axisLabelColor)
+                .text(this.smText("Segment_Notice", "Partial data: more rows exist than this visual received"));
+            this.fitText(this.svg.select<SVGTextElement>(".wf-segment-notice").node() as SVGTextElement, Math.max(0, width - 16));
+            noticeHeight += 20;
         }
 
         if (orientation === "horizontal") {
@@ -1630,7 +1644,7 @@ export class Visual implements IVisual {
             ? statusGlyph(d.type === "positive" ? "up" : "down") + " " : "";
         const prefix = d.type !== "total" && d.value > 0 ? "+" : "";
         return glyph + prefix + this.formatMeasure(d.value, units, decimals)
-            + (d.key === "#end" && this.unusableCategoryCount ? " (partial)" : "");
+            + (d.key === "#end" && (this.unusableCategoryCount || this.hostTruncated) ? " (partial)" : "");
     }
 
     /**
@@ -2003,6 +2017,10 @@ export class Visual implements IVisual {
 
         const edit = this.isEditMode(options);
         const notices: string[] = [];
+        this.hostTruncated = !!options.dataViews?.[0]?.metadata?.segment;
+        if (this.hostTruncated) {
+            notices.push(this.smText("Segment_Notice_Panels", "Partial data: more rows exist than this visual received, so panel totals cover only the rows shown."));
+        }
         if (model.panels.length > 1) {
             notices.push(settings.independentScales
                 ? this.smText("SM_Note_Independent", "Independent scales: each panel has its own scale, so compare shapes, not bar lengths.")
@@ -2037,7 +2055,7 @@ export class Visual implements IVisual {
         // The layer's own padding (style/visual.less .wf-sm: 6px 8px 8px) is not drawing room.
         renderMultiples({
             root, width: Math.max(0, width - 16), height: Math.max(0, height - 14), model, settings, barWidthRatio: clamp(wf.barWidth.value, 0.1, 1.0),
-            palette, fonts, format, notices, text,
+            palette, fonts, format, notices, text, partialTotals: this.hostTruncated,
             selectable: d => allow && !!this.smIdFor(d),
             ariaLabel: d => this.smAriaLabel(d),
         });

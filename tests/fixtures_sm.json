@@ -3887,6 +3887,326 @@
   },
   "editMode": true
  },
+ "sm-segment-vertical": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": 210,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -180,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 66,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 35,
+    "start": 640
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 48,
+    "start": 640
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": -22,
+    "start": 640
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9,
+    "start": 640
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true
+   }
+  },
+  "segment": true
+ },
+ "sm-segment-baseline": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": 210,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -180,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 66,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 35,
+    "start": 640
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 48,
+    "start": 640
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": -22,
+    "start": 640
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9,
+    "start": 640
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "baselineBars"
+   }
+  },
+  "segment": true
+ },
+ "sm-segment-horizontal": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": 180,
+    "start": 1200
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": -95,
+    "start": 1200
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": 42,
+    "start": 1200
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": -30,
+    "start": 1200
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -60,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": 120,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -15,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": 210,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -180,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 66,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 35,
+    "start": 640
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 48,
+    "start": 640
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": -22,
+    "start": 640
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9,
+    "start": 640
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "horizontalRanked"
+   }
+  },
+  "segment": true
+ },
  "sm-novariance": {
   "rows": [
    {

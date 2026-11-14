@@ -105,6 +105,9 @@ F['sm-panel-off'] = {'rows': rows_for(REGIONS), 'objects': {}}
 F['sm-panel-off-edit'] = {'rows': rows_for(REGIONS), 'objects': {}, 'editMode': True}
 F['sm-no-panel'] = {'rows': [{'category': d, 'start': 1200, 'variance': v} for d, v in zip(DRIVERS, [180, -95, 42, -30])],
                     'objects': sm(), 'editMode': True}
+F['sm-segment-vertical'] = {'rows': rows_for(REGIONS), 'objects': sm(), 'segment': True}
+F['sm-segment-baseline'] = {'rows': rows_for(REGIONS), 'objects': sm(style='baselineBars'), 'segment': True}
+F['sm-segment-horizontal'] = {'rows': rows_for(REGIONS), 'objects': sm(style='horizontalRanked'), 'segment': True}
 F['sm-novariance'] = {'rows': [{'category': d, 'panel': 'North', 'start': 1200} for d in DRIVERS], 'objects': sm()}
 
 if __name__ == '__main__':

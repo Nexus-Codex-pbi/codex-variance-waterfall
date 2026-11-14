@@ -63,7 +63,11 @@ export interface SmRenderContext {
     };
     selectable: (d: SmMarkDatum) => boolean;
     ariaLabel: (d: SmMarkDatum) => string;
+    /** metadata.segment: every closing covers only part of the data and says so. */
+    partialTotals: boolean;
 }
+
+const PARTIAL = " (partial)";
 
 const GAP = 12;
 const MIN_PANEL_W = 132;
@@ -180,7 +184,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     let grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, lineH * 2 + subLineH);
     const titleW = grid.panelWidth - netW - 8;
     const titleLines = panels.some(pm => measureText(labelText(pm), f.titleSize, f.family, "600") > titleW) ? 2 : 1;
-    const subText = (pm: PanelModel) => pm.status === "ok" ? `${format(pm.opening)} → ${format(pm.closing)}` : "";
+    const subText = (pm: PanelModel) => pm.status === "ok" ? `${format(pm.opening)} → ${format(pm.closing)}${ctx.partialTotals ? PARTIAL : ""}` : "";
     const showSub = panels.every(pm => measureText(subText(pm) + (ctx.settings.independentScales ? `  ${ctx.text.independentMarker}` : ""), subSize, f.family) <= grid.panelWidth);
     const headH = titleLines * lineH;
 
@@ -218,7 +222,8 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
 
     // Value-label room reserved identically in every panel (equal plot geometry across the grid).
     const totalLabelW = Math.max(0, ...panels.filter(pm => pm.status === "ok")
-        .map(pm => Math.max(measureText(format(pm.opening), f.valueSize, f.family, f.valueWeight), measureText(format(pm.closing), f.valueSize, f.family, f.valueWeight))));
+        .map(pm => Math.max(measureText(format(pm.opening), f.valueSize, f.family, f.valueWeight),
+            measureText(format(pm.closing) + (ctx.partialTotals ? PARTIAL : ""), f.valueSize, f.family, "700"))));
 
     let marks = 0;
     panels.forEach((pm, index) => {
@@ -226,7 +231,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
             drawSharedNames(gridEl, pm, headH + 4 + (showSub ? subLineH + 2 : 0), rowH, gutter, f, p);
         }
         const label = labelText(pm);
-        const summary = pm.status === "ok" ? `${format(pm.opening)} to ${format(pm.closing)}, ${signed(format, pm.net)}` : statusText(ctx, pm);
+        const summary = pm.status === "ok" ? `${format(pm.opening)} to ${format(pm.closing)}${ctx.partialTotals ? PARTIAL : ""}, ${signed(format, pm.net)}` : statusText(ctx, pm);
         const section = gridEl.append("section").classed("wf-sm-panel", true)
             .attr("role", "group").attr("aria-label", ctx.text.panelGroup(label, summary)) as unknown as Div;
         const head = section.append("div").classed("wf-sm-head", true).style("height", `${headH}px`);
@@ -344,8 +349,11 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
             .attr("x1", x(i) + barW).attr("x2", x(i + 1)).attr("y1", ly).attr("y2", ly)
             .attr("stroke", fg(p, p.connector)).attr("stroke-width", 1.5).attr("opacity", p.hc ? 1 : 0.55);
     }
-    const stepLabels = items.map(b => b.kind === "start" || b.kind === "end" ? format(b.value) : signed(format, b.value));
-    const stepLabelsFit = stepLabels.every(t => measureText(t, f.valueSize, f.family, f.valueWeight) <= step - 2);
+    const stepLabels = items.map(b => b.kind === "end" ? format(b.value) + (ctx.partialTotals ? PARTIAL : "")
+        : b.kind === "start" ? format(b.value) : signed(format, b.value));
+    // Driver labels show all-or-none (a partial set reads as a pattern); anchors are judged on their own.
+    const stepLabelsFit = stepLabels.every((t, i) => items[i].kind === "start" || items[i].kind === "end"
+        || measureText(t, f.valueSize, f.family, f.valueWeight) <= step - 2);
     items.forEach((b, i) => {
         const y0 = y(b.cumStart), y1 = y(b.cumEnd);
         const yt = Math.min(y0, y1), h = Math.max(b.kind === "zero" ? 0 : 1, Math.abs(y1 - y0));
@@ -359,7 +367,8 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
         }
         const isTotal = b.kind === "start" || b.kind === "end";
         const labelW = measureText(stepLabels[i], f.valueSize, f.family, f.valueWeight);
-        if ((isTotal && labelW <= step + Math.min(step, 12)) || stepLabelsFit) {
+        // A total may borrow a little of its neighbours' room only when they draw no labels of their own.
+        if (isTotal ? labelW <= (stepLabelsFit ? step - 2 : step + Math.min(step, 12)) : stepLabelsFit) {
             // Below the bar unless that would cross into the step-name rows; then above it.
             const fitsBelow = yt + h + f.valueSize + 2 <= plotH;
             const above = b.cumEnd >= b.cumStart || isTotal && b.cumEnd >= 0 || !fitsBelow;
@@ -417,7 +426,8 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, widt
                 .attr("x", leftSide ? Math.min(x0, x1) - 4 : Math.max(x0, x1) + 4).attr("y", i * rowH + rowH / 2)
                 .attr("text-anchor", leftSide ? "end" : "start").attr("dominant-baseline", "central")
                 .attr("font-size", `${Math.min(f.valueSize, rowH - 2)}px`).style("font-weight", b.kind === "end" ? "700" : f.valueWeight)
-                .style("font-feature-settings", "\"tnum\"").attr("fill", fg(p, b.kind === "end" ? p.text : p.muted)).text(format(b.value));
+                .style("font-feature-settings", "\"tnum\"").attr("fill", fg(p, b.kind === "end" ? p.text : p.muted))
+                .text(format(b.value) + (b.kind === "end" && ctx.partialTotals ? PARTIAL : ""));
         } else {
             // Signed step value beside the bar (right of it, else left of it, else dropped): carries the
             // direction in words, which high contrast's single ink cannot carry in colour.
@@ -482,7 +492,7 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
             .attr("height", Math.max(1, Math.abs(y1 - y0))).attr("rx", Math.min(2, barW / 4)).attr("fill", fill);
         if (l.partial) rect.classed("wf-sm-partial", true).attr("stroke", p.hc ? p.hcFg : base).attr("stroke-width", 1.5).attr("stroke-dasharray", p.hc ? null : "3 2");
         if (i === lastDrawn) {
-            const text = format(l.level);
+            const text = format(l.level) + (ctx.partialTotals ? PARTIAL : "");
             const [lx, anchor] = keepInside(x(i) + barW / 2, measureText(text, f.valueSize, f.family, "700"), width);
             g.append("text").classed("wf-sm-value", true).attr("x", lx)
                 .attr("y", l.level >= 0 ? Math.min(y0, y1) - 4 : Math.max(y0, y1) + f.valueSize + 2)

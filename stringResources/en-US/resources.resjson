@@ -27,5 +27,7 @@
     "SM_Tip_Change": "Change",
     "SM_Tip_Note": "Note",
     "SM_Tip_Partial": "An earlier step has no numeric value; this level is partial",
-    "Role_Panel": "Panel"
+    "Role_Panel": "Panel",
+    "Segment_Notice": "Partial data: more rows exist than this visual received",
+    "Segment_Notice_Panels": "Partial data: more rows exist than this visual received, so panel totals cover only the rows shown."
 }
