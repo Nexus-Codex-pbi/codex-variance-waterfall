@@ -110,13 +110,19 @@ def build(base, opening, cells, steps, coverage=None):
             gap_before.append(seen)
     bridge = [('start', opening, Fraction(0), opening, -1)]
     bridge_partial = [False]
-    shown = min(len(usable), steps)
-    for j in range(shown):
-        row, v = usable[j]
-        before = opening if j == 0 else running[j - 1]
+    # Slots are the first `steps` DELIVERED cells: an unusable cell keeps its slot as a gap at the running
+    # level before it (value 0, partial), so panels missing a driver still line up (fix round 4 V3).
+    shown = 0
+    for row, v in cells[:steps]:
+        before = opening if shown == 0 else running[shown - 1]
+        if v is None:
+            bridge.append(('gap', Fraction(0), before, before, row))
+            bridge_partial.append(True)
+            continue
         kind = 'positive' if v > 0 else 'negative' if v < 0 else 'zero'
-        bridge.append((kind, v, before, running[j], row))
-        bridge_partial.append(gap_before[j] or not full[j])
+        bridge.append((kind, v, before, running[shown], row))
+        bridge_partial.append(gap_before[shown] or not full[shown])
+        shown += 1
     if len(usable) > shown:
         before = opening if shown == 0 else running[shown - 1]
         bridge.append(('other', sum((v for _, v in usable[shown:]), Fraction(0)), before, closing, -1))

@@ -2243,7 +2243,10 @@ export class Visual implements IVisual {
             const covered = d.panel.isOther && s.covered > 0 && s.covered < d.panel.otherCount
                 ? this.smFill("SM_Tip_Covered", "{0} of {1} summed panels have this step", s.covered, d.panel.otherCount)
                 : "";
-            if (s.kind === "start") {
+            if (s.kind === "gap") {
+                // The step's own reading was unusable: no value, said in words (as Style A's gap level).
+                items.push({ displayName: s.label, value: this.smText("SM_Tip_NoValue", "No numeric value") });
+            } else if (s.kind === "start") {
                 items.push({ displayName: s.label, value: n(s.value) });
             } else if (s.kind === "end") {
                 const why = reasons(s.partial, true);

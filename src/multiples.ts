@@ -228,7 +228,9 @@ export interface BridgeStep {
     label: string;
     /** Original delivered row index; -1 for the aggregate Other step and the anchors. */
     rowIndex: number;
-    kind: "start" | "positive" | "negative" | "zero" | "other" | "end";
+    /** "gap": a delivered step whose reading was unusable. It keeps its slot (so steps line up across
+     *  panels) at the running level before it, with no value of its own (value 0, never summed). */
+    kind: "start" | "positive" | "negative" | "zero" | "gap" | "other" | "end";
     value: number;
     cumStart: number;
     cumEnd: number;
@@ -269,7 +271,8 @@ export interface PanelModel {
     /** Levels not drawn by Style A (bounded prefix); the header still uses the full endpoint. */
     hiddenLevels: number;
     unusable: number;
-    /** Ordered category keys of this panel's usable steps, for shared-axis alignment. */
+    /** Ordered category keys of this panel's delivered steps (unusable ones included: they keep their
+     *  slot), for shared-axis alignment. */
     stepSignature: string;
     isOther: boolean;
     otherCount: number;
@@ -347,14 +350,22 @@ function buildPanel(raw: RawPanel, label: string | null, opening: number, input:
     const usableIdx = raw.steps.map((s, i) => s.value === null ? -1 : i).filter(i => i >= 0);
     const stepPartial = (j: number) => afterGap.has(usableIdx[j]) || !!usable[j].partial;
 
-    // Bridge (B and C): the first `steps` usable steps in delivered order, the remainder folded into Other.
+    // Bridge (B and C): the first `steps` DELIVERED steps in order, the usable remainder folded into Other.
+    // An unusable step keeps its slot as a gap at the running level before it (as Style A keeps its level
+    // slot), so a panel missing one driver still lines up with the other panels' columns.
     const bridge: BridgeStep[] = [{ key: `${raw.key}|#start`, label: input.startLabel, rowIndex: -1, kind: "start", value: opening, cumStart: 0, cumEnd: opening, folded: 0, partial: false, covered: 0 }];
-    const visible = usable.length > steps ? steps : usable.length;
-    for (let i = 0; i < visible; i++) {
-        const s = usable[i];
-        const before = i === 0 ? opening : running[i - 1];
-        const v = s.value as number;
-        bridge.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, kind: v > 0 ? "positive" : v < 0 ? "negative" : "zero", value: v, cumStart: before, cumEnd: running[i], folded: 0, partial: stepPartial(i), covered: s.covered ?? 0 });
+    const slots = Math.min(raw.steps.length, steps);
+    let visible = 0;
+    for (let d = 0; d < slots; d++) {
+        const s = raw.steps[d];
+        const before = visible === 0 ? opening : running[visible - 1];
+        if (s.value === null) {
+            bridge.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, kind: "gap", value: 0, cumStart: before, cumEnd: before, folded: 0, partial: true, covered: s.covered ?? 0 });
+            continue;
+        }
+        const v = s.value;
+        bridge.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, kind: v > 0 ? "positive" : v < 0 ? "negative" : "zero", value: v, cumStart: before, cumEnd: running[visible], folded: 0, partial: stepPartial(visible), covered: s.covered ?? 0 });
+        visible++;
     }
     if (usable.length > visible) {
         const rest = usable.slice(visible).map(s => s.value as number);
@@ -384,7 +395,7 @@ function buildPanel(raw: RawPanel, label: string | null, opening: number, input:
     return {
         key: raw.key, label, firstRow: raw.firstRow, rows: raw.rows, status: "ok", opening, closing, net,
         bridge, levels, hiddenLevels: levels.length - shownLevels, unusable,
-        stepSignature: usable.map(s => s.catKey).join("\u0001"), isOther, otherCount, otherPartial,
+        stepSignature: raw.steps.map(s => s.catKey).join("\u0001"), isOther, otherCount, otherPartial,
         domain: domainOf(domainValues),
     };
 }

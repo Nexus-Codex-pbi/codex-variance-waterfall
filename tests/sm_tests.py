@@ -238,7 +238,9 @@ def g3(browser, g):
             m = c.model()
             p = m['panels'][0]
             g.check(f'{style} unusable counted (literal 7)', p['unusable'] == 7, p['unusable'])
-            g.check(f'{style} zero is a usable step', [b['kind'] for b in p['bridge']] == ['start', 'zero', 'positive', 'positive', 'end'],
+            # Fix round 4 V3: each unusable reading keeps its slot as a gap; the zero is still a usable step.
+            g.check(f'{style} zero is a usable step, unusable readings keep their slots',
+                    [b['kind'] for b in p['bridge']] == ['start'] + ['gap'] * 7 + ['zero', 'positive', 'positive', 'end'],
                     [b['kind'] for b in p['bridge']])
             g.check(f'{style} numeric text policy: "7" is 7 (closing literal 112)', p['closing'] == 112, p['closing'])
             g.check(f'{style} notice', '7 rows omitted: no numeric value, so totals are partial.' in c.text())
@@ -1445,6 +1447,52 @@ def v2(browser, g):
         c.close()
 
 
+V3_JS = """() => Array.from(document.querySelectorAll('.wf-sm-panel')).map(sec => {
+  const box = sec.getBoundingClientRect();
+  const marks = Array.from(sec.querySelectorAll('.wf-sm-mark')).map(e => { const d = e.__data__, s = d.step, l = d.level;
+    const r = e.querySelector('.wf-sm-hit').getBoundingClientRect();
+    return { label: s ? s.label : l.label, kind: s ? s.kind : (l.level === null ? 'gap' : 'level'),
+      cx: r.left + r.width / 2 - box.left, cy: r.top + r.height / 2 - box.top,
+      gap: !!e.querySelector('.wf-sm-gap'), aria: e.getAttribute('aria-label') }; });
+  return { panel: sec.querySelector('.wf-sm-title').textContent, marks, names: sec.querySelectorAll('.wf-sm-name').length }; })"""
+
+
+def v3(browser, g):
+    """Fix round 4 V3: a panel with a blank driver keeps that driver's slot (as in the guide screenshot
+    partial-blank.png, North lacked Volume: one fewer slot, an empty slot at its right, its drivers out of line
+    with the other panels' columns, and step names repeated on every row). Every driver sits at the same position
+    in every panel; the blank one is a gap mark (dashed tick, "No numeric value") in its own slot; with the steps
+    aligned the names are drawn once per column (B) and the panels line up (C)."""
+    drivers = ['Price', 'Volume', 'Mix', 'FX']
+    vals = {'North': [180, None, 42, -30], 'South': [-60, 120, -15, 25], 'East': [210, -180, 66, 12], 'West': [35, 48, -22, -9]}
+    opening = {'North': 1200, 'South': 900, 'East': 1500, 'West': 640}
+    rows_ = [row(d, pn, opening[pn], v) for pn, vs in vals.items() for d, v in zip(drivers, vs)]
+    for style in STYLES:
+        c = Case(browser, rows_, sm(style=style, columns=2))
+        try:
+            panels = c.js(V3_JS)
+            axis = 'cy' if style == 'horizontalRanked' else 'cx'
+            pos = {}
+            for pm in panels:
+                for mk in pm['marks']:
+                    if mk['label'] in drivers:
+                        pos.setdefault(mk['label'], []).append((pm['panel'], round(mk[axis], 1)))
+            spread = {d: max(v for _, v in ps) - min(v for _, v in ps) for d, ps in pos.items()}
+            g.check(f'{style}: every driver in every panel (4 x 4 marks)', all(len(pos.get(d, [])) == 4 for d in drivers),
+                    {d: len(pos.get(d, [])) for d in drivers})
+            g.check(f'{style}: equal driver slot positions across panels ({axis}, spread <= 0.5 px)',
+                    spread and all(v <= 0.5 for v in spread.values()), pos)
+            north = next(pm for pm in panels if pm['panel'] == 'North')
+            vol = [mk for mk in north['marks'] if mk['label'] == 'Volume']
+            g.check(f'{style}: North Volume is a gap mark in its own slot, "No numeric value" in its name',
+                    len(vol) == 1 and vol[0]['kind'] == 'gap' and vol[0]['gap'] and 'No numeric value' in (vol[0]['aria'] or ''), vol)
+            if style != 'horizontalRanked':
+                drawn = [pm['names'] for pm in panels]
+                g.check(f'{style}: steps aligned, names drawn once per column (2 of 4 panels)', sum(1 for n in drawn if n) == 2, drawn)
+        finally:
+            c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1846,7 +1894,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('R3 omitted rows behind drawn totals', r3), ('R6 negative zero', r6),
           ('R5 one partial form', r5), ('R8 alike panel names', r8),
           ('R7 key yields to the grid', r7), ('R4 Escape order', r4),
-          ('V1 strings from resources', v1), ('V2 omitted-rows sentence', v2)]
+          ('V1 strings from resources', v1), ('V2 omitted-rows sentence', v2),
+          ('V3 blank driver keeps its slot', v3)]
 
 
 def main():

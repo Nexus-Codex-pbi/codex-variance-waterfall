@@ -189,7 +189,7 @@ function stepFill(p: SmPalette, step: BridgeStep): string {
     if (p.hc) return p.hcFg;
     if (step.kind === "start" || step.kind === "end") return p.total;
     if (step.kind === "other") return step.value >= 0 ? p.positive : p.negative;
-    if (step.kind === "zero") return p.muted;
+    if (step.kind === "zero" || step.kind === "gap") return p.muted;
     return p.stepColor(step.kind, step.rowIndex);
 }
 
@@ -198,7 +198,7 @@ function stepInk(p: SmPalette, step: BridgeStep): string {
     if (p.hc) return p.hcFg;
     if (step.kind === "end") return p.text;
     if (step.kind === "start") return p.muted;
-    if (step.kind === "zero") return p.muted;
+    if (step.kind === "zero" || step.kind === "gap") return p.muted;
     const positive = step.kind === "positive" || (step.kind === "other" && step.value >= 0);
     return p.valueInk(positive ? "positive" : "negative");
 }
@@ -556,8 +556,8 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
     const suffix = (b: BridgeStep) => b.kind === "end" && panelPartial(pm, ctx.partialTotals) ? PARTIAL : "";
     const isTotal = (b: BridgeStep) => b.kind === "start" || b.kind === "end";
     // Driver labels show all-or-none (a partial set reads as a pattern), each inside its own slot.
-    const driverTexts = items.map(b => isTotal(b) ? null : signed(format, b.value));
-    const stepLabelsFit = items.every((b, i) => isTotal(b) || measureText(driverTexts[i] as string, f.valueSize, f.family, f.valueWeight) <= step - 2);
+    const driverTexts = items.map(b => isTotal(b) || b.kind === "gap" ? null : signed(format, b.value));
+    const stepLabelsFit = items.every((b, i) => driverTexts[i] === null || measureText(driverTexts[i] as string, f.valueSize, f.family, f.valueWeight) <= step - 2);
     const geo = items.map(b => {
         const y0 = y(b.cumStart), y1 = y(b.cumEnd);
         return { yt: Math.min(y0, y1), h: Math.max(b.kind === "zero" ? 0 : 1, Math.abs(y1 - y0)) };
@@ -566,6 +566,12 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
     items.forEach((b, i) => {
         const { yt, h } = geo[i];
         const g = markGroup(ctx, svg, { panel: pm, step: b }, [i * step, 0, step, plotH]);
+        if (b.kind === "gap") {
+            // An unusable reading keeps its slot: a short dashed tick at the running level, no value.
+            g.append("line").classed("wf-sm-gap", true).attr("x1", x(i)).attr("x2", x(i) + barW).attr("y1", yt).attr("y2", yt)
+                .attr("stroke", fg(p, p.muted)).attr("stroke-width", 1.5).attr("stroke-dasharray", "3 2");
+            return;
+        }
         if (b.kind === "zero") {
             g.append("line").classed("wf-sm-bar wf-sm-flat", true).attr("x1", x(i)).attr("x2", x(i) + barW).attr("y1", yt).attr("y2", yt)
                 .attr("stroke", fg(p, p.muted)).attr("stroke-width", 2);
@@ -645,6 +651,11 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, item
                 .attr("text-anchor", "end").attr("dominant-baseline", "central").attr("font-size", `${f.axisSize}px`)
                 .attr("fill", fg(p, p.muted)).text(ellipsize(b.label, labelW - 6, f.axisSize, f.family, "400"));
             name.append("title").text(b.label);
+        }
+        if (b.kind === "gap") {
+            g.append("line").classed("wf-sm-gap", true).attr("x1", x1).attr("x2", x1).attr("y1", yOf(i)).attr("y2", yOf(i) + barH)
+                .attr("stroke", fg(p, p.muted)).attr("stroke-width", 1.5).attr("stroke-dasharray", "3 2");
+            return;
         }
         if (b.kind === "zero") {
             g.append("line").classed("wf-sm-bar wf-sm-flat", true).attr("x1", x1).attr("x2", x1).attr("y1", yOf(i)).attr("y2", yOf(i) + barH)
