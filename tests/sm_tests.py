@@ -957,6 +957,16 @@ def f5(browser, g):
             [v.modelFormat, v.hostLocale] = saved; return {n, bad}; }""", [F5_FORMATS, F5_LOCALES, F5_VALUES])
         g.check(f'cached formatter equals the shared formatter on {res["n"]} format/locale/units/places/value combinations',
                 res['n'] == len(F5_FORMATS) * len(F5_LOCALES) * 5 * 4 * len(F5_VALUES) and not res['bad'], res['bad'])
+        # formatMeasure always passes a magnitude and a format with min == max digits, so the two checks above
+        # cannot reach the cached formatter's negative-currency sign or its max-digit key (S17/S18 survived them).
+        # Direct calls with literal expectations, in this order: '#,##0' first caches (0, 0) digits for en-US.
+        direct = [(12.345, '#,##0', 'en-US', '12'), (12.345, '#,##0.##', 'en-US', '12.35'), (12.3, '#,##0.##', 'en-US', '12.3'),
+                  (-12.345, '$#,##0.00', 'en-US', '-$12.35'), (-0.001, '$#,##0.00', 'en-US', '$0.00'),
+                  (1234.5, '€ #,##0', 'de-DE', '€1.235'), (-1234.5, '#,##0.0', 'de-DE', '-1.234,5')]
+        got = c.js("""(cases) => { const v = VW.instances.host.visual; v.smNumberFormats.clear();
+            return cases.map(([n, f, l]) => v.smModelNumber(n, f, l)); }""", [list(d[:3]) for d in direct])
+        g.check('cached formatter, direct: literal strings incl. max digits and negative currency', got == [d[3] for d in direct],
+                list(zip([d[3] for d in direct], got)))
     finally:
         c.close()
     distinct = [row(f'k{j}', f'P{i}', 1000 + i * 13.25, round((j * 37 + i * 11) % 997 - 498.5 + j / 7, 3)) for i in range(6) for j in range(10)]
