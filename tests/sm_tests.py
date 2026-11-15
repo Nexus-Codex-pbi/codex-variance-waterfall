@@ -929,6 +929,51 @@ def f2(browser, g):
         c.close()
 
 
+F5_FORMATS = [None, '0', '0.00', '#,##0', '#,##0.##', '0.0#', 'General', '$#,##0', '$#,##0.00', '$0.00', '£#,##0.0',
+              '€ #,##0', '¥#,##0', 'R$ #,##0.00', '#,##0 "kr"', '"$"#,##0.00', '0.00%', '0.##%', '#,0.00;(#,0.00)',
+              '$#,##0;($#,##0)', '\\$#,0.00;(\\$#,0.00);\\$#,0.00', '0.0;-0.0;"zero"']
+F5_LOCALES = [None, 'en-US', 'de-DE', 'fr-FR', 'en-IN', 'ja-JP', 'ar-EG', 'de-CH']
+F5_VALUES = [0, -0.0, 0.004, -0.004, 0.5, -0.5, 1.005, 12.345, -12.345, 999.5, 999.9999, 1234.5, -1234.5, 999999.5,
+             123456789.123, -9.87e9, 1e15, 1e-310, 5e-324, 1.7976931348623157e308, -1e308]
+TLS_COUNT_JS = """() => { if (!window.__tls) { const orig = Number.prototype.toLocaleString; window.__tls = {n: 0};
+    Number.prototype.toLocaleString = function (...a) { if (a.length > 1) window.__tls.n++; return orig.apply(this, a); }; }
+  window.__tls.n = 0; VW.instances.host.visual.smFmtCache.clear(); }"""
+
+
+def f5(browser, g):
+    """Codex round 2 #5: the cold first draw. Small multiples formats through one cached Intl.NumberFormat per
+    (locale, digits) instead of a toLocaleString(locale, options) per value. (a) Every format/locale/units/places/
+    value gives the same string as the shared formatter path the single chart uses; (b) a cold Small multiples draw
+    with a plain or currency format makes no per-value toLocaleString(locale, options) call; (c) a percent or
+    sectioned format still goes through the shared formatter (the fast path does not claim it)."""
+    c = Case(browser, [row('a', 'P', 100, 5), row('b', 'P', 100, -3)], sm())
+    try:
+        res = c.js("""([formats, locales, values]) => { const v = VW.instances.host.visual; const units = ['auto', 'none', 'thousands', 'millions', 'billions'];
+            const saved = [v.modelFormat, v.hostLocale]; let n = 0; const bad = [];
+            for (const f of formats) for (const l of locales) for (const u of units) for (const d of [0, 1, 2, 4]) for (const x of values) {
+              v.modelFormat = f; v.hostLocale = l === null ? undefined : l; n++;
+              const want = v.formatMeasure(x, u, d), got = v.formatMeasure(x, u, d, v.smModelNumber);
+              if (want !== got && bad.length < 6) bad.push([f, l, u, d, x, want, got]); }
+            [v.modelFormat, v.hostLocale] = saved; return {n, bad}; }""", [F5_FORMATS, F5_LOCALES, F5_VALUES])
+        g.check(f'cached formatter equals the shared formatter on {res["n"]} format/locale/units/places/value combinations',
+                res['n'] == len(F5_FORMATS) * len(F5_LOCALES) * 5 * 4 * len(F5_VALUES) and not res['bad'], res['bad'])
+    finally:
+        c.close()
+    distinct = [row(f'k{j}', f'P{i}', 1000 + i * 13.25, round((j * 37 + i * 11) % 997 - 498.5 + j / 7, 3)) for i in range(6) for j in range(10)]
+    for fmt, want_zero in [('0', True), ('$#,##0.00', True), ('0.0%', False), ('#,0.00;(#,0.00)', False)]:
+        for style in STYLES:
+            c = Case(browser, distinct, dict(sm(style=style)), extra={'formats': {'variance': fmt, 'start': fmt}})
+            try:
+                c.js(TLS_COUNT_JS)
+                c.update({'width': 1180, 'height': 760})
+                n = c.js('() => window.__tls.n')
+                marks = c.js("() => document.querySelectorAll('.wf-sm-mark').length")
+                g.check(f'{style} format {fmt}: cold redraw toLocaleString(locale, options) calls '
+                        + ('= 0' if want_zero else '> 0 (shared path kept)'), marks > 0 and ((n == 0) if want_zero else (n > 0)), (n, marks))
+            finally:
+                c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1324,7 +1369,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('C7 partial in accessible names', c7), ('C8 disclosure wording', c8), ('C9 subnormal tooltip', c9),
           ('D1 quantised bars', d1), ('D2 Style A key', d2), ('D3 HC Style A', d3), ('D4 word wrap', d4),
           ('D9 endpoint labels stay distinct', d9), ('D5 fill the window', d5), ('D6 shared-scale gridlines', d6), ('D7 names and tiny spans', d7),
-          ('D8 opening label room', d8), ('F1 own-scale disclosure', f1), ('F2 small remainder kept', f2), ('F3 panel summary partial', f3), ('F4 precision-state oracle', f4)]
+          ('D8 opening label room', d8), ('F1 own-scale disclosure', f1), ('F2 small remainder kept', f2), ('F3 panel summary partial', f3), ('F4 precision-state oracle', f4),
+          ('F5 cached number formatter', f5)]
 
 
 def main():

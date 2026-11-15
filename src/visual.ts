@@ -26,7 +26,7 @@ import { ColorHelper } from "powerbi-visuals-utils-colorutils";
 
 import { VisualFormattingSettingsModel, textAlignFor } from "./settings";
 import { unitScale, clamp } from "./utils";
-import { formatModelNumber, numericSections } from "./shared/numberFormat";
+import { formatModelNumber, numericSections, fractionDigitsFor } from "./shared/numberFormat";
 import { toRgba, compositeOver, contrastInk, contrastRatio, mutedInk } from "./shared/colorHelpers";
 import { Theme, directionColor, accentToken } from "./shared/bandEngine";
 import { surfaceTokens, TABULAR_NUMS, mix } from "./shared/designTokens";
@@ -155,12 +155,43 @@ export class Visual implements IVisual {
         const key = `${this.modelFormat}\u0000${this.hostLocale}\u0000${units}|${decimals}|${v}`;
         let out = this.smFmtCache.get(key);
         if (out === undefined) {
-            out = this.formatMeasure(v, units, decimals);
+            out = this.formatMeasure(v, units, decimals, this.smModelNumber);
             if (this.smFmtCache.size > 50000) this.smFmtCache.clear();
             this.smFmtCache.set(key, out);
         }
         return out;
     }
+    /** Small multiples only: the cold draw at the 36 x 30 bound formats about 2,300 distinct values, and
+     *  `toLocaleString(locale, options)` builds a new Intl.NumberFormat on every call (measured in Chrome:
+     *  2,300 calls 227.8 ms, against 4.9 ms through one cached formatter). ECMA-402 defines
+     *  Number.prototype.toLocaleString(locales, options) as constructing Intl.NumberFormat(locales, options)
+     *  and formatting with it, so the cached formatter returns the same string by specification.
+     *  Only the two branches of the shared formatModelNumber that end in exactly that call are taken here:
+     *  a single-section format with no backslash literal and no percent, decimal or leading-symbol currency,
+     *  with the same digit reading (fractionDigitsFor) and the same currency test. Every other format goes
+     *  to the shared formatter unchanged. tests/sm_tests.py group F5 compares the two over formats, locales,
+     *  units, places and values. */
+    private smNumberFormats = new Map<string, Intl.NumberFormat>();
+    private smModelNumber = (n: number, format: string | null | undefined, locale?: string): string => {
+        if (!format || format.indexOf("\\") >= 0 || format.indexOf("%") >= 0 || numericSections(format).length > 1) {
+            return formatModelNumber(n, format, locale);
+        }
+        const { min, max } = fractionDigitsFor(format);
+        const key = `${String(locale)}\u0000${min}|${max}`;
+        let nf = this.smNumberFormats.get(key);
+        if (!nf) {
+            nf = new Intl.NumberFormat(locale, { minimumFractionDigits: min, maximumFractionDigits: max });
+            if (this.smNumberFormats.size > 64) this.smNumberFormats.clear();
+            this.smNumberFormats.set(key, nf);
+        }
+        const cm = format.match(/^([^#0]*)([#0][,#0]*(?:\.[0#]+)?)/);
+        if (cm && cm[1] && /[$£€¥]/.test(cm[1])) {
+            const body = nf.format(Math.abs(n));
+            const sign = n < 0 && /[1-9]/.test(body) ? "-" : "";
+            return `${sign}${cm[1].trim()}${body}`;
+        }
+        return nf.format(n);
+    };
     private smKeyboardTip = false;
     /** A tooltip this layer showed (pointer or keyboard) is still up: Escape and mark removal dismiss it. */
     private smTipShown = false;
@@ -1683,7 +1714,9 @@ export class Visual implements IVisual {
      *     whose default is 0, so the format's own fraction section must not
      *     silently re-precision an existing report.
      */
-    private formatMeasure(value: number, units: string, decimals: number): string {
+    /** `fmt` is the shared formatModelNumber everywhere except the Small multiples cache (smFmt), which passes
+     *  its cached-formatter equivalent; the single chart always uses the default. */
+    private formatMeasure(value: number, units: string, decimals: number, fmt: typeof formatModelNumber = formatModelNumber): string {
         // A null/non-finite reading is a gap, never a number (class 3).
         if (value === null || value === undefined || !isFinite(value)) return "—";
         // Even an unformatted measure must use the host's separators and the
@@ -1696,7 +1729,7 @@ export class Visual implements IVisual {
             // (`0.00%;(0.00%)` must print "(10.00%)"), with Decimal Places written
             // into each — rebuilding a bare `0.00%` here discarded the negative
             // section (NEXUS re-review 2026-09-13 W1).
-            return formatModelNumber(value, Visual.withDecimals(format, decimals), this.hostLocale);
+            return fmt(value, Visual.withDecimals(format, decimals), this.hostLocale);
         }
         const { divisor, suffix } = unitScale(value, units);
         const sectioned = Visual.withDecimals(format, decimals);
@@ -1705,14 +1738,14 @@ export class Visual implements IVisual {
         // so accounting parentheses come out of it and no sign is added here
         // (astra 14 §6: this path printed "-100.00" for "(100.00)").
         if (value < 0 && numericSections(sectioned).length > 1) {
-            return formatModelNumber(value / divisor, sectioned, this.hostLocale) + suffix;
+            return fmt(value / divisor, sectioned, this.hostLocale) + suffix;
         }
         // The sign leads the whole figure, including the currency symbol: the
         // shared formatter prefixes the symbol to whatever the locale printed,
         // which reads "$-10.00". Print the magnitude and carry the sign here.
         // The digit test keeps a value that rounds away to nothing from
         // acquiring a "-0" (same guard the sibling visuals use).
-        const body = formatModelNumber(Math.abs(value) / divisor, sectioned, this.hostLocale) + suffix;
+        const body = fmt(Math.abs(value) / divisor, sectioned, this.hostLocale) + suffix;
         return `${value < 0 && /[1-9]/.test(body) ? "-" : ""}${body}`;
     }
 
