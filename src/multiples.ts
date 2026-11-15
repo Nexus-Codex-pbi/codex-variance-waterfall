@@ -158,10 +158,13 @@ function roundPartials(p: number[]): number {
 }
 
 const SUM_SCALE = Math.pow(2, -64);
+/** Below this magnitude, multiplying by SUM_SCALE would drop bits (the result leaves the normal range). */
+const SCALE_EXACT_MIN = Math.pow(2, -958);
 
 /** Exactly rounded sum of finite terms. An overflow of an INTERMEDIATE partial (1e308 + 1e308 - 1e308)
- *  is not an answer: the terms are rescaled by 2^-64 (exact for every normal number), summed, and scaled
- *  back. null only when the true sum itself is not representable. */
+ *  is not an answer: the LARGE terms are rescaled by 2^-64 (exact for them), summed exactly, the exact
+ *  partials scaled back (exact again), and only then joined with the small terms, which were never
+ *  scaled (scaling 1e-310 would flush it to zero). null only when the true sum is not representable. */
 export function exactSum(terms: number[]): number | null {
     if (!terms.length) return 0;
     const direct = exactPartials(terms);
@@ -169,9 +172,18 @@ export function exactSum(terms: number[]): number | null {
         const v = roundPartials(direct);
         return Number.isFinite(v) ? v : null;
     }
-    const scaled = exactPartials(terms.map(t => t * SUM_SCALE));
+    const large: number[] = [], small: number[] = [];
+    for (const t of terms) (Math.abs(t) >= SCALE_EXACT_MIN ? large : small).push(t);
+    const scaled = exactPartials(large.map(t => t * SUM_SCALE));
     if (!scaled) return null;
-    const v = roundPartials(scaled) / SUM_SCALE;
+    const back = scaled.map(q => q / SUM_SCALE);
+    if (back.some(q => !Number.isFinite(q))) {
+        // The large terms alone total beyond the float range; small terms cannot bring it back.
+        return null;
+    }
+    const joined = exactPartials(back.concat(small));
+    if (!joined) return null;
+    const v = roundPartials(joined);
     return Number.isFinite(v) ? v : null;
 }
 

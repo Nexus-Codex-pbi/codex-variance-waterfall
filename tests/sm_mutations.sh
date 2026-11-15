@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (eleven) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (twelve) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once, or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -25,7 +25,7 @@ assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F2"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -68,6 +68,9 @@ run S10-colour-swap T2 src/multiplesRenderers.ts \
   'return p.stepColor(step.kind, step.rowIndex);' 'return p.stepColor(step.kind === "positive" ? "negative" : "positive", step.rowIndex);'
 run S11-order-first-seen-union C3 src/multiples.ts \
   'const keys = mergeOrders(sequences, k => (sums.get(k) as { first: number }).first);' 'const keys: string[] | null = Array.from(sums.keys());'
+# Round 2 (Codex re-review): each new case has a mutation it catches.
+run S12-rescale-flushes-small-terms F2 src/multiples.ts \
+  'for (const t of terms) (Math.abs(t) >= SCALE_EXACT_MIN ? large : small).push(t);' 'for (const t of terms) (Math.abs(t) >= 0 ? large : small).push(t);'
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS_EXIT $fail"

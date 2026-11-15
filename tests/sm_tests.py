@@ -12,6 +12,7 @@ Prints one line per group and "SM_TESTS: N/M groups pass". Exit 1 on a failed ch
 import argparse
 import json
 import math
+from fractions import Fraction
 import sys
 from pathlib import Path
 
@@ -808,6 +809,35 @@ def c2(browser, g):
         c.close()
 
 
+def f2(browser, g):
+    """Codex round 2 #2: the overflow fallback must keep a representable remainder. Five panels open at 0,
+    one step each: 1e308, 1e308, -1e308, -1e308, 1e-310, all summed into Other."""
+    vals = [1e308, 1e308, -1e308, -1e308, 1e-310]
+    rows = [row('s0', f'P{i}', 0, v) for i, v in enumerate(vals)]
+    exact = float(sum((Fraction(v) for v in vals), Fraction(0)))   # literal reference, no production code
+    want = ref.multiples(rows, max_panels=1, overflow='sumOther')['other']
+    g.check('exact-fraction reference is the subnormal 1e-310 (not zero)', exact == 1e-310 and float(want['net']) == exact, (exact, float(want['net'])))
+    for style in STYLES:
+        c = Case(browser, rows, sm(maxPanels=1, panelOverflow='sumOther', style=style))
+        try:
+            p = c.model()['panels']
+            other = p[0] if p else {}
+            g.check(f'{style}: Other drawn as a valid aggregate', other.get('isOther') and other.get('status') == 'ok', other.get('status'))
+            g.check(f'{style}: net and closing equal the reference 1e-310, not zero', other.get('net') == exact and other.get('closing') == exact
+                    and other.get('net') != 0, (other.get('net'), other.get('closing')))
+            aria = c.js("() => Array.from(document.querySelectorAll('.wf-sm-panel')).map(s => s.getAttribute('aria-label')).join(' | ')")
+            g.check(f'{style}: accessible panel summary carries the real value', '1e-310' in aria, aria)
+        finally:
+            c.close()
+    # The earlier overflow case keeps passing: [1e308, 1e308, -1e308] -> 1e308.
+    c = Case(browser, [row('a', 'A', 1e308, 0), row('a', 'B', 1e308, 0), row('a', 'C', -1e308, 0)], sm(maxPanels=1, panelOverflow='sumOther'))
+    try:
+        p = c.model()['panels']
+        g.check('openings [1e308, 1e308, -1e308] still aggregate to 1e308', p and p[0]['status'] == 'ok' and p[0]['closing'] == 1e308, p and p[0]['closing'])
+    finally:
+        c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1203,7 +1233,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('C7 partial in accessible names', c7), ('C8 disclosure wording', c8), ('C9 subnormal tooltip', c9),
           ('D1 quantised bars', d1), ('D2 Style A key', d2), ('D3 HC Style A', d3), ('D4 word wrap', d4),
           ('D9 endpoint labels stay distinct', d9), ('D5 fill the window', d5), ('D6 shared-scale gridlines', d6), ('D7 names and tiny spans', d7),
-          ('D8 opening label room', d8)]
+          ('D8 opening label room', d8), ('F2 small remainder kept', f2)]
 
 
 def main():

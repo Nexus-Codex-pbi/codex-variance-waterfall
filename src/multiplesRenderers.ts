@@ -65,6 +65,9 @@ export interface SmRenderContext {
     /** Abbreviated form (auto units) with the given places: the explicit fallback for a label too wide. */
     compact: (v: number, places: number) => string;
     decimalPlaces: number;
+    /** Accessible-text number: the configured format unless it prints a nonzero value as zero (then the
+     *  real value), the same rule as the tooltip. */
+    exact: (v: number, signed: boolean) => string;
     /** Wrapping warning lines shown above the grid (overflow, partial, host-truncated, independent scale). */
     notices: string[];
     /** Quiet key lines under the grid (what Style A draws, the shared-scale default). */
@@ -346,7 +349,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
             drawSharedNames(gridEl, bridgeOf(pm), headH + 4 + (showSub ? subLineH + 2 : 0), rowH, gutter, f, p);
         }
         const label = labelText(pm);
-        const summary = pm.status === "ok" ? `${format(pm.opening)} to ${format(pm.closing)}${ctx.partialTotals ? PARTIAL : ""}, ${signed(format, pm.net)}` : statusText(ctx, pm);
+        const summary = pm.status === "ok" ? `${ctx.exact(pm.opening, false)} to ${ctx.exact(pm.closing, false)}${ctx.partialTotals ? PARTIAL : ""}, ${ctx.exact(pm.net, true)}` : statusText(ctx, pm);
         const section = gridEl.append("section").classed("wf-sm-panel", true)
             .attr("role", "group").attr("aria-label", ctx.text.panelGroup(label, summary)) as unknown as Div;
         const head = section.append("div").classed("wf-sm-head", true).style("height", `${headH}px`);
