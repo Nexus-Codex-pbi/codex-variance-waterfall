@@ -48,7 +48,7 @@ run_mutation() {  # name file anchor replacement
   [ -z "$(git status --porcelain -- src)" ] || { echo "MUTATION $name: tree not clean after revert"; fail=1; }
 }
 run_mutation M1-led-geometry src/visual.ts 'const SEG = 9, GAP = 3;' 'const SEG = 9, GAP = 3.5;'
-run_mutation M2-notice-text src/visual.ts 'omitted - no numeric value; totals are partial' 'skipped - no numeric value; totals are partial'
+run_mutation M2-notice-text src/visual.ts '"categories"} omitted - no numeric value; totals are partial' '"categories"} skipped - no numeric value; totals are partial'
 run_mutation M3-empty-state src/visual.ts '"Start Value must contain the same numeric opening balance for every category."' '"Start Value must contain one numeric opening balance for every category."'
 # Pane sensitivity: a one-line label change in a legacy card must make the pane check differ.
 mutate src/settings.ts 'displayName: "Max Categories",' 'displayName: "Max categories",' || { echo "MUTATION M4-pane-label: NOT INJECTED"; fail=1; }
