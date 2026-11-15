@@ -510,6 +510,10 @@ export interface MultiplesModel {
     totalPanels: number;
     omittedPanels: number;        // panels neither drawn nor summed (disclose)
     summedPanels: number;         // panels folded into Other (sumOther)
+    /** Unusable rows behind a DRAWN total: displayed panels with status ok, including an Other drawn as a
+     *  sum (its count is the summed panels' rows). Rows in panels not shown, in panels with no totals
+     *  (no opening, overflow) or in an Other that could not be summed are not counted: no total on screen
+     *  is partial because of them, and "N of M panels not shown" already discloses the hidden panels. */
     unusableRows: number;
     sharedDomain: [number, number];
     /** Every displayed valid panel has the same ordered step categories. */
@@ -541,7 +545,7 @@ export function buildMultiples(input: PanelInput, settings: SmSettings): Multipl
     const signatures = valid.map(p => p.stepSignature);
     return {
         panels, totalPanels: all.length, omittedPanels, summedPanels,
-        unusableRows: all.reduce((s, p) => s + p.unusable, 0),
+        unusableRows: panels.filter(p => p.status === "ok").reduce((s, p) => s + p.unusable, 0),
         sharedDomain: [lo, hi],
         aligned: signatures.length > 0 && signatures.every(s => s === signatures[0]),
     };

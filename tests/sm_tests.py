@@ -1072,6 +1072,36 @@ def r2(browser, g):
                 c.close()
 
 
+def r3(browser, g):
+    """Fix round 3 R3: "rows omitted" counts only rows behind a drawn total (displayed ok panels, an Other drawn
+    as a sum). Decision: rows in hidden panels, panels with no totals or an unsummed Other stay silent; the
+    hidden panels are already disclosed by "N of M panels not shown". Visible complete panels never read partial."""
+    A = [row('Jan', 'A', 10, 20), row('Feb', 'A', 10, 30)]
+    B = [row('Jan', 'B', 10, 15), row('Feb', 'B', 10, 25)]
+    C_gap = [row('Jan', 'C', 10, 1), row('Feb', 'C', 10, None)]
+    cases = [
+        ('only a hidden panel has a blank: silent', A + B + C_gap, sm(maxPanels=2), None),
+        ('a drawn panel has a blank: counted', A + [row('Jan', 'B', 10, 15), row('Feb', 'B', 10, None)], sm(maxPanels=2), '1 row omitted'),
+        ('a summed panel has a blank, Other drawn: counted', A + B + C_gap + [row('Jan', 'D', 10, 2), row('Feb', 'D', 10, 3)],
+         sm(maxPanels=2, panelOverflow='sumOther'), '1 row omitted'),
+        ('summed blank but Other not summed (no opening): silent', A + B + C_gap + [row('Jan', 'D', None, 2), row('Feb', 'D', None, 3)],
+         sm(maxPanels=2, panelOverflow='sumOther'), None),
+        ('a drawn panel with no opening has a blank: silent', A + [row('Jan', 'B', None, 15), row('Feb', 'B', None, None)], sm(maxPanels=2), None),
+    ]
+    for label, rows, objs, want in cases:
+        for style in STYLES:
+            o = json.loads(json.dumps(objs)); o['smallMultiples']['style'] = style
+            c = Case(browser, rows, o)
+            try:
+                notes = ' | '.join(c.js("() => Array.from(document.querySelectorAll('.wf-sm-note')).map(e => e.textContent)"))
+                groups = c.js("""() => Array.from(document.querySelectorAll('.wf-sm-panel')).map(s => [s.querySelector('.wf-sm-title').__data__.panel.key, s.getAttribute('aria-label')])""")
+                a_sum = dict(groups).get('s:A', '')
+                ok = (want in notes) if want else ('omitted' not in notes)
+                g.check(f'{style} {label}', ok and a_sum and 'partial' not in a_sum, (notes, a_sum))
+            finally:
+                c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1469,7 +1499,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('D9 endpoint labels stay distinct', d9), ('D5 fill the window', d5), ('D6 shared-scale gridlines', d6), ('D7 names and tiny spans', d7),
           ('D8 opening label room', d8), ('F1 own-scale disclosure', f1), ('F2 small remainder kept', f2), ('F3 panel summary partial', f3), ('F4 precision-state oracle', f4),
           ('F5 cached number formatter', f5), ('R1 tooltip and aria values', r1),
-          ('R2 summed notice follows Other', r2)]
+          ('R2 summed notice follows Other', r2),
+          ('R3 omitted rows behind drawn totals', r3)]
 
 
 def main():
