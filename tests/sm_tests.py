@@ -154,9 +154,31 @@ STATES_JS = """() => Array.from(document.querySelectorAll('.wf-sm-panel')).filte
   .map(s => s.querySelector('.wf-sm-title').__data__.panel.key)"""
 
 
-def compare_marks(g, case, model, marks, style, states=()):
-    """states: panels drawn as a stated message. A valid panel may be one only when its whole span is
-    below any display precision (D7 'too small'); then it draws no marks."""
+UNIT_DIVISOR = {'none': 1, 'auto': 1, 'thousands': 10 ** 3, 'millions': 10 ** 6, 'billions': 10 ** 9, 'trillions': 10 ** 12}
+
+
+def expected_too_small(p, objects):
+    """D7 oracle at the CONFIGURED precision (Codex round 2 #4: not a fixed 1e-12). A valid panel on its own
+    scale (Independent scales, or the aggregate Other) whose values are not all zero but all print without
+    a nonzero digit at the configured Decimal Places and Display Units. Exact arithmetic; strict < half a
+    unit in the last place (a half rounds away from zero). Auto units never abbreviate below 1,000, and a
+    value of 1,000 or more always prints a nonzero digit under Auto."""
+    lbl = objects.get('labelSettings', {})
+    places = max(0, min(6, int(lbl.get('decimalPlaces', 0) or 0)))
+    units = str(lbl.get('displayUnits', 'auto') or 'auto')
+    own = bool(objects.get('smallMultiples', {}).get('independentScales')) or bool(p.get('isOther'))
+    values = [p['opening'], p['closing']] + [b['value'] for b in p['bridge']]
+    if not own or all(b['value'] == 0 for b in p['bridge']):
+        return False
+    half = Fraction(1, 2) / Fraction(10) ** places * UNIT_DIVISOR.get(units, 1)
+    if units == 'auto' and any(abs(v) >= 1000 for v in values):
+        return False
+    return all(abs(Fraction(v)) < half for v in values)
+
+
+def compare_marks(g, case, model, marks, style, states=(), objects=None):
+    """states: panels drawn as a stated message. A valid panel is one exactly when expected_too_small says
+    so (D7 'too small' at the configured precision); then it draws no marks."""
     by_panel = {}
     for m in marks:
         by_panel.setdefault(m['panel'], []).append(m)
@@ -164,9 +186,10 @@ def compare_marks(g, case, model, marks, style, states=()):
         if p['status'] != 'ok':
             g.check(f'{case} {p["key"]} draws no marks', p['key'] not in by_panel)
             continue
-        if p['key'] in states:
-            span = max(abs(v) for v in [p['opening'], p['closing']] + [b['value'] for b in p['bridge']])
-            g.check(f'{case} {p["key"]} too-small state only for a sub-precision panel', span < 1e-12 and p['key'] not in by_panel, span)
+        want_state = expected_too_small(p, objects or {})
+        if want_state or p['key'] in states:
+            g.check(f'{case} {p["key"]} too-small state exactly when values print as zero at the configured precision',
+                    want_state == (p['key'] in states) and (not want_state or p['key'] not in by_panel), (want_state, p['key'] in states))
             continue
         got = by_panel.get(p['key'], [])
         want = p['levels'][:len(p['levels']) - p['hiddenLevels']] if style == 'baselineBars' else p['bridge']
@@ -294,7 +317,7 @@ def g6(browser, g):
             try:
                 m = c.model()
                 compare_model(g, f'{name}/{style}', m, ref_for(rows, objs, style), style)
-                compare_marks(g, f'{name}/{style}', m, c.marks(), style, c.js(STATES_JS))
+                compare_marks(g, f'{name}/{style}', m, c.marks(), style, c.js(STATES_JS), objs)
                 closings.setdefault(name, {})[style] = {p['key']: p['closing'] for p in m['panels'] if p['status'] == 'ok' and not p.get('isOther')}
             finally:
                 c.close()
@@ -857,6 +880,26 @@ def f3(browser, g):
             c.close()
 
 
+def f4(browser, g):
+    """Codex round 2 #4: the precision notice follows configured precision. Independent scales, 0 -> 0.25 at
+    zero decimals legitimately reads "too small"; complements: two decimals, or a shared scale, draw bars."""
+    rows = [row('a', 'P', 0, 0.25), row('a', 'Q', 0, 0.25)]
+    for label, objs, want in [
+            ('independent, 0 decimals: notice', dict(sm(independentScales=True), labelSettings={'decimalPlaces': 0}), True),
+            ('independent, 2 decimals: bars, no notice', dict(sm(independentScales=True), labelSettings={'decimalPlaces': 2}), False),
+            ('shared scale, 0 decimals: bars, no notice', dict(sm(), labelSettings={'decimalPlaces': 0}), False)]:
+        for style in STYLES:
+            o = json.loads(json.dumps(objs)); o['smallMultiples']['style'] = style
+            c = Case(browser, rows, o)
+            try:
+                m = c.model(); states = c.js(STATES_JS)
+                g.check(f'{style} {label}', all(expected_too_small(p, o) == want for p in m['panels'])
+                        and (('Values are too small to show at this precision.' in c.text()) == want), (states, c.text()[:120]))
+                compare_marks(g, f'{style} {label}', m, c.marks(), style, states, o)
+            finally:
+                c.close()
+
+
 def f2(browser, g):
     """Codex round 2 #2: the overflow fallback must keep a representable remainder. Five panels open at 0,
     one step each: 1e308, 1e308, -1e308, -1e308, 1e-310, all summed into Other."""
@@ -1281,7 +1324,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('C7 partial in accessible names', c7), ('C8 disclosure wording', c8), ('C9 subnormal tooltip', c9),
           ('D1 quantised bars', d1), ('D2 Style A key', d2), ('D3 HC Style A', d3), ('D4 word wrap', d4),
           ('D9 endpoint labels stay distinct', d9), ('D5 fill the window', d5), ('D6 shared-scale gridlines', d6), ('D7 names and tiny spans', d7),
-          ('D8 opening label room', d8), ('F1 own-scale disclosure', f1), ('F2 small remainder kept', f2), ('F3 panel summary partial', f3)]
+          ('D8 opening label room', d8), ('F1 own-scale disclosure', f1), ('F2 small remainder kept', f2), ('F3 panel summary partial', f3), ('F4 precision-state oracle', f4)]
 
 
 def main():
