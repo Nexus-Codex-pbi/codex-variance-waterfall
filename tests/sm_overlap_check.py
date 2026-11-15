@@ -18,7 +18,10 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render  # noqa: E402
 
-JS = r"""() => {
+# Mirrors src/multiplesRenderers.ts MIN_PLOT_H: plots at this height are the stated scrolling fallback.
+MIN_PLOT_H = 64
+
+JS = r"""(MIN_PLOT_H) => {
   const root = document.querySelector('.wf-sm');
   if (!root) return { problems: ['no .wf-sm rendered'], texts: 0, truncatedNames: 0 };
   const card = root.getBoundingClientRect();
@@ -77,6 +80,36 @@ JS = r"""() => {
     }
   }
   if (/NaN|Infinity/.test(root.textContent)) problems.push('NaN/Infinity in text');
+  // N1: a grid meant to fit is never taller than its box. It is meant to fit unless its plots are already at the
+  // minimum (A/B: plot height MIN_PLOT_H; C: row pitch at the minimum for the axis font), when scrolling is the
+  // stated fallback. Then every step name is inside the visible box, and in A/B the bottom-most chart of every
+  // column carries the names whenever names are drawn (aligned steps: names once per column, under that chart).
+  if (scroller) {
+    const plots = Array.from(scroller.querySelectorAll('svg.wf-sm-plot'));
+    const hits = plots.map(s => s.querySelector('.wf-sm-hit')).filter(Boolean).map(h => +h.getAttribute('height'));
+    const nameEl = root.querySelector('.wf-sm-name');
+    const axis = nameEl ? parseFloat(nameEl.getAttribute('font-size')) : 11;
+    // Style C stacks its marks' hit rows in y; A and B place them side by side in x.
+    const isC = plots.some(s => { const h = s.querySelectorAll('.wf-sm-hit'); return h.length > 1 && +h[1].getAttribute('y') > 0; });
+    // C's row pitch at the fallback: max(font minimum, floor(MIN_PLOT_H / rows)) (src rowH with plotHeight at its minimum).
+    const cRows = Math.max(1, ...plots.map(s => s.querySelectorAll('.wf-sm-hit').length));
+    const minPitch = isC ? Math.max(Math.ceil(axis * 1.3) + 2, Math.floor(MIN_PLOT_H / cRows)) : MIN_PLOT_H;
+    const atMin = hits.length > 0 && Math.min(...hits) <= minPitch + 0.5;
+    const tall = scroller.scrollHeight > scroller.clientHeight + 0.5;
+    if (plots.length && !atMin) {
+      if (tall) problems.push('N1 grid taller than its box while meant to fit ' + scroller.scrollHeight + '>' + scroller.clientHeight);
+      const vb = view.bottom + 0.5;
+      const hidden = Array.from(scroller.querySelectorAll('.wf-sm-name')).filter(n => n.getBoundingClientRect().bottom > vb);
+      if (hidden.length) problems.push('N1 ' + hidden.length + ' step names below the visible box');
+    }
+    if (!isC && scroller.querySelector('svg.wf-sm-plot .wf-sm-name')) {
+      const cols = new Map();
+      plots.forEach(s => { const pnl = s.closest('.wf-sm-panel'), r = pnl.getBoundingClientRect(), k = Math.round(r.left);
+        if (!cols.has(k) || r.top > cols.get(k).top) cols.set(k, { top: r.top, svg: s }); });
+      const bare = Array.from(cols.values()).filter(c => !c.svg.querySelector('.wf-sm-name')).length;
+      if (bare) problems.push('N1 ' + bare + ' column(s) whose bottom chart has no step names');
+    }
+  }
   const rc = VW.instances.host.receipts;
   if (rc.started !== rc.finished + rc.failed.length) problems.push('terminal events ' + rc.started + ' started, ' + rc.finished + ' finished, ' + rc.failed.length + ' failed');
   if (rc.failed.length) problems.push('renderingFailed ' + JSON.stringify(rc.failed).slice(0, 120));
@@ -91,14 +124,17 @@ def main():
     try:
         with sync_playwright() as runner:
             browser = runner.chromium.launch(executable_path=render.CHROME, headless=True, args=['--no-sandbox'])
+            only = sys.argv[1:]   # optional case-name substrings (a targeted re-run); none = the whole suite
             for name, fx, theme, vp in render.case_matrix(fixtures):
+                if only and not any(o in name for o in only):
+                    continue
                 width, height = render.VIEWPORTS[vp]
                 config = render.mount_config(fixtures[fx], theme, width, height)
                 ctx, page, errors = render.make_page(browser, width, height, bundle)
                 try:
                     page.evaluate('c => VW.mountVisual(c)', config)
                     page.evaluate('VW.settle()')
-                    out = page.evaluate(JS)
+                    out = page.evaluate(JS, MIN_PLOT_H)
                 finally:
                     ctx.close()
                 if errors:

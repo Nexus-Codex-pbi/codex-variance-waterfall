@@ -65,6 +65,11 @@
     .wf-sm-notes {
         flex: 0 0 auto;
         margin-bottom: 6px;
+
+        // No notices: no gap (the height budget subtracts the 6px only when there are notices).
+        &:empty {
+            margin-bottom: 0;
+        }
     }
 
     .wf-sm-note {

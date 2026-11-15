@@ -21,7 +21,7 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render  # noqa: E402
 import sm_reference as ref  # noqa: E402
-from sm_overlap_check import JS as LAYOUT_JS  # noqa: E402
+from sm_overlap_check import JS as LAYOUT_JS, MIN_PLOT_H  # noqa: E402
 
 FIX = render.load_fixtures('fixtures_sm.json')
 WIDE = (1024, 560)
@@ -670,7 +670,7 @@ def g14(browser, g):
                 objs['smallMultiples']['style'] = style
                 c = Case(browser, rows, objs, theme=theme, size=size, extra=extra)
                 try:
-                    out = c.js(LAYOUT_JS)
+                    out = c.js(LAYOUT_JS, MIN_PLOT_H)
                     n = c.js("() => document.querySelectorAll('.wf-sm-panel').length")
                     label = f"{style}/{theme}{'-' + extra.get('hcBackground', '') if extra else ''}/{size[0]}x{size[1]}"
                     g.check(f'{label}: layout clean', not out['problems'], out['problems'][:3])
@@ -853,7 +853,7 @@ def f1(browser, g):
             g.check(f'{style}: no tag on the shared-scale panel', all(n == 0 for o, n in tags if not o), tags)
             key = c.js("() => { const k = document.querySelector('.wf-sm-key'); return k ? k.textContent : ''; }")
             g.check(f'{style}: footer excludes panels marked "own scale"', 'except panels marked "own scale"' in key, key)
-            out = c.js(LAYOUT_JS)
+            out = c.js(LAYOUT_JS, MIN_PLOT_H)
             g.check(f'{style}: layout clean', not out['problems'], out['problems'][:3])
         finally:
             c.close()
@@ -1734,6 +1734,35 @@ def x5(browser, g):
             c.close()
 
 
+N1_JS = """() => { const sc = document.querySelector('.wf-sm-scroll'), v = sc.getBoundingClientRect();
+  return { sh: sc.scrollHeight, ch: sc.clientHeight, panels: Array.from(document.querySelectorAll('.wf-sm-panel')).map(p => {
+    const names = Array.from(p.querySelectorAll('.wf-sm-name'));
+    return { title: p.querySelector('.wf-sm-title').textContent, row: Math.round(p.getBoundingClientRect().top),
+      names: names.length, visible: names.filter(n => n.getBoundingClientRect().bottom <= v.bottom + 0.5).length }; }) }; }"""
+
+
+def n1(browser, g):
+    """Fix round 6 N1: with aligned steps the names go under the last chart in each column. Three panels over one
+    put them under North's two neighbours (top row) AND under West (bottom row), but the height budget paid for one
+    names row, so the grid was 15 px taller than its box (536 vs 521 at 1024x560) and West's names sat below the
+    visible box. The budget now pays one names row per grid row that carries names; an empty notices block no
+    longer keeps its 6 px gap the budget did not count."""
+    for style in ('verticalBridge', 'baselineBars'):
+        for size in ((1024, 560), (480, 360)):
+            c = Case(browser, guide_rows(), sm(style=style, columns=3), size=size)
+            try:
+                t = c.js(N1_JS)
+                west = next(p for p in t['panels'] if p['title'] == 'West')
+                g.check(f'{style} 3+1 {size[0]}x{size[1]}: the grid is not taller than its box ({t["sh"]} vs {t["ch"]})', t['sh'] <= t['ch'], t)
+                g.check(f'{style} 3+1 {size[0]}x{size[1]}: West (bottom row, column 1) shows its step names inside the box',
+                        west['names'] > 0 and west['visible'] == west['names'], west)
+                top = [p for p in t['panels'] if p['title'] in ('South', 'East')]
+                g.check(f'{style} 3+1 {size[0]}x{size[1]}: South and East (last in their columns) show names too',
+                        all(p['names'] > 0 and p['visible'] == p['names'] for p in top), top)
+            finally:
+                c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1825,7 +1854,7 @@ def c4(browser, g):
         objs['smallMultiples']['style'] = style
         c = Case(browser, rows, objs, size=(180, 200))
         try:
-            out = c.js(LAYOUT_JS)
+            out = c.js(LAYOUT_JS, MIN_PLOT_H)
             g.check(f'{style} 180x200 font 30: nothing clipped or overlapping', not out['problems'], out['problems'][:3])
             aria = c.js("() => Array.from(document.querySelectorAll('.wf-sm-mark')).map(e => e.getAttribute('aria-label')).join(' | ')")
             g.check(f'{style}: full closing value in the accessible name/tooltip', '123,456,789,012,346.000000' in aria, aria[:200])
@@ -2139,7 +2168,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('V3 blank driver keeps its slot', v3), ('X1 a blank row stated once', x1),
           ('X2 Vertical blank slot mark', x2), ('X3 Horizontal blank slot mark', x3),
           ('X4 Style A closing slot', x4),
-          ('X5 names at narrow widths', x5)]
+          ('X5 names at narrow widths', x5),
+          ('N1 grid fits its box', n1)]
 
 
 def main():

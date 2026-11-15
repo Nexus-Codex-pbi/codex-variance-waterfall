@@ -290,7 +290,9 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const scroller = root.append("div").classed("wf-sm-scroll", true);
     if (key) ctx.root.appendChild(key.node() as HTMLDivElement);
     const availW = Math.max(1, ctx.width);
-    let availH = Math.max(1, ctx.height - notesH - (ctx.notices.length ? 6 : 0) - (key ? keyH + 4 : 0));
+    // Whole pixels: the notes and key measure fractionally but the scroll box's height is whole, so a fractional
+    // budget can lay out a grid a pixel taller than its box (and scroll).
+    let availH = Math.max(1, Math.floor(ctx.height - notesH - (ctx.notices.length ? 6 : 0) - (key ? keyH + 4 : 0)));
 
     const style = ctx.settings.style;
     const panels = model.panels;
@@ -365,7 +367,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         const k = key || root.append("div").classed("wf-sm-key", true).style("font-size", `${subSize}px`);
         const before = key ? (k.node() as HTMLDivElement).getBoundingClientRect().height : -4;
         k.append("p").classed("wf-sm-key-names", true).style("color", fg(p, p.muted)).text(ctx.text.namesInTooltip);
-        availH = Math.max(1, availH - ((k.node() as HTMLDivElement).getBoundingClientRect().height - before));
+        availH = Math.max(1, Math.floor(availH - ((k.node() as HTMLDivElement).getBoundingClientRect().height - before)));
     }
     // Panel footers: hidden levels (A) and an Other whose summed panels lack a step. Blank rows are stated
     // once, by the grid notice with their count, plus the "(partial)" marks: never again per panel.
@@ -374,12 +376,15 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const namesEveryRow = style !== "horizontalRanked" && namesFit && !aligned;
     grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H,
         rowChrome + (namesEveryRow ? namesH : 0));
-    // Share the leftover height: aligned names cost ONE names row in total, not one per grid row.
+    panels.forEach((pm, index) => { if (drawable(pm)) lastChartInColumn.set(index % grid.columns, index); });
+    // Share the leftover height: aligned names are drawn under the last chart in each column, so they cost one
+    // names row per grid row that holds such a chart (one row when every column ends in the bottom row; more
+    // when a column's last chart sits higher, e.g. three panels over one).
     if (style !== "horizontalRanked" && namesFit && aligned) {
-        const free = Math.floor((availH - GAP * (grid.rows - 1) - grid.rows * rowChrome - namesH) / grid.rows);
+        const nameRows = new Set(Array.from(lastChartInColumn.values()).map(i => Math.floor(i / grid.columns))).size;
+        const free = Math.floor((availH - GAP * (grid.rows - 1) - grid.rows * rowChrome - nameRows * namesH) / grid.rows);
         grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_PLOT_H, Math.min(MAX_PLOT_H, free)), scrolls: free < MIN_PLOT_H });
     }
-    panels.forEach((pm, index) => { if (drawable(pm)) lastChartInColumn.set(index % grid.columns, index); });
     const showStepNamesIn = (index: number): boolean => style === "horizontalRanked" ? true
         : !aligned || lastChartInColumn.get(index % grid.columns) === index;
 
