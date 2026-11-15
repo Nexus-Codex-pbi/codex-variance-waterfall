@@ -1896,6 +1896,12 @@ export class Visual implements IVisual {
         return this.localizationManager.getDisplayName(key) || fallback;
     }
 
+    /** A localised template with {0}, {1}, ... placeholders, filled in ONE pass by a function replacer, so a
+     *  value containing "$&" or "{1}" (a panel name, say) is inserted literally and never re-substituted. */
+    private smFill(key: string, fallback: string, ...args: (string | number)[]): string {
+        return this.smText(key, fallback).replace(/\{(\d)\}/g, (whole: string, i: string) => +i < args.length ? String(args[+i]) : whole);
+    }
+
     private isEditMode(options: VisualUpdateOptions): boolean {
         return options.viewMode === powerbi.ViewMode.Edit || options.viewMode === powerbi.ViewMode.InFocusEdit;
     }
@@ -2103,8 +2109,8 @@ export class Visual implements IVisual {
             } else {
                 // A panel drawn on its own scale (the aggregate Other) is excluded by name.
                 keyLines.push(model.panels.some(p => p.isOther && p.status === "ok")
-                    ? this.smText("SM_Note_Shared_Except", "Shared scale: bar lengths are comparable across panels, except panels marked \"{0}\".")
-                        .replace("{0}", this.smText("SM_Own_Scale", "own scale"))
+                    ? this.smFill("SM_Note_Shared_Except", "Shared scale: bar lengths are comparable across panels, except panels marked \"{0}\".",
+                        this.smText("SM_Own_Scale", "own scale"))
                     : this.smText("SM_Note_Shared", "Shared scale: bar lengths are comparable across panels."));
             }
         }
@@ -2115,7 +2121,7 @@ export class Visual implements IVisual {
                 : this.smText("SM_Key_Baseline", "Bars show the running level after each driver; the line is the opening. The last bar is the closing, coloured by its direction from the opening."));
         }
         if (model.omittedPanels > 0) {
-            notices.push(`${model.omittedPanels} of ${model.totalPanels} panels not shown (Max panels ${settings.maxPanels}).`);
+            notices.push(this.smFill("SM_Note_NotShown", "{0} of {1} panels not shown (Max panels {2}).", model.omittedPanels, model.totalPanels, settings.maxPanels));
             if (edit) notices.push(this.smText("SM_Hint_Overflow", "Raise Max panels in the format pane, or sum the rest into Other when the values add up."));
         }
         if (model.summedPanels > 0) {
@@ -2123,20 +2129,20 @@ export class Visual implements IVisual {
             // contradicted by the notice above it.
             const n = model.summedPanels;
             const summed = model.panels.some(p => p.isOther && p.status === "ok");
-            notices.push((summed
+            notices.push(summed
                 ? (n === 1 ? this.smText("SM_Note_Summed_One", "1 panel summed into Other (additive values).")
-                    : this.smText("SM_Note_Summed", "{0} panels summed into Other (additive values)."))
+                    : this.smFill("SM_Note_Summed", "{0} panels summed into Other (additive values).", n))
                 : (n === 1 ? this.smText("SM_Note_NotSummed_One", "1 panel over the limit could not be summed (see Other).")
-                    : this.smText("SM_Note_NotSummed", "{0} panels over the limit could not be summed (see Other).")))
-                .replace("{0}", String(n)));
+                    : this.smFill("SM_Note_NotSummed", "{0} panels over the limit could not be summed (see Other).", n)));
         }
         if (model.unusableRows > 0) {
             const n = model.unusableRows;
-            notices.push(`${n} ${n === 1 ? "row" : "rows"} omitted - no numeric value; totals are partial`);
+            notices.push(n === 1 ? this.smText("SM_Note_Omitted_One", "1 row omitted - no numeric value; totals are partial")
+                : this.smFill("SM_Note_Omitted", "{0} rows omitted - no numeric value; totals are partial", n));
         }
 
         const allow = this.host.allowInteractions !== false;
-        const otherPanel = (n: number) => `${otherLabel} (${n} panels)`;
+        const otherPanel = (n: number) => this.smFill("SM_Other_Panels", "{0} ({1} panels)", otherLabel, n);
         const kinds: Record<PanelValueKind, string> = {
             number: this.smText("SM_Kind_Number", "(number)"), text: this.smText("SM_Kind_Text", "(text)"),
             boolean: this.smText("SM_Kind_Boolean", "(true/false)"), date: this.smText("SM_Kind_Date", "(date)"),
@@ -2151,16 +2157,21 @@ export class Visual implements IVisual {
             otherIncomplete: this.smText("SM_Panel_OtherIncomplete", "Not summed: a hidden panel has no valid opening balance."),
             otherIncompatible: this.smText("SM_Panel_OtherOrder", "Not summed: the hidden panels list their steps in different orders."),
             tooSmall: this.smText("SM_Panel_TooSmall", "Values are too small to show at this precision."),
-            closingCaption: (name: string) => `= ${name}`,
-            hiddenLevels: (n: number) => `${n} more ${n === 1 ? "step" : "steps"} not drawn; the header shows the full change.`,
+            closingCaption: (name: string) => this.smFill("SM_Closing_Caption", "= {0}", name),
+            hiddenLevels: (n: number) => n === 1 ? this.smText("SM_Hidden_Steps_One", "1 more step not drawn; the header shows the full change.")
+                : this.smFill("SM_Hidden_Steps", "{0} more steps not drawn; the header shows the full change.", n),
             partialPanel: this.smText("SM_Panel_Partial", "Some rows have no numeric value; totals are partial."),
             independentMarker: this.smText("SM_Own_Scale", "own scale"),
             blank,
             otherPanel,
             panelName: (pm: PanelModel) => this.smNames.get(pm.key) ?? (pm.isOther ? otherPanel(pm.otherCount) : (pm.label ?? blank)),
-            panelGroup: (label: string, summary: string) => `${label}: ${summary}`,
-            selectPanel: (label: string) => `Select panel ${label}`,
-            partialSummary: this.smText("SM_Summary_Partial", "partial totals"),
+            panelGroup: (label: string, summary: string) => this.smFill("SM_Panel_Group", "{0}: {1}", label, summary),
+            selectPanel: (label: string) => this.smFill("SM_Select_Panel", "Select panel {0}", label),
+            range: (opening: string, closing: string) => this.smFill("SM_Sub_Range", "{0} \u2192 {1}", opening, closing),
+            summary: (open: string, close: string, net: string, partial: boolean) => partial
+                ? this.smFill("SM_Summary_Partial", "{0} to {1}, {2}, partial totals", open, close, net)
+                : this.smFill("SM_Summary", "{0} to {1}, {2}", open, close, net),
+            partialMark: this.smText("SM_Tip_PartialMark", " (partial)"),
         };
         // The layer's own padding (style/visual.less .wf-sm: 6px 8px 8px) is not drawing room.
         renderMultiples({
@@ -2201,7 +2212,7 @@ export class Visual implements IVisual {
         const named = this.smNames.get(d.panel.key);
         if (named !== undefined) return named;
         return d.panel.isOther
-            ? `${this.localizationManager.getDisplayName("Overflow_Other") || "Other"} (${d.panel.otherCount} panels)`
+            ? this.smFill("SM_Other_Panels", "{0} ({1} panels)", this.localizationManager.getDisplayName("Overflow_Other") || "Other", d.panel.otherCount)
             : (d.panel.label ?? this.smText("SM_Blank", "(Blank)"));
     }
 
@@ -2230,7 +2241,7 @@ export class Visual implements IVisual {
         if (d.step) {
             const s = d.step;
             const covered = d.panel.isOther && s.covered > 0 && s.covered < d.panel.otherCount
-                ? this.smText("SM_Tip_Covered", "{0} of {1} summed panels have this step").replace("{0}", String(s.covered)).replace("{1}", String(d.panel.otherCount))
+                ? this.smFill("SM_Tip_Covered", "{0} of {1} summed panels have this step", s.covered, d.panel.otherCount)
                 : "";
             if (s.kind === "start") {
                 items.push({ displayName: s.label, value: n(s.value) });
@@ -2242,6 +2253,7 @@ export class Visual implements IVisual {
             } else {
                 const why = reasons(s.partial && !covered, true).concat(covered ? [covered] : []);
                 items.push({ displayName: s.label, value: sgn(s.value) });
+                // "Running Total" is the single chart's own tooltip literal (shared wording): left as it is there.
                 items.push({ displayName: "Running Total", value: n(s.cumEnd) + (why.length ? partialMark : "") });
                 if (s.kind === "other") items.push({ displayName: this.smText("SM_Tip_Folded", "Steps in Other"), value: String(s.folded) });
                 addNote(why);
@@ -2255,8 +2267,8 @@ export class Visual implements IVisual {
         } else if (d.panel.status === "ok") {
             const why = reasons(d.panel.unusable > 0, true);
             const mark = panelPartial(d.panel, this.hostTruncated) ? partialMark : "";
-            items.push({ displayName: "Opening", value: n(d.panel.opening) });
-            items.push({ displayName: "Closing", value: n(d.panel.closing) + mark });
+            items.push({ displayName: this.smText("SM_Tip_Opening", "Opening"), value: n(d.panel.opening) });
+            items.push({ displayName: this.smText("SM_Tip_Closing", "Closing"), value: n(d.panel.closing) + mark });
             items.push({ displayName: this.smText("SM_Tip_Change", "Change"), value: sgn(d.panel.net) + mark });
             addNote(why);
         }

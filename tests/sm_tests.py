@@ -1291,6 +1291,132 @@ def r4(browser, g):
         c.close()
 
 
+SRC = Path(__file__).resolve().parent.parent / 'src'
+RES_PATH = Path(__file__).resolve().parent.parent / 'stringResources' / 'en-US' / 'resources.resjson'
+TS_STR = r'"((?:[^"\\]|\\.)*)"'
+# Literals the guard allows in Small multiples code, each with its reason.
+V1_ALLOWED = {
+    'Running Total': 'the single chart renders the same tooltip literal (shared wording, left as it is)',
+    'Escape': 'a KeyboardEvent key name, never shown',
+    'Segoe UI, Tahoma, Geneva, Verdana, sans-serif': 'the default font stack, never shown',
+    'Forecast': 'the single chart\'s Start label default (format pane, shared by both modes)',
+    'Actual': 'the single chart\'s End label default (format pane, shared by both modes)',
+    'Other': 'the fallback of the shared Overflow_Other resource the single chart also reads',
+}
+
+
+def v1_sm_sources():
+    """Small multiples code: multiples.ts and multiplesRenderers.ts whole, and visual.ts from renderSmallMultiples
+    to smDatumFrom (the layer's text and tooltips), plus the smText/smFill helpers."""
+    vis = (SRC / 'visual.ts').read_text()
+    a, b = vis.index('    private renderSmallMultiples('), vis.index('    private smDatumFrom(')
+    h0 = vis.index('    private smText(')
+    h1 = vis.index('    private isEditMode(')
+    return {'multiples.ts': (SRC / 'multiples.ts').read_text(), 'multiplesRenderers.ts': (SRC / 'multiplesRenderers.ts').read_text(),
+            'visual.ts[sm]': vis[h0:h1] + vis[a:b]}
+
+
+def v1_strip_comments(src):
+    import re
+    src = re.sub(r'/\*.*?\*/', '', src, flags=re.S)
+    return re.sub(r'(^|[^:"\'`\\])//[^\n]*', r'\1', src)
+
+
+def v1_literals(src):
+    """Visible-text literals left after removing every smText/smFill call's key and fallback."""
+    import re
+    code = v1_strip_comments(src)
+    code = re.sub(r'\bsm(?:Text|Fill)\(\s*"[A-Za-z0-9_]+"\s*,\s*' + TS_STR, 'L10N(', code)
+    found = []
+    for m in re.finditer(TS_STR, code):
+        s = m.group(1)
+        if s in V1_ALLOWED:
+            continue
+        if re.fullmatch(r'[A-Z][a-z]+(?: [A-Za-z]+)*[.!?]?', s) or (re.search(r'[a-z]{2,} [a-z]{2,} [a-z]{2,}', s) and not re.search(r'[-.#]', s)):
+            found.append(s)
+    for m in re.finditer(r'`((?:[^`\\]|\\.)*)`', code):
+        static = re.sub(r'\$\{[^}]*\}', '\u0000', m.group(1))
+        if re.search(r'(^|[\s(\u0000])[A-Za-z]{3,}($|[\s).,;:\u0000])', static):
+            found.append(m.group(1))
+    return found
+
+
+V1_PSEUDO_JS = """() => {
+  const q = (s, f) => Array.from(document.querySelectorAll(s)).map(f);
+  return { notes: q('.wf-sm-note', e => e.textContent), keys: q('.wf-sm-key p', e => e.textContent),
+    feet: q('.wf-sm-foot p', e => e.textContent), titles: q('.wf-sm-title', e => [e.textContent, e.getAttribute('aria-label')]),
+    groups: q('.wf-sm-panel', e => e.getAttribute('aria-label')), subs: q('.wf-sm-sub span:first-child', e => e.textContent),
+    names: q('.wf-sm-name', e => e.textContent) }; }"""
+V1_TIP_JS = """() => { const v = VW.instances.host.visual; const p = v.smModel.panels.find(x => x.status === 'ok' && !x.isOther);
+  return v.smTooltipItems({ panel: p }).map(i => i.displayName); }"""
+
+
+def v1(browser, g):
+    """Fix round 4 V1: Small multiples text is localisable. (a) every key the Small multiples code reads exists in
+    resources.resjson and its in-code fallback equals the resource; (b) no visible text is assembled from literals
+    in Small multiples code (guard over the source, with a reasoned allow-list); (c) rendered with a pseudo-locale
+    resource set (every value wrapped in brackets), every notice, key line, footer, title, group name, sub-line,
+    closing caption and panel tooltip label comes out wrapped, so it came from resources."""
+    import re
+    res = json.loads(RES_PATH.read_text(encoding='utf-8'))
+    srcs = v1_sm_sources()
+    missing, drift, keys = [], [], set()
+    for name, src in srcs.items():
+        code = v1_strip_comments(src)
+        for m in re.finditer(r'\b(?:sm(?:Text|Fill)|getDisplayName)\(\s*"([A-Za-z0-9_]+)"(?:\s*\)|\s*,\s*' + TS_STR + ')', code):
+            key, fallback = m.group(1), m.group(2)
+            keys.add(key)
+            if key not in res:
+                missing.append(f'{name}:{key}')
+            elif fallback is not None and json.loads('"' + fallback + '"') != res[key]:
+                drift.append((key, json.loads('"' + fallback + '"'), res[key]))
+    g.check(f'every key read by Small multiples code exists in resources.resjson ({len(keys)} keys)', keys and not missing, missing)
+    g.check('every in-code fallback equals its resource', not drift, drift[:3])
+    lits = [(n, s) for n, src in srcs.items() for s in v1_literals(src)]
+    g.check('no visible text assembled from literals in Small multiples code', not lits, lits[:6])
+
+    W = lambda v: f'⟪{v}⟫'   # noqa: E731
+    pseudo = {k: W(v) for k, v in res.items()}
+    wrapped = lambda s: s.startswith('⟪')   # noqa: E731
+    A = [row('Jan', 'A', 10, 50), row('Feb', 'A', 10, 60)]
+    B = [row('Jan', 'B', 10, 1), row('Feb', 'B', 10, 2)]
+    C = [row('Jan', 'C', 20, 3), row('Feb', 'C', 20, 4)]
+    C_rev = [row('Feb', 'C', 20, 3), row('Jan', 'C', 20, 4)]
+    long = [row(f'S{i}', 'L', 100, i + 1) for i in range(6)] + [row(f'S{i}', 'M', 50, -(i + 1)) for i in range(6)]
+    cases = [
+        ('panels not shown', A + B + C, sm(maxPanels=2), 'notes', 1),
+        ('summed into Other', A + B + C + [row('Jan', 'D', 5, 1), row('Feb', 'D', 5, 1)], sm(maxPanels=2, panelOverflow='sumOther'), 'notes', 1),
+        ('not summed', A + B + C_rev, sm(maxPanels=2, panelOverflow='sumOther'), 'notes', 1),
+        ('rows omitted (one)', A + [row('Jan', 'B', 10, 1), row('Feb', 'B', 10, None)], sm(), 'notes', 1),
+        ('rows omitted (two)', A + [row('Jan', 'B', 10, None), row('Feb', 'B', 10, None), row('Mar', 'B', 10, 3)], sm(), 'notes', 1),
+        ('hidden steps', long, dict(sm(style='baselineBars'), sortSettings={'maxCategories': 3}), 'feet', 1),
+    ]
+    for label, rows_, objs, where, need in cases:
+        for style in ([objs['smallMultiples']['style']] if 'style' in objs['smallMultiples'] else STYLES):
+            o = json.loads(json.dumps(objs)); o['smallMultiples']['style'] = style
+            c = Case(browser, rows_, o, extra={'strings': pseudo})
+            try:
+                t = c.js(V1_PSEUDO_JS)
+                lines = [x for x in t[where] if x]
+                g.check(f'{style} {label}: {where} from resources', len(lines) >= need and all(wrapped(x) and x.endswith('⟫') for x in lines), lines)
+                g.check(f'{style} {label}: every notice and key line from resources',
+                        all(wrapped(x) for x in t['notes'] + t['keys'] + t['feet'] if x), t['notes'] + t['keys'] + t['feet'])
+                g.check(f'{style} {label}: group names, title names and sub-lines from resources',
+                        t['groups'] and all(wrapped(x) for x in t['groups'])
+                        and all(wrapped(a) for _, a in t['titles'] if a)
+                        and all(wrapped(x) for x in t['subs'] if x),
+                        (t['groups'][:2], t['titles'][:2], t['subs'][:2]))
+                if label == 'summed into Other':
+                    g.check(f'{style}: Other panel title from resources', any(x == W(W('Other') + ' (3 panels)') for x, _ in t['titles']), t['titles'])
+                if style == 'baselineBars' and label != 'hidden steps':   # hidden levels: the last bar is not the closing
+                    cap = [x for x in t['names'] if '⟪= ' in x]
+                    g.check(f'{style} {label}: closing caption from resources', cap, t['names'][-4:])
+                tips = c.js(V1_TIP_JS)
+                g.check(f'{style} {label}: panel tooltip labels from resources', tips and all(wrapped(x) for x in tips), tips)
+            finally:
+                c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1691,7 +1817,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('R2 summed notice follows Other', r2),
           ('R3 omitted rows behind drawn totals', r3), ('R6 negative zero', r6),
           ('R5 one partial form', r5), ('R8 alike panel names', r8),
-          ('R7 key yields to the grid', r7), ('R4 Escape order', r4)]
+          ('R7 key yields to the grid', r7), ('R4 Escape order', r4),
+          ('V1 strings from resources', v1)]
 
 
 def main():

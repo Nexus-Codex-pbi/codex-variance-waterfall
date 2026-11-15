@@ -82,7 +82,13 @@ export interface SmRenderContext {
         otherIncompatible: string; tooSmall: string; closingCaption: (name: string) => string;
         hiddenLevels: (n: number) => string; partialPanel: string; independentMarker: string;
         blank: string; otherPanel: (n: number) => string; panelGroup: (label: string, summary: string) => string;
-        selectPanel: (label: string) => string; partialSummary: string;
+        selectPanel: (label: string) => string;
+        /** Header sub-line "{opening} → {closing}". */
+        range: (opening: string, closing: string) => string;
+        /** Group summary "{open} to {close}, {net}" (with "partial totals" when the panel rule says so). */
+        summary: (open: string, close: string, net: string, partial: boolean) => string;
+        /** " (partial)", appended to a total; trimmed when it stands alone in the sub-line. */
+        partialMark: string;
         /** The panel's displayed name (title, group label, tooltip): disambiguated when names collide. */
         panelName: (pm: PanelModel) => string;
     };
@@ -91,8 +97,6 @@ export interface SmRenderContext {
     /** metadata.segment: every closing covers only part of the data and says so. */
     partialTotals: boolean;
 }
-
-const PARTIAL = " (partial)";
 
 /** One rule for "this panel's totals are partial", used by the header marker, the closing labels, the
  *  group summary and the panel/closing tooltips: host-truncated data, a blank measure in the panel, or an
@@ -219,11 +223,11 @@ function fitValue(ctx: SmRenderContext, v: number, isSigned: boolean, suffix: st
 /** Fitted labels for the opening and closing bars. An abbreviation must not print two different
  *  endpoints alike (1,200 and 1,297 both as "1K" next to a +97 change): then neither label is drawn
  *  (the header sub-line and the tooltip carry the values). */
-function fitTotals(items: BridgeStep[], fit: (b: BridgeStep) => string | null): Map<BridgeStep, string | null> {
+function fitTotals(items: BridgeStep[], fit: (b: BridgeStep) => string | null, mark: string): Map<BridgeStep, string | null> {
     const out = new Map<BridgeStep, string | null>();
     const start = items.find(b => b.kind === "start"), end = items.find(b => b.kind === "end");
     const st = start ? fit(start) : null, en = end ? fit(end) : null;
-    const bare = (t: string) => t.endsWith(PARTIAL) ? t.slice(0, -PARTIAL.length) : t;
+    const bare = (t: string) => mark && t.endsWith(mark) ? t.slice(0, -mark.length) : t;
     const alike = start && end && st !== null && en !== null && bare(st) === bare(en) && start.value !== end.value;
     if (start) out.set(start, alike ? null : st);
     if (end) out.set(end, alike ? null : en);
@@ -308,7 +312,8 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const titleLines = panels.some(pm => measureText(labelText(pm), f.titleSize, f.family, "600") > titleW) ? 2 : 1;
     const isPartial = (pm: PanelModel) => panelPartial(pm, ctx.partialTotals);
     // The header carries the panel's single visible partial marker, at the end of the endpoint sub-line.
-    const subText = (pm: PanelModel) => pm.status === "ok" ? `${format(pm.opening)} → ${format(pm.closing)}${isPartial(pm) ? PARTIAL : ""}` : "";
+    const PARTIAL = ctx.text.partialMark;
+    const subText = (pm: PanelModel) => pm.status === "ok" ? ctx.text.range(format(pm.opening), format(pm.closing)) + (isPartial(pm) ? PARTIAL : "") : "";
     const showSub = panels.every(pm => measureText(subText(pm) + (independent(pm) ? `  ${ctx.text.independentMarker}` : ""), subSize, f.family) <= grid.panelWidth);
     // A panel on its own scale, or with partial totals, says so even when the endpoint sub-line does not
     // fit: the row stays, carrying only the marker and/or the tag (empty elsewhere so the plots line up).
@@ -380,7 +385,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         const label = labelText(pm);
         // The group summary states partial totals once, at the end (same rule as the header marker).
         const summary = pm.status === "ok"
-            ? `${ctx.exact(pm.opening, false)} to ${ctx.exact(pm.closing, false)}, ${ctx.exact(pm.net, true)}${isPartial(pm) ? `, ${ctx.text.partialSummary}` : ""}`
+            ? ctx.text.summary(ctx.exact(pm.opening, false), ctx.exact(pm.closing, false), ctx.exact(pm.net, true), isPartial(pm))
             : statusText(ctx, pm);
         const section = gridEl.append("section").classed("wf-sm-panel", true)
             .attr("role", "group").attr("aria-label", ctx.text.panelGroup(label, summary)) as unknown as Div;
@@ -547,6 +552,7 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
                 .attr("stroke", fg(p, p.connector)).attr("stroke-width", 1.5).attr("opacity", p.hc ? 1 : 0.55);
         }
     }
+    const PARTIAL = ctx.text.partialMark;
     const suffix = (b: BridgeStep) => b.kind === "end" && panelPartial(pm, ctx.partialTotals) ? PARTIAL : "";
     const isTotal = (b: BridgeStep) => b.kind === "start" || b.kind === "end";
     // Driver labels show all-or-none (a partial set reads as a pattern), each inside its own slot.
@@ -556,7 +562,7 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
         const y0 = y(b.cumStart), y1 = y(b.cumEnd);
         return { yt: Math.min(y0, y1), h: Math.max(b.kind === "zero" ? 0 : 1, Math.abs(y1 - y0)) };
     });
-    const totals = fitTotals(items, b => fitValue(ctx, b.value, false, suffix(b), step - 2, f.valueSize, b.kind === "end" ? "700" : f.valueWeight));
+    const totals = fitTotals(items, b => fitValue(ctx, b.value, false, suffix(b), step - 2, f.valueSize, b.kind === "end" ? "700" : f.valueWeight), PARTIAL);
     items.forEach((b, i) => {
         const { yt, h } = geo[i];
         const g = markGroup(ctx, svg, { panel: pm, step: b }, [i * step, 0, step, plotH]);
@@ -627,8 +633,9 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, item
         }
     }
     const valueSize = Math.min(f.valueSize, rowH - 2);
+    const PARTIAL = ctx.text.partialMark;
     const totals = fitTotals(items, b => fitValue(ctx, b.value, false, b.kind === "end" && panelPartial(pm, ctx.partialTotals) ? PARTIAL : "",
-        Math.min(totalCap, Math.max(totalLabelW, 0)), valueSize, b.kind === "end" ? "700" : f.valueWeight));
+        Math.min(totalCap, Math.max(totalLabelW, 0)), valueSize, b.kind === "end" ? "700" : f.valueWeight), PARTIAL);
     items.forEach((b, i) => {
         const x0 = x(b.cumStart), x1 = x(b.cumEnd);
         const xl = Math.min(x0, x1), w = Math.abs(x1 - x0);
@@ -737,7 +744,7 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
         if (l.partial) bar.classed("wf-sm-partial", true).attr("stroke", p.hc ? p.hcFg : direction).attr("stroke-width", 1.5).attr("stroke-dasharray", "3 2");
         if (i === lastDrawn) {
             const marked = closing ? panelPartial(pm, ctx.partialTotals) : ctx.partialTotals || l.partial;
-            const text = fitValue(ctx, l.level, false, marked ? PARTIAL : "", width, f.valueSize, "700");
+            const text = fitValue(ctx, l.level, false, marked ? ctx.text.partialMark : "", width, f.valueSize, "700");
             if (text) {
                 const [lx, anchor] = keepInside(x(i) + barW / 2, measureText(text, f.valueSize, f.family, "700"), width);
                 g.append("text").classed("wf-sm-value", true).attr("x", lx)
