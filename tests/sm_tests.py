@@ -1248,6 +1248,49 @@ def r7(browser, g):
         c.close()
 
 
+R4_ESC_JS = """(target) => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const el = target === 'body' ? document.body : document.getElementById('host');
+  const e = new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}); el.dispatchEvent(e);
+  const r = VW.instances.host.receipts; return [e.defaultPrevented, r.tooltipHides, r.clearCalls]; }"""
+
+
+def r4(browser, g):
+    """Fix round 3 R4: Escape in Small multiples, in order: owned tooltip first, then clear a selection, then left
+    to the host (not consumed). A pointer tooltip is dismissed with focus outside the layer (page body, visual
+    root). The single chart keeps its own Escape (always clears, consumed)."""
+    rows, objects, extra = fx('sm-vertical')
+    for where in ('body', 'host'):
+        c = Case(browser, rows, objects, extra=extra)
+        try:
+            c.js(EVENT_JS, ['.wf-sm-mark', 2, 'click'])             # select a mark
+            c.js(EVENT_JS, ['.wf-sm-mark', 2, 'mousemove'])         # pointer tooltip
+            start = c.receipts()
+            e1 = c.js(R4_ESC_JS, where)
+            e2 = c.js(R4_ESC_JS, where)
+            e3 = c.js(R4_ESC_JS, where)
+            g.check(f'focus on {where}: 1st Escape dismisses the pointer tooltip only (consumed, no clear)',
+                    e1[0] is True and e1[1] > start['tooltipHides'] and e1[2] == start['clearCalls'], (start['tooltipHides'], start['clearCalls'], e1))
+            g.check(f'focus on {where}: 2nd Escape clears the selection (consumed)', e2[0] is True and e2[2] == e1[2] + 1, e2)
+            g.check(f'focus on {where}: 3rd Escape is left to the host (not consumed, no clear)', e3[0] is False and e3[2] == e2[2], e3)
+        finally:
+            c.close()
+    c = Case(browser, rows, objects, extra=extra)
+    try:
+        e = c.js(R4_ESC_JS, 'body')
+        g.check('nothing shown, nothing selected: Escape not consumed', e[0] is False and e[2] == 0, e)
+    finally:
+        c.close()
+    plain = [{'category': k, 'start': 100, 'variance': v} for k, v in [('a', 5), ('b', -3), ('c', 7)]]
+    c = Case(browser, plain, {})
+    try:
+        bar = c.js("""() => { const b = document.querySelector('.wf-bar[tabindex]'); if (!b) return null; b.focus();
+            const e = new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}); b.dispatchEvent(e);
+            return [e.defaultPrevented, VW.instances.host.receipts.clearCalls]; }""")
+        g.check('single chart: Escape on a bar still clears and is consumed (legacy unchanged)', bar and bar[0] is True and bar[1] == 1, bar)
+    finally:
+        c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1648,7 +1691,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('R2 summed notice follows Other', r2),
           ('R3 omitted rows behind drawn totals', r3), ('R6 negative zero', r6),
           ('R5 one partial form', r5), ('R8 alike panel names', r8),
-          ('R7 key yields to the grid', r7)]
+          ('R7 key yields to the grid', r7), ('R4 Escape order', r4)]
 
 
 def main():

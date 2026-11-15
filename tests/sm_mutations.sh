@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (twenty-six) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (twenty-seven) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once, or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -25,7 +25,7 @@ assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -99,6 +99,8 @@ run S25-alike-names-not-typed R8 src/multiples.ts \
   '(first.get(n) as number) > 1' '(first.get(n) as number) > 99'
 run S26-key-never-collapses R7 src/multiplesRenderers.ts \
   'const KEY_MAX_SHARE = 0.25;' 'const KEY_MAX_SHARE = 9;'
+run S27-escape-never-clears-selection R4 src/visual.ts \
+  '} else if (this.host.allowInteractions !== false && this.selectionManager.hasSelection()) {' '} else if (false) {'
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS_EXIT $fail"

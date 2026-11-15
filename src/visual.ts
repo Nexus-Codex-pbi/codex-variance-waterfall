@@ -306,7 +306,9 @@ export class Visual implements IVisual {
             }
         });
         this.listen("keydown", (e: KeyboardEvent) => {
-            if (this.inSmallMultiples(e)) return;
+            // While Small multiples is on, its own document-level handler owns keys (Escape included);
+            // with it off (smRoot null) this handler is exactly the single chart's.
+            if (this.smRoot) return;
             if (this.host.allowInteractions === false) return;
             const bar = this.findBarFromEvent(e);
             if ((e.key === "Enter" || e.key === " ") && bar?.selectionId) {
@@ -2292,6 +2294,25 @@ export class Visual implements IVisual {
             root.addEventListener(type, handler);
             this.smRemoveListeners.push(() => root.removeEventListener(type, handler));
         };
+        // Escape, in order: dismiss a tooltip this layer showed; else clear a selection; else leave it to the
+        // host (not consumed). Listened on the visual's document, not the layer, so a POINTER tooltip is
+        // dismissed while focus is outside the layer (the visual root or the page body). Keys that start in
+        // other content of the document are ignored.
+        const doc = root.ownerDocument;
+        const onEscape = (e: KeyboardEvent) => {
+            if (e.key !== "Escape" || !this.smRoot) return;
+            const from = e.target as Node | null;
+            if (from && !this.target.contains(from) && from !== doc.body && from !== doc.documentElement) return;
+            if (this.smTipShown || this.smKeyboardTip) {
+                e.preventDefault();
+                this.smHideTip();
+            } else if (this.host.allowInteractions !== false && this.selectionManager.hasSelection()) {
+                e.preventDefault();
+                this.selectionManager.clear();
+            }
+        };
+        doc.addEventListener("keydown", onEscape);
+        this.smRemoveListeners.push(() => doc.removeEventListener("keydown", onEscape));
         on("click", (e: MouseEvent) => {
             if (this.host.allowInteractions === false) return;
             const hit = this.smDatumFrom(e);
@@ -2338,14 +2359,8 @@ export class Visual implements IVisual {
         });
         on("keydown", (e: KeyboardEvent) => {
             const hit = this.smDatumFrom(e);
-            // Escape is consumed ONLY when it dismisses local state (a tooltip this layer showed).
-            if (e.key === "Escape") {
-                if (this.smTipShown || this.smKeyboardTip) {
-                    e.preventDefault();
-                    this.smHideTip();
-                }
-                return;
-            }
+            // Escape is handled once, by the document-level listener below.
+            if (e.key === "Escape") return;
             if (!hit) return;
             const allow = this.host.allowInteractions !== false;
             const id = this.smIdFor(hit.datum);

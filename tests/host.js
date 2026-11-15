@@ -110,11 +110,13 @@ const VW_HARNESS_SENTINEL = "VW_HARNESS_SENTINEL_9c31";
             return builder;
         };
         const keysOf = id => Array.isArray(id) ? id.map(x => x && x.getKey ? x.getKey() : null) : [id && id.getKey ? id.getKey() : null];
+        let selected = false;
         const selection = {
-            select: (id, multi) => { receipts.selectCalls.push({ keys: keysOf(id), isArray: Array.isArray(id), multi: !!multi }); return Promise.resolve([]); },
-            clear: () => { receipts.clearCalls++; return Promise.resolve([]); }, getSelectionIds: () => [],
+            // Tracks whether anything is selected (hasSelection) so Escape's "clear a selection" step is testable.
+            select: (id, multi) => { receipts.selectCalls.push({ keys: keysOf(id), isArray: Array.isArray(id), multi: !!multi }); selected = true; return Promise.resolve([]); },
+            clear: () => { receipts.clearCalls++; selected = false; return Promise.resolve([]); }, getSelectionIds: () => [],
             showContextMenu: (id, pos) => { receipts.contextMenus.push({ keys: id && id.getKey ? [id.getKey()] : [], empty: !(id && id.getKey), pos }); return Promise.resolve(); },
-            registerOnSelectCallback: () => {}, hasSelection: () => false,
+            registerOnSelectCallback: () => {}, hasSelection: () => selected,
         };
         const hc = !!config.highContrast;
         const page = config.pageBackground || '#ffffff';
