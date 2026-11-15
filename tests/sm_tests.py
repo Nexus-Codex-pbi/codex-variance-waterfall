@@ -1614,6 +1614,19 @@ def x2(browser, g):
             c.close()
 
 
+def x3(browser, g):
+    """Fix round 5 X3: in the Horizontal ranked grid the blank tick lay on the vertical connector and was nearly
+    invisible. Same mark as X2, rotated: an outline the bar's height and 6-12 px wide on the running level, the
+    connector unbroken through it, and an en dash where the step's value label goes."""
+    for theme in ('light', 'dark', 'hc'):
+        c = Case(browser, guide_rows(('North', 'Volume')), sm(style='horizontalRanked', columns=2), theme=theme)
+        try:
+            t = c.js(GAP_JS, 'h')
+            gap_checks(g, f'horizontalRanked {theme}', t, 'h', t['fillInk'] if theme == 'hc' else None)
+        finally:
+            c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -2017,7 +2030,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('R7 key yields to the grid', r7), ('R4 Escape order', r4),
           ('V1 strings from resources', v1), ('V2 omitted-rows sentence', v2),
           ('V3 blank driver keeps its slot', v3), ('X1 a blank row stated once', x1),
-          ('X2 Vertical blank slot mark', x2)]
+          ('X2 Vertical blank slot mark', x2), ('X3 Horizontal blank slot mark', x3)]
 
 
 def main():

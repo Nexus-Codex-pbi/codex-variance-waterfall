@@ -676,6 +676,12 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, item
                 .attr("x1", lx).attr("x2", lx).attr("y1", yOf(i) + barH).attr("y2", yOf(i + 1))
                 .attr("stroke", fg(p, p.connector)).attr("stroke-width", 1.5).attr("opacity", p.hc ? 1 : 0.55);
         }
+        items.forEach((b, i) => {
+            if (b.kind !== "gap") return;
+            const lx = x(b.cumEnd);
+            svg.append("line").classed("wf-sm-connector", true).attr("x1", lx).attr("x2", lx).attr("y1", yOf(i)).attr("y2", yOf(i) + barH)
+                .attr("stroke", fg(p, p.connector)).attr("stroke-width", 1.5).attr("opacity", p.hc ? 1 : 0.55);
+        });
     }
     const valueSize = Math.min(f.valueSize, rowH - 2);
     const PARTIAL = ctx.text.partialMark;
@@ -692,8 +698,7 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, item
             name.append("title").text(b.label);
         }
         if (b.kind === "gap") {
-            g.append("line").classed("wf-sm-gap", true).attr("x1", x1).attr("x2", x1).attr("y1", yOf(i)).attr("y2", yOf(i) + barH)
-                .attr("stroke", fg(p, p.muted)).attr("stroke-width", 1.5).attr("stroke-dasharray", "3 2");
+            drawGapMark(ctx, g, "h", x1, yOf(i), barH, { min: labelW, max: width });
             return;
         }
         if (b.kind === "zero") {
