@@ -2058,7 +2058,10 @@ export class Visual implements IVisual {
             }
         }
         if (settings.style === "baselineBars") {
-            keyLines.unshift(this.smText("SM_Key_Baseline", "Bars show the running level after each driver; the line is the opening. The last bar is the closing, coloured by its direction from the opening."));
+            // High contrast has one ink, so the key names the shapes instead of a colour.
+            keyLines.unshift(hc
+                ? this.smText("SM_Key_Baseline_HC", "Bars show the running level after each driver; the dashed line is the opening. The solid bar is the closing; hatched bars are below the opening.")
+                : this.smText("SM_Key_Baseline", "Bars show the running level after each driver; the line is the opening. The last bar is the closing, coloured by its direction from the opening."));
         }
         if (model.omittedPanels > 0) {
             notices.push(`${model.omittedPanels} of ${model.totalPanels} panels not shown (Max panels ${settings.maxPanels}).`);

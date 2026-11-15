@@ -36,5 +36,6 @@
     "SM_Tip_PartialMark": " (partial)",
     "SM_Tip_Missing": "Some rows in this panel have no numeric value",
     "SM_Tip_Truncated": "more rows exist than this visual received",
-    "SM_Tip_Covered": "{0} of {1} summed panels have this step"
+    "SM_Tip_Covered": "{0} of {1} summed panels have this step",
+    "SM_Key_Baseline_HC": "Bars show the running level after each driver; the dashed line is the opening. The solid bar is the closing; hatched bars are below the opening."
 }

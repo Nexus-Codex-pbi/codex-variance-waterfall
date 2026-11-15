@@ -201,6 +201,20 @@ function fitValue(ctx: SmRenderContext, v: number, isSigned: boolean, suffix: st
     return null;
 }
 
+/** Fitted labels for the opening and closing bars. An abbreviation must not print two different
+ *  endpoints alike (1,200 and 1,297 both as "1K" next to a +97 change): then neither label is drawn
+ *  (the header sub-line and the tooltip carry the values). */
+function fitTotals(items: BridgeStep[], fit: (b: BridgeStep) => string | null): Map<BridgeStep, string | null> {
+    const out = new Map<BridgeStep, string | null>();
+    const start = items.find(b => b.kind === "start"), end = items.find(b => b.kind === "end");
+    const st = start ? fit(start) : null, en = end ? fit(end) : null;
+    const bare = (t: string) => t.endsWith(PARTIAL) ? t.slice(0, -PARTIAL.length) : t;
+    const alike = start && end && st !== null && en !== null && bare(st) === bare(en) && start.value !== end.value;
+    if (start) out.set(start, alike ? null : st);
+    if (end) out.set(end, alike ? null : en);
+    return out;
+}
+
 /** Up to two round values inside the domain (zero excluded: it has its own line), the same in every
  *  panel that shares the domain. */
 function gridValues(domain: [number, number]): number[] {
@@ -506,6 +520,7 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
         const y0 = y(b.cumStart), y1 = y(b.cumEnd);
         return { yt: Math.min(y0, y1), h: Math.max(b.kind === "zero" ? 0 : 1, Math.abs(y1 - y0)) };
     });
+    const totals = fitTotals(items, b => fitValue(ctx, b.value, false, suffix(b), step - 2, f.valueSize, b.kind === "end" ? "700" : f.valueWeight));
     items.forEach((b, i) => {
         const { yt, h } = geo[i];
         const g = markGroup(ctx, svg, { panel: pm, step: b }, [i * step, 0, step, plotH]);
@@ -521,7 +536,7 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
         let text: string | null = null;
         let lift = 0;
         if (isTotal(b)) {
-            text = fitValue(ctx, b.value, false, suffix(b), step - 2, f.valueSize, b.kind === "end" ? "700" : f.valueWeight);
+            text = totals.get(b) ?? null;
             if (!text && !stepLabelsFit) {
                 const full = format(b.value) + suffix(b);
                 const w = measureText(full, f.valueSize, f.family, b.kind === "end" ? "700" : f.valueWeight);
@@ -576,6 +591,8 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, item
         }
     }
     const valueSize = Math.min(f.valueSize, rowH - 2);
+    const totals = fitTotals(items, b => fitValue(ctx, b.value, false, b.kind === "end" && ctx.partialTotals ? PARTIAL : "",
+        Math.min(totalCap, Math.max(totalLabelW, 0)), valueSize, b.kind === "end" ? "700" : f.valueWeight));
     items.forEach((b, i) => {
         const x0 = x(b.cumStart), x1 = x(b.cumEnd);
         const xl = Math.min(x0, x1), w = Math.abs(x1 - x0);
@@ -595,7 +612,7 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, item
         }
         if (b.kind === "start" || b.kind === "end") {
             const end = b.kind === "end";
-            const text = fitValue(ctx, b.value, false, end && ctx.partialTotals ? PARTIAL : "", Math.min(totalCap, Math.max(totalLabelW, 0)), valueSize, end ? "700" : f.valueWeight);
+            const text = totals.get(b) ?? null;
             if (text) {
                 const leftSide = b.cumEnd < 0;
                 g.append("text").classed("wf-sm-value", true)
