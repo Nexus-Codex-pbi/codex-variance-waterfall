@@ -285,6 +285,10 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const titleLines = panels.some(pm => measureText(labelText(pm), f.titleSize, f.family, "600") > titleW) ? 2 : 1;
     const subText = (pm: PanelModel) => pm.status === "ok" ? `${format(pm.opening)} → ${format(pm.closing)}${ctx.partialTotals ? PARTIAL : ""}` : "";
     const showSub = panels.every(pm => measureText(subText(pm) + (independent(pm) ? `  ${ctx.text.independentMarker}` : ""), subSize, f.family) <= grid.panelWidth);
+    // A panel on its own scale says so even when the endpoint sub-line does not fit: the tag row stays,
+    // carrying only the tag (empty on shared-scale panels so the plots still line up).
+    const tagOnly = !showSub && panels.some(pm => independent(pm) && pm.status === "ok");
+    const subRow = showSub || tagOnly;
     const headH = titleLines * lineH;
 
     // Step-name rows (A and B draw names under the bars; C draws them beside the rows). With aligned
@@ -303,7 +307,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const namesFit = style === "horizontalRanked" || bandStep >= Math.max(24, f.axisSize * 3.5);
     const namesH = namesFit ? nameLines * axisLineH + 4 : 0;
     const footNeeded = panels.some(pm => drawable(pm) && (pm.hiddenLevels > 0 || pm.unusable > 0 || pm.otherPartial));
-    const rowChrome = headH + 4 + (showSub ? subLineH + 2 : 0) + (footNeeded ? subLineH * 2 : 0);
+    const rowChrome = headH + 4 + (subRow ? subLineH + 2 : 0) + (footNeeded ? subLineH * 2 : 0);
     const namesEveryRow = style !== "horizontalRanked" && namesFit && !aligned;
     grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H,
         rowChrome + (namesEveryRow ? namesH : 0));
@@ -346,7 +350,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     let marks = 0;
     panels.forEach((pm, index) => {
         if (sharedNames && index % grid.columns === 0) {
-            drawSharedNames(gridEl, bridgeOf(pm), headH + 4 + (showSub ? subLineH + 2 : 0), rowH, gutter, f, p);
+            drawSharedNames(gridEl, bridgeOf(pm), headH + 4 + (subRow ? subLineH + 2 : 0), rowH, gutter, f, p);
         }
         const label = labelText(pm);
         const summary = pm.status === "ok" ? `${ctx.exact(pm.opening, false)} to ${ctx.exact(pm.closing, false)}${ctx.partialTotals ? PARTIAL : ""}, ${ctx.exact(pm.net, true)}` : statusText(ctx, pm);
@@ -368,9 +372,10 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
             .style("font-size", `${f.titleSize}px`).style("line-height", `${lineH}px`)
             .style("color", pm.status === "ok" ? fg(p, pm.net > 0 ? p.positive : pm.net < 0 ? p.negative : p.muted) : fg(p, p.muted))
             .text(netText(pm));
-        if (showSub) {
-            const sub = section.append("div").classed("wf-sm-sub", true).style("font-size", `${subSize}px`).style("line-height", `${subLineH}px`).style("color", fg(p, p.muted));
-            sub.append("span").text(subText(pm));
+        if (subRow) {
+            const sub = section.append("div").classed("wf-sm-sub", true).style("font-size", `${subSize}px`).style("line-height", `${subLineH}px`)
+                .style("height", `${subLineH}px`).style("color", fg(p, p.muted));
+            sub.append("span").text(showSub ? subText(pm) : "");
             if (independent(pm) && pm.status === "ok") {
                 sub.append("span").classed("wf-sm-own-scale", true).style("color", fg(p, p.text)).text(ctx.text.independentMarker);
             }

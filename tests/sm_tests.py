@@ -809,6 +809,35 @@ def c2(browser, g):
         c.close()
 
 
+def f1(browser, g):
+    """Codex round 2 #1 (exact fixture): A opens 10, B/C 10000, delta 1 each; Max panels 2, Sum Other, two
+    columns, 360x300, six decimals. Other is on its own scale: its tag must render even when the endpoint
+    sub-line does not fit, and the footer must not claim every panel is comparable."""
+    rows = [row('s0', 'A', 10, 1), row('s0', 'B', 10000, 1), row('s0', 'C', 10000, 1)]
+    for style in STYLES:
+        objs = dict(sm(maxPanels=2, panelOverflow='sumOther', columns=2, style=style), labelSettings={'displayUnits': 'none', 'decimalPlaces': 6})
+        c = Case(browser, rows, objs, size=(360, 300))
+        try:
+            tags = c.js("""() => Array.from(document.querySelectorAll('.wf-sm-panel')).map(s => [s.querySelector('.wf-sm-title').__data__.panel.isOther,
+                s.querySelectorAll('.wf-sm-own-scale').length])""")
+            g.check(f'{style}: "own scale" tag on the Other panel (>= 1)', any(o and n >= 1 for o, n in tags), tags)
+            g.check(f'{style}: no tag on the shared-scale panel', all(n == 0 for o, n in tags if not o), tags)
+            key = c.js("() => { const k = document.querySelector('.wf-sm-key'); return k ? k.textContent : ''; }")
+            g.check(f'{style}: footer excludes panels marked "own scale"', 'except panels marked "own scale"' in key, key)
+            out = c.js(LAYOUT_JS)
+            g.check(f'{style}: layout clean', not out['problems'], out['problems'][:3])
+        finally:
+            c.close()
+    # Complement: no panel on its own scale -> the footer stays unqualified.
+    rows, objects, _ = fx('sm-shared-mixed')
+    c = Case(browser, rows, objects)
+    try:
+        key = c.js("() => { const k = document.querySelector('.wf-sm-key'); return k ? k.textContent : ''; }")
+        g.check('no own-scale panel: footer unqualified', 'comparable across panels.' in key and 'except' not in key, key)
+    finally:
+        c.close()
+
+
 def f2(browser, g):
     """Codex round 2 #2: the overflow fallback must keep a representable remainder. Five panels open at 0,
     one step each: 1e308, 1e308, -1e308, -1e308, 1e-310, all summed into Other."""
@@ -1233,7 +1262,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('C7 partial in accessible names', c7), ('C8 disclosure wording', c8), ('C9 subnormal tooltip', c9),
           ('D1 quantised bars', d1), ('D2 Style A key', d2), ('D3 HC Style A', d3), ('D4 word wrap', d4),
           ('D9 endpoint labels stay distinct', d9), ('D5 fill the window', d5), ('D6 shared-scale gridlines', d6), ('D7 names and tiny spans', d7),
-          ('D8 opening label room', d8), ('F2 small remainder kept', f2)]
+          ('D8 opening label room', d8), ('F1 own-scale disclosure', f1), ('F2 small remainder kept', f2)]
 
 
 def main():

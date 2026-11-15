@@ -2054,7 +2054,11 @@ export class Visual implements IVisual {
             if (settings.independentScales) {
                 notices.push(this.smText("SM_Note_Independent", "Independent scales: each panel has its own scale, so compare shapes, not bar lengths."));
             } else {
-                keyLines.push(this.smText("SM_Note_Shared", "Shared scale: bar lengths are comparable across panels."));
+                // A panel drawn on its own scale (the aggregate Other) is excluded by name.
+                keyLines.push(model.panels.some(p => p.isOther && p.status === "ok")
+                    ? this.smText("SM_Note_Shared_Except", "Shared scale: bar lengths are comparable across panels, except panels marked \"{0}\".")
+                        .replace("{0}", this.smText("SM_Own_Scale", "own scale"))
+                    : this.smText("SM_Note_Shared", "Shared scale: bar lengths are comparable across panels."));
             }
         }
         if (settings.style === "baselineBars") {
