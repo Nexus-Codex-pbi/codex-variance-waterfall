@@ -2160,7 +2160,7 @@ export class Visual implements IVisual {
             closingCaption: (name: string) => this.smFill("SM_Closing_Caption", "= {0}", name),
             hiddenLevels: (n: number) => n === 1 ? this.smText("SM_Hidden_Steps_One", "1 more step not drawn; the header shows the full change.")
                 : this.smFill("SM_Hidden_Steps", "{0} more steps not drawn; the header shows the full change.", n),
-            partialPanel: this.smText("SM_Panel_Partial", "Some rows have no numeric value; totals are partial."),
+            partialCoverage: this.smText("SM_Panel_PartialCoverage", "Not every summed panel has every step, so totals are partial."),
             independentMarker: this.smText("SM_Own_Scale", "own scale"),
             blank,
             otherPanel,

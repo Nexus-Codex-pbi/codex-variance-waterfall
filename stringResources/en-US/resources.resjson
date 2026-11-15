@@ -61,5 +61,6 @@
     "SM_Select_Panel": "Select panel {0}",
     "SM_Sub_Range": "{0} → {1}",
     "SM_Tip_Opening": "Opening",
-    "SM_Tip_Closing": "Closing"
+    "SM_Tip_Closing": "Closing",
+    "SM_Panel_PartialCoverage": "Not every summed panel has every step, so totals are partial."
 }

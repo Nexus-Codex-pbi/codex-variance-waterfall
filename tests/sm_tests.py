@@ -1493,6 +1493,61 @@ def v3(browser, g):
             c.close()
 
 
+X1_JS = """() => ({ notes: Array.from(document.querySelectorAll('.wf-sm-note')).map(e => e.textContent),
+  panels: Array.from(document.querySelectorAll('.wf-sm-panel')).map(s => ({ title: s.querySelector('.wf-sm-title').textContent,
+    feet: Array.from(s.querySelectorAll('.wf-sm-foot p')).map(e => e.textContent),
+    sub: (s.querySelector('.wf-sm-sub') || {}).textContent || '',
+    values: Array.from(s.querySelectorAll('.wf-sm-value')).map(e => e.textContent) })) })"""
+GUIDE_DRIVERS = ['Price', 'Volume', 'Mix', 'FX']
+GUIDE_OPENING = {'North': 1200, 'South': 900, 'East': 1500, 'West': 640}
+GUIDE_VALS = {'North': [180, -60, 42, -30], 'South': [-60, 120, -15, 25], 'East': [210, -180, 66, 12], 'West': [35, 48, -22, -9]}
+
+
+def guide_rows(blank=None):
+    """The guide's four-panel layout; blank = (panel, driver) whose variance is blank."""
+    return [row(d, pn, GUIDE_OPENING[pn], None if blank == (pn, d) else v)
+            for pn, vs in GUIDE_VALS.items() for d, v in zip(GUIDE_DRIVERS, vs)]
+
+
+def x1(browser, g):
+    """Fix round 5 X1: a blank row is stated once in words, by the grid notice (it carries the count), plus the
+    "(partial)" marks on the header and the closing. The per-panel footer "Some rows have no numeric value; totals
+    are partial." is gone: it only ever appeared together with the notice. An Other whose summed panels lack a step
+    (no blank row, so no notice) keeps a footer, as a sentence that names that cause."""
+    note1 = '1 row omitted: no numeric value, so totals are partial.'
+    for style in STYLES:
+        c = Case(browser, guide_rows(('North', 'Volume')), sm(style=style, columns=2))
+        try:
+            t = c.js(X1_JS)
+            north = next(pm for pm in t['panels'] if pm['title'] == 'North')
+            g.check(f'{style} one blank: the grid notice once, with its count', t['notes'].count(note1) == 1, t['notes'])
+            g.check(f'{style} one blank: no panel footer repeats it', all(not pm['feet'] for pm in t['panels']), [pm['feet'] for pm in t['panels']])
+            g.check(f'{style} one blank: header and closing keep "(partial)"',
+                    north['sub'].endswith('(partial)') and any(v.endswith('(partial)') for v in north['values']), (north['sub'], north['values']))
+        finally:
+            c.close()
+    A = [row('Jan', 'A', 10, 50), row('Feb', 'A', 10, 60)]
+    summed_blank = A + [row('Jan', 'B', 10, 1), row('Feb', 'B', 10, None), row('Jan', 'C', 20, 3), row('Feb', 'C', 20, 4)]
+    coverage = A + [row('Jan', 'B', 10, 1), row('Feb', 'B', 10, 2), row('Jan', 'C', 20, 3)]
+    cover_sentence = 'Not every summed panel has every step, so totals are partial.'
+    for style in STYLES:
+        c = Case(browser, summed_blank, sm(style=style, maxPanels=2, panelOverflow='sumOther'))
+        try:
+            t = c.js(X1_JS)
+            g.check(f'{style} blank in a summed panel: notice once, no footer',
+                    t['notes'].count(note1) == 1 and all(not pm['feet'] for pm in t['panels']), t)
+        finally:
+            c.close()
+        c = Case(browser, coverage, sm(style=style, maxPanels=2, panelOverflow='sumOther'))
+        try:
+            t = c.js(X1_JS)
+            other = [pm for pm in t['panels'] if pm['title'].startswith('Other')]
+            g.check(f'{style} Other lacking a step, no blank: no rows-omitted notice, the footer names the cause',
+                    not any('omitted' in n for n in t['notes']) and other and other[0]['feet'] == [cover_sentence], t)
+        finally:
+            c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1895,7 +1950,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('R5 one partial form', r5), ('R8 alike panel names', r8),
           ('R7 key yields to the grid', r7), ('R4 Escape order', r4),
           ('V1 strings from resources', v1), ('V2 omitted-rows sentence', v2),
-          ('V3 blank driver keeps its slot', v3)]
+          ('V3 blank driver keeps its slot', v3), ('X1 a blank row stated once', x1)]
 
 
 def main():

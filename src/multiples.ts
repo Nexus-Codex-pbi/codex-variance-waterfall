@@ -278,6 +278,9 @@ export interface PanelModel {
     otherCount: number;
     /** Panels inside an Other panel whose coverage of an aligned category was incomplete. */
     otherPartial: boolean;
+    /** Other panel: some summed panel lacks one of the combined steps (a cause of otherPartial that is not
+     *  a blank row, so the grid's rows-omitted notice does not cover it). */
+    otherCoverage: boolean;
     domain: [number, number];
 }
 
@@ -327,7 +330,7 @@ function emptyModel(raw: RawPanel, label: string | null, status: PanelStatus, un
     return {
         key: raw.key, label, firstRow: raw.firstRow, rows: raw.rows, status, opening: 0, closing: 0, net: 0,
         bridge: [], levels: [], hiddenLevels: 0, unusable, stepSignature: "", isOther: false, otherCount: 0,
-        otherPartial: false, domain: [0, 1],
+        otherPartial: false, otherCoverage: false, domain: [0, 1],
     };
 }
 
@@ -396,7 +399,7 @@ function buildPanel(raw: RawPanel, label: string | null, opening: number, input:
         key: raw.key, label, firstRow: raw.firstRow, rows: raw.rows, status: "ok", opening, closing, net,
         bridge, levels, hiddenLevels: levels.length - shownLevels, unusable,
         stepSignature: raw.steps.map(s => s.catKey).join("\u0001"), isOther, otherCount, otherPartial,
-        domain: domainOf(domainValues),
+        otherCoverage: false, domain: domainOf(domainValues),
     };
 }
 
@@ -485,16 +488,23 @@ export function sumOtherPanel(omitted: PanelModel[], rawInput: PanelInput, steps
     }
     const sums = new Map<string, { label: string; terms: number[]; panels: number; first: number }>();
     const sequences: string[][] = [];
+    // Panels that deliver a row for a category at all (blank or not): a step "missing" only because its row is
+    // blank is a blank row (the grid notice), not missing coverage.
+    const present = new Map<string, Set<number>>();
     let unusable = 0;
     for (const p of omitted) {
         fake.rows.push(...p.rows);
         unusable += p.unusable;
         const seq: string[] = [];
+        const pi = sequences.length;
         for (const row of p.rows) {
             const cat = rawInput.categoryValues[row];
             const value = asNumberOrNull(rawInput.varianceValues[row]);
+            const ck = typedKey(cat);
+            if (!present.has(ck)) present.set(ck, new Set<number>());
+            (present.get(ck) as Set<number>).add(pi);
             if (value === null) continue;
-            const key = typedKey(cat);
+            const key = ck;
             let entry = sums.get(key);
             if (!entry) { entry = { label: labelOf(cat) ?? "", terms: [], panels: 0, first: sums.size }; sums.set(key, entry); }
             entry.terms.push(value);
@@ -538,6 +548,7 @@ export function sumOtherPanel(omitted: PanelModel[], rawInput: PanelInput, steps
         if (last && last.kind !== "start") last.cumEnd = closing;
     }
     model.unusable = unusable;
+    model.otherCoverage = model.status === "ok" && keys.some(k => (present.get(k) as Set<number>).size < omitted.length);
     // Bridge steps of an Other panel have no source row: they are never selectable.
     model.bridge.forEach(b => { b.rowIndex = -1; });
     model.levels.forEach(l => { l.rowIndex = -1; });

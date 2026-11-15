@@ -80,7 +80,7 @@ export interface SmRenderContext {
     text: {
         noOpening: string; inconsistentOpening: string; overflow: string; otherIncomplete: string;
         otherIncompatible: string; tooSmall: string; closingCaption: (name: string) => string;
-        hiddenLevels: (n: number) => string; partialPanel: string; independentMarker: string;
+        hiddenLevels: (n: number) => string; partialCoverage: string; independentMarker: string;
         blank: string; otherPanel: (n: number) => string; panelGroup: (label: string, summary: string) => string;
         selectPanel: (label: string) => string;
         /** Header sub-line "{opening} → {closing}". */
@@ -336,7 +336,9 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // A name column narrower than ~3.5 characters reads as fragments ("Vol u..."): drop names instead.
     const namesFit = style === "horizontalRanked" || bandStep >= Math.max(24, f.axisSize * 3.5);
     const namesH = namesFit ? nameLines * axisLineH + 4 : 0;
-    const footNeeded = panels.some(pm => drawable(pm) && (pm.hiddenLevels > 0 || pm.unusable > 0 || pm.otherPartial));
+    // Panel footers: hidden levels (A) and an Other whose summed panels lack a step. Blank rows are stated
+    // once, by the grid notice with their count, plus the "(partial)" marks: never again per panel.
+    const footNeeded = panels.some(pm => drawable(pm) && (pm.hiddenLevels > 0 || pm.otherCoverage));
     const rowChrome = headH + 4 + (subRow ? subLineH + 2 : 0) + (footNeeded ? subLineH * 2 : 0);
     const namesEveryRow = style !== "horizontalRanked" && namesFit && !aligned;
     grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H,
@@ -432,7 +434,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         }
         const feet: string[] = [];
         if (style === "baselineBars" && pm.hiddenLevels > 0) feet.push(ctx.text.hiddenLevels(pm.hiddenLevels));
-        if (pm.unusable > 0 || pm.otherPartial) feet.push(ctx.text.partialPanel);
+        if (pm.otherCoverage) feet.push(ctx.text.partialCoverage);
         if (feet.length) {
             const foot = section.append("div").classed("wf-sm-foot", true).style("font-size", `${subSize}px`).style("color", fg(p, p.muted));
             feet.forEach(t => foot.append("p").text(t));
