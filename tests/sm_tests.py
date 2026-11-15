@@ -1211,6 +1211,43 @@ def r8(browser, g):
         c.close()
 
 
+R7_JS = """() => { const h = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect().height : 0; };
+  const p = Array.from(document.querySelectorAll('.wf-sm-key p'));
+  return {root: h('.wf-sm'), key: h('.wf-sm-key'), grid: h('.wf-sm-scroll'), lines: p.length,
+          label: p.map(e => e.getAttribute('aria-label')).join('|'), title: p.map(e => e.getAttribute('title')).join('|'),
+          text: p.map(e => e.textContent).join(' '), lineH: p.length ? p[0].getBoundingClientRect().height : 0}; }"""
+
+
+def r7(browser, g):
+    """Fix round 3 R7: at 180 x 200 the Bars against baseline key took 104 px and the grid 72 px. Past a quarter
+    of the height the key collapses to one line, its full text kept as the line's accessible name and title; the
+    grid gets at least 60% of the height in every style. A roomy card keeps the wrapped key (no collapse)."""
+    rows, objects, extra = fx('sm-vertical')
+    key_full = None
+    for style in STYLES:
+        o = json.loads(json.dumps(objects)); o.setdefault('smallMultiples', {})['style'] = style
+        c = Case(browser, rows, o, extra=extra, size=(180, 200))
+        try:
+            m = c.js(R7_JS)
+            share = m['grid'] / m['root'] if m['root'] else 0
+            g.check(f'{style} 180x200: grid {m["grid"]:.0f}/{m["root"]:.0f} px >= 60%', share >= 0.6, m)
+            if style == 'baselineBars':
+                g.check('baselineBars 180x200: key collapsed to one line, full text as aria-label and title',
+                        m['lines'] == 1 and m['key'] <= m['lineH'] + 8 and m['label'].startswith('Bars show the running level')
+                        and m['label'] == m['title'] and 'Shared scale' in m['label'], m)
+                key_full = m['label']
+        finally:
+            c.close()
+    o = json.loads(json.dumps(objects)); o.setdefault('smallMultiples', {})['style'] = 'baselineBars'
+    c = Case(browser, rows, o, extra=extra, size=(600, 400))
+    try:
+        m = c.js(R7_JS)
+        g.check('baselineBars 600x400: key not collapsed (wrapped lines, no aria-label), same words',
+                m['lines'] >= 2 and m['label'].strip('|') == '' and key_full and m['text'] == key_full, m)
+    finally:
+        c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1610,7 +1647,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('F5 cached number formatter', f5), ('R1 tooltip and aria values', r1),
           ('R2 summed notice follows Other', r2),
           ('R3 omitted rows behind drawn totals', r3), ('R6 negative zero', r6),
-          ('R5 one partial form', r5), ('R8 alike panel names', r8)]
+          ('R5 one partial form', r5), ('R8 alike panel names', r8),
+          ('R7 key yields to the grid', r7)]
 
 
 def main():

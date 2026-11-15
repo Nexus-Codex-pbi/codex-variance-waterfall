@@ -108,6 +108,8 @@ const MIN_PLOT_H = 64;
 const MAX_PLOT_H = 360;
 /** Horizontal row pitch ceiling: thicker rows stop reading as one bridge. */
 const MAX_ROW_H = 36;
+/** The key collapses to one line when it would take more than this share of the card's height. */
+const KEY_MAX_SHARE = 0.25;
 /** LED geometry of the single chart (drawQuantisedColumn): 9 px blocks, 3 px gaps. */
 const SEG = 9, SEG_GAP = 3;
 const MIN_LED_SPAN = 3 * SEG + 2 * SEG_GAP;
@@ -262,7 +264,18 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     if (key) ctx.keyLines.forEach(line => key.append("p").style("color", fg(p, p.muted)).text(line));
     // One layout read for both: the remaining height is the grid's.
     const notesH = (notes.node() as HTMLDivElement).getBoundingClientRect().height;
-    const keyH = key ? (key.node() as HTMLDivElement).getBoundingClientRect().height : 0;
+    let keyH = key ? (key.node() as HTMLDivElement).getBoundingClientRect().height : 0;
+    // A short card cannot spend its height on the key (Bars against baseline at 180 x 200: key 104 px,
+    // grid 72 px). Past KEY_MAX_SHARE of the height the key collapses to ONE line; its full text stays
+    // as the line's accessible name and hover title, so the meaning is kept.
+    if (key && keyH > ctx.height * KEY_MAX_SHARE) {
+        const full = ctx.keyLines.join(" ");
+        key.selectAll("p").remove();
+        key.classed("wf-sm-key-collapsed", true);
+        key.append("p").attr("role", "note").attr("aria-label", full).attr("title", full).style("color", fg(p, p.muted))
+            .style("white-space", "nowrap").style("overflow", "hidden").style("text-overflow", "ellipsis").text(full);
+        keyH = (key.node() as HTMLDivElement).getBoundingClientRect().height;
+    }
 
     const scroller = root.append("div").classed("wf-sm-scroll", true);
     if (key) ctx.root.appendChild(key.node() as HTMLDivElement);
