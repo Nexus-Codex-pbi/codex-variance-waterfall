@@ -102,6 +102,34 @@ export function labelOf(value: unknown): string | null {
     return String(value);
 }
 
+export type PanelValueKind = "number" | "text" | "boolean" | "date" | "other";
+
+function kindOfKey(key: string): PanelValueKind {
+    return key.startsWith("n:") ? "number" : key.startsWith("s:") ? "text" : key.startsWith("d:") ? "date"
+        : key.startsWith("boolean:") ? "boolean" : "other";
+}
+
+/** Display names for the displayed panels, in order. Typed identity keeps number 1 and text "1" (or a
+ *  blank and the text "(Blank)") apart, but their captions read alike: only when two shown names collide,
+ *  each colliding non-blank, non-Other panel gets its value type ("1 (number)", "1 (text)"); the blank
+ *  keeps the blank caption. Anything still alike takes an ordinal. No collision, no change. */
+export function panelDisplayNames(panels: PanelModel[], blank: string, otherName: (n: number) => string,
+    kindName: (kind: PanelValueKind) => string): string[] {
+    const base = panels.map(p => p.isOther ? otherName(p.otherCount) : (p.label ?? blank));
+    const tally = (names: string[]) => names.reduce((m, n) => m.set(n, (m.get(n) || 0) + 1), new Map<string, number>());
+    const first = tally(base);
+    const typed = base.map((n, i) => (first.get(n) as number) > 1 && !panels[i].isOther && panels[i].label !== null
+        ? `${n} ${kindName(kindOfKey(panels[i].key))}` : n);
+    const second = tally(typed);
+    const seen = new Map<string, number>();
+    return typed.map(n => {
+        if ((second.get(n) as number) < 2) return n;
+        const k = (seen.get(n) || 0) + 1;
+        seen.set(n, k);
+        return `${n} (${k})`;
+    });
+}
+
 /** Neumaier compensated running sum: the running totals after each term, starting from `start`.
  *  Returns null when any running total is not finite (overflow). */
 export function compensatedRunning(start: number, terms: number[]): number[] | null {

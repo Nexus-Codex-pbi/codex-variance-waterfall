@@ -43,5 +43,10 @@
     "SM_Note_Summed_One": "1 panel summed into Other (additive values).",
     "SM_Note_NotSummed": "{0} panels over the limit could not be summed (see Other).",
     "SM_Note_NotSummed_One": "1 panel over the limit could not be summed (see Other).",
-    "SM_Summary_Partial": "partial totals"
+    "SM_Summary_Partial": "partial totals",
+    "SM_Kind_Number": "(number)",
+    "SM_Kind_Text": "(text)",
+    "SM_Kind_Boolean": "(true/false)",
+    "SM_Kind_Date": "(date)",
+    "SM_Kind_Other": "(value)"
 }

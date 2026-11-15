@@ -608,7 +608,7 @@ def g12(browser, g):
     c = Case(browser, rows, objects)
     try:
         titles = c.js("() => Array.from(document.querySelectorAll('.wf-sm-title')).map(t => t.textContent)")
-        g.check('number 1, text "1", blank: three panels; blank labelled (literals)', titles == ['1', '1', '(Blank)'], titles)
+        g.check('number 1, text "1", blank: three panels; blank labelled, alike names typed (R8 literals)', titles == ['1 (number)', '1 (text)', '(Blank)'], titles)
         keys = [p['key'] for p in c.model()['panels']]
         g.check('typed panel keys distinct (literals)', keys == ['n:1', 's:1', 'null'], keys)
         ok_events(c, 'typed panels')
@@ -1183,6 +1183,34 @@ def r5(browser, g):
         c.close()
 
 
+R8_JS = """() => Array.from(document.querySelectorAll('section.wf-sm-panel')).map(s => {
+  const t = s.querySelector('.wf-sm-title'); const m = s.querySelector('.wf-sm-mark');
+  return [t.__data__.panel.key, t.textContent, s.getAttribute('aria-label'), m ? m.getAttribute('aria-label') : null]; })"""
+
+
+def r8(browser, g):
+    """Fix round 3 R8: number 1 vs text "1", and blank vs text "(Blank)", are separate panels that read alike.
+    Only on a collision: the non-blank colliders carry their value type in the title, the group label and the
+    tooltip/aria Panel name; the blank keeps "(Blank)"; a non-colliding name is unchanged."""
+    rows = [row('a', 1, 10, 6), row('a', '1', 20, 2), row('a', None, 30, 3), row('a', '(Blank)', 40, 4), row('a', 'North', 50, 5)]
+    want = {'n:1': '1 (number)', 's:1': '1 (text)', 'null': '(Blank)', 's:(Blank)': '(Blank) (text)', 's:North': 'North'}
+    for style in STYLES:
+        c = Case(browser, rows, sm(style=style))
+        try:
+            got = {k: (title, group, mark) for k, title, group, mark in c.js(R8_JS)}
+            bad = [(k, got.get(k)) for k, name in want.items() if not got.get(k) or got[k][0] != name
+                   or not got[k][1].startswith(name + ': ') or not (got[k][2] or '').startswith(f'Panel: {name},')]
+            g.check(f'{style}: titles, group labels and Panel names disambiguated only on collision', not bad and len(got) == 5, bad)
+        finally:
+            c.close()
+    c = Case(browser, [row('a', 1, 10, 6), row('a', 'North', 50, 5)], sm())
+    try:
+        titles = sorted(t for _, t, _, _ in c.js(R8_JS))
+        g.check('no collision: names unchanged ("1", "North")', titles == ['1', 'North'], titles)
+    finally:
+        c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1582,7 +1610,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('F5 cached number formatter', f5), ('R1 tooltip and aria values', r1),
           ('R2 summed notice follows Other', r2),
           ('R3 omitted rows behind drawn totals', r3), ('R6 negative zero', r6),
-          ('R5 one partial form', r5)]
+          ('R5 one partial form', r5), ('R8 alike panel names', r8)]
 
 
 def main():

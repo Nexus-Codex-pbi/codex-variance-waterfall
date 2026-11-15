@@ -83,6 +83,8 @@ export interface SmRenderContext {
         hiddenLevels: (n: number) => string; partialPanel: string; independentMarker: string;
         blank: string; otherPanel: (n: number) => string; panelGroup: (label: string, summary: string) => string;
         selectPanel: (label: string) => string; partialSummary: string;
+        /** The panel's displayed name (title, group label, tooltip): disambiguated when names collide. */
+        panelName: (pm: PanelModel) => string;
     };
     selectable: (d: SmMarkDatum) => boolean;
     ariaLabel: (d: SmMarkDatum) => string;
@@ -282,7 +284,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // Header geometry shared by every panel so plots line up (and shared scales mean equal pixels).
     const netText = (pm: PanelModel) => pm.status === "ok" ? signed(format, pm.net) : "";
     const netW = Math.max(0, ...panels.map(pm => measureText(netText(pm), f.titleSize, f.family, "700")));
-    const labelText = (pm: PanelModel) => pm.isOther ? ctx.text.otherPanel(pm.otherCount) : (pm.label ?? ctx.text.blank);
+    const labelText = (pm: PanelModel) => ctx.text.panelName(pm);
 
     // Provisional grid to learn the panel width, then the real one with the measured chrome.
     const lineH = Math.ceil(f.titleSize * 1.3);

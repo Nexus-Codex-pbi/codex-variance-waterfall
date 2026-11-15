@@ -37,7 +37,7 @@ import { resolveCodexTheme, neonColorFor, neonFilter, forcedInk, forcedChrome, i
 import { settle } from "./shared/motion";
 import { applyHighContrast, statusGlyph, HighContrastResolved } from "./shared/highContrast";
 import { LicenseGate } from "./shared/licensing";
-import { buildMultiples, resolveSmSettings, MultiplesModel, PanelInput } from "./multiples";
+import { buildMultiples, resolveSmSettings, panelDisplayNames, MultiplesModel, PanelInput, PanelModel, PanelValueKind } from "./multiples";
 import { renderMultiples, renderConfigState, panelPartial, SmMarkDatum, SmPalette } from "./multiplesRenderers";
 
 type Selection<T extends d3Selection.BaseType> = d3Selection.Selection<T, unknown, null, undefined>;
@@ -143,6 +143,8 @@ export class Visual implements IVisual {
     private smCatCol: powerbi.DataViewCategoryColumn | null = null;
     private smPanelCol: powerbi.DataViewCategoryColumn | null = null;
     private smModel: MultiplesModel | null = null;
+    /** Displayed panel names (disambiguated on collision), shared by titles, summaries and tooltips. */
+    private smNames = new Map<string, string>();
     private smIds = new Map<string, ISelectionId>();
     private smFormat: (v: number) => string = v => String(v);
     /** Small multiples only: one update formats the same value many times (header, sub-line, label fit,
@@ -2132,6 +2134,14 @@ export class Visual implements IVisual {
         }
 
         const allow = this.host.allowInteractions !== false;
+        const otherPanel = (n: number) => `${otherLabel} (${n} panels)`;
+        const kinds: Record<PanelValueKind, string> = {
+            number: this.smText("SM_Kind_Number", "(number)"), text: this.smText("SM_Kind_Text", "(text)"),
+            boolean: this.smText("SM_Kind_Boolean", "(true/false)"), date: this.smText("SM_Kind_Date", "(date)"),
+            other: this.smText("SM_Kind_Other", "(value)"),
+        };
+        const names = panelDisplayNames(model.panels, blank, otherPanel, kind => kinds[kind]);
+        this.smNames = new Map(model.panels.map((p, i) => [p.key, names[i]]));
         const text = {
             noOpening: this.smText("SM_Panel_NoOpening", "No numeric opening balance for this panel."),
             inconsistentOpening: this.smText("SM_Panel_Inconsistent", "Start Value differs within this panel, so it has no single opening balance."),
@@ -2144,7 +2154,8 @@ export class Visual implements IVisual {
             partialPanel: this.smText("SM_Panel_Partial", "Some rows have no numeric value; totals are partial."),
             independentMarker: this.smText("SM_Own_Scale", "own scale"),
             blank,
-            otherPanel: (n: number) => `${otherLabel} (${n} panels)`,
+            otherPanel,
+            panelName: (pm: PanelModel) => this.smNames.get(pm.key) ?? (pm.isOther ? otherPanel(pm.otherCount) : (pm.label ?? blank)),
             panelGroup: (label: string, summary: string) => `${label}: ${summary}`,
             selectPanel: (label: string) => `Select panel ${label}`,
             partialSummary: this.smText("SM_Summary_Partial", "partial totals"),
@@ -2185,6 +2196,8 @@ export class Visual implements IVisual {
     }
 
     private smPanelName(d: SmMarkDatum): string {
+        const named = this.smNames.get(d.panel.key);
+        if (named !== undefined) return named;
         return d.panel.isOther
             ? `${this.localizationManager.getDisplayName("Overflow_Other") || "Other"} (${d.panel.otherCount} panels)`
             : (d.panel.label ?? this.smText("SM_Blank", "(Blank)"));
