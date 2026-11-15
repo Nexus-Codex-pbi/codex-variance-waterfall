@@ -182,8 +182,8 @@ def compare_marks(g, case, model, marks, style, states=(), objects=None):
     by_panel = {}
     for m in marks:
         by_panel.setdefault(m['panel'], []).append(m)
-    closing_slot = style == 'baselineBars' and any(q['status'] == 'ok' and q['hiddenLevels'] == 0 and q['levels']
-                                                   and q['levels'][-1]['level'] is None for q in model['panels'])
+    closing_slot = style == 'baselineBars' and any(q['status'] == 'ok' and (q['hiddenLevels'] > 0 or (q['levels']
+                                                   and q['levels'][-1]['level'] is None)) for q in model['panels'])
     for p in model['panels']:
         if p['status'] != 'ok':
             g.check(f'{case} {p["key"]} draws no marks', p['key'] not in by_panel)
@@ -195,7 +195,7 @@ def compare_marks(g, case, model, marks, style, states=(), objects=None):
             continue
         got = by_panel.get(p['key'], [])
         want = p['levels'][:len(p['levels']) - p['hiddenLevels']] if style == 'baselineBars' else p['bridge']
-        if closing_slot and p['hiddenLevels'] == 0:   # X4: the closing in its own last slot
+        if closing_slot:   # X4/N3: the closing in its own last slot
             want = want + [{'level': p['closing']}]
         if not g.check(f'{case} {p["key"]} mark count', len(got) == len(want), f'{len(got)} vs {len(want)}'):
             continue
@@ -1797,6 +1797,34 @@ def n2(browser, g):
                 c.close()
 
 
+def n3(browser, g):
+    """Fix round 6 N3: in Bars against baseline a panel with steps not drawn (Max Categories) gave its last drawn
+    level the bold closing-style value (West "701"; the closing is 692) while the key says "The last bar is the
+    closing". When any panel hides steps every panel now draws the closing in its own last slot (as X4 does for a
+    trailing blank): the last bar is the closing in every panel, its value the closing, and no level carries a
+    value label."""
+    for theme in ('light', 'hc'):
+        c = Case(browser, guide_rows(), dict(sm(style='baselineBars', columns=2), sortSettings={'maxCategories': 3}), theme=theme)
+        try:
+            panels = c.js(X4_JS)
+            key = c.js("() => Array.from(document.querySelectorAll('.wf-sm-key p')).map(e => e.textContent).join(' ')")
+            west = next(pm for pm in panels if pm['title'] == 'West')
+            g.check(f'{theme}: the key still says the last (or solid) bar is the closing',
+                    'The last bar is the closing' in key or 'The solid bar is the closing' in key, key)
+            g.check(f'{theme}: West draws Price, Volume, Mix, then the closing slot',
+                    [mk['label'] for mk in west['marks']] == ['Price', 'Volume', 'Mix', 'Actual'] and west['marks'][-1]['kind'] == 'end', west['marks'])
+            g.check(f'{theme}: West never prints "701" (the third level); the closing reads 692',
+                    not any(mk['value'] == '701' for mk in west['marks']) and west['marks'][-1]['value'] == '692', [mk['value'] for mk in west['marks']])
+            g.check(f'{theme}: in every panel the last bar is the closing and no level carries a value label',
+                    all(pm['marks'][-1]['kind'] == 'end' and not any(mk['kind'] == 'level' and mk['value'] for mk in pm['marks']) for pm in panels),
+                    [[(mk['kind'], mk['value']) for mk in pm['marks']] for pm in panels])
+            if theme == 'hc':
+                fills = {mk['fill'] for pm in panels for mk in pm['marks'] if mk['kind'] == 'end'}
+                g.check('hc: every closing bar is solid ink', len(fills) == 1 and None not in fills and not any('url(' in f for f in fills), fills)
+        finally:
+            c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -2204,7 +2232,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('X4 Style A closing slot', x4),
           ('X5 names at narrow widths', x5),
           ('N1 grid fits its box', n1),
-          ('N2 total labels as precise as the header', n2)]
+          ('N2 total labels as precise as the header', n2),
+          ('N3 Style A hidden steps keep the closing true', n3)]
 
 
 def main():

@@ -326,12 +326,13 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const aligned = model.aligned;
     const lastChartInColumn = new Map<number, number>();
     // Style A: the closing is the last bar, normally the last driver's level ("<driver> / = <End>"). When a
-    // panel's last shown driver is blank that level does not exist, so EVERY panel draws the closing as its own
-    // last slot (named by the End label) after its drivers: the blank keeps its slot before it, and the
-    // panels keep one slot sequence (the once-per-column names fit every panel).
-    const closingSlot = style === "baselineBars" && panels.some(pm => pm.status === "ok" && pm.hiddenLevels === 0
-        && pm.levels.length > 0 && pm.levels[pm.levels.length - 1].level === null);
-    const ownClosing = (pm: PanelModel) => closingSlot && pm.hiddenLevels === 0;
+    // panel's last shown driver is blank that level does not exist, and when a panel hides steps (Max
+    // Categories) its last drawn level is not the closing; then EVERY panel draws the closing as its own last
+    // slot (named by the End label) after its drivers, so the key's "the last bar is the closing" is true in
+    // every panel and the panels keep one slot sequence (the once-per-column names fit every panel).
+    const closingSlot = style === "baselineBars" && panels.some(pm => pm.status === "ok" && (pm.hiddenLevels > 0
+        || (pm.levels.length > 0 && pm.levels[pm.levels.length - 1].level === null)));
+    const ownClosing = (pm: PanelModel) => closingSlot && pm.status === "ok";
     const stepLabelSet = (pm: PanelModel): string[] => style === "baselineBars"
         ? pm.levels.slice(0, pm.levels.length - pm.hiddenLevels).map(l => l.label).concat(ownClosing(pm) ? [ctx.endLabel] : [])
         : bridgeOf(pm).map(b => b.label);
