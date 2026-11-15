@@ -19,6 +19,9 @@
  *     style reconstructs the same levels from the same deltas.
  *   - Running totals use Neumaier compensated summation; any non-finite running total is an overflow
  *     diagnostic, never a coordinate.
+ *   - Net change and every aggregate (Other step, Other panel) are EXACTLY rounded sums of the deltas
+ *     (Shewchuk partials), never a difference of rounded endpoints; an intermediate overflow of an
+ *     aggregate is rescaled, only an unrepresentable result is the overflow state.
  */
 
 export type SmStyle = "baselineBars" | "verticalBridge" | "horizontalRanked";
@@ -116,14 +119,68 @@ export function compensatedRunning(start: number, terms: number[]): number[] | n
     return out;
 }
 
-/** Compensated total of a list (null on overflow). */
-export function compensatedSum(terms: number[]): number | null {
-    if (!terms.length) return 0;
-    const running = compensatedRunning(0, terms);
-    return running ? running[running.length - 1] : null;
+/** Shewchuk partials of an exact float sum; null when an intermediate partial overflows. */
+function exactPartials(terms: number[]): number[] | null {
+    const partials: number[] = [];
+    for (let x of terms) {
+        let i = 0;
+        for (let j = 0; j < partials.length; j++) {
+            let y = partials[j];
+            if (Math.abs(x) < Math.abs(y)) { const t = x; x = y; y = t; }
+            const hi = x + y;
+            if (!Number.isFinite(hi)) return null;
+            const lo = y - (hi - x);
+            if (lo !== 0) partials[i++] = lo;
+            x = hi;
+        }
+        partials.length = i;
+        partials.push(x);
+    }
+    return partials;
 }
 
-export type PanelStatus = "ok" | "noOpening" | "inconsistentOpening" | "overflow" | "otherIncomplete";
+/** The correctly rounded value of a partials list (round-half-even across the partials). */
+function roundPartials(p: number[]): number {
+    let n = p.length;
+    if (!n) return 0;
+    let hi = p[--n], lo = 0;
+    while (n > 0) {
+        const x = hi, y = p[--n];
+        hi = x + y;
+        lo = y - (hi - x);
+        if (lo !== 0) break;
+    }
+    if (n > 0 && ((lo < 0 && p[n - 1] < 0) || (lo > 0 && p[n - 1] > 0))) {
+        const y = lo * 2, x = hi + y;
+        if (y === x - hi) hi = x;
+    }
+    return hi;
+}
+
+const SUM_SCALE = Math.pow(2, -64);
+
+/** Exactly rounded sum of finite terms. An overflow of an INTERMEDIATE partial (1e308 + 1e308 - 1e308)
+ *  is not an answer: the terms are rescaled by 2^-64 (exact for every normal number), summed, and scaled
+ *  back. null only when the true sum itself is not representable. */
+export function exactSum(terms: number[]): number | null {
+    if (!terms.length) return 0;
+    const direct = exactPartials(terms);
+    if (direct) {
+        const v = roundPartials(direct);
+        return Number.isFinite(v) ? v : null;
+    }
+    const scaled = exactPartials(terms.map(t => t * SUM_SCALE));
+    if (!scaled) return null;
+    const v = roundPartials(scaled) / SUM_SCALE;
+    return Number.isFinite(v) ? v : null;
+}
+
+/** Exact total of a list (null when the total is not representable). */
+export function compensatedSum(terms: number[]): number | null {
+    return exactSum(terms);
+}
+
+export type PanelStatus = "ok" | "noOpening" | "inconsistentOpening" | "overflow" | "otherIncomplete" | "otherIncompatible";
 
 export interface BridgeStep {
     /** Unique within the render: panel key + original row ("#other" for the aggregate). */
@@ -137,6 +194,11 @@ export interface BridgeStep {
     cumEnd: number;
     /** Count of steps folded into an aggregate Other step. */
     folded: number;
+    /** The value or running total rests on incomplete input: an unusable row precedes it, or (in the
+     *  aggregate Other panel) not every summed panel has this step. */
+    partial: boolean;
+    /** Aggregate Other panel: how many summed panels have this step (0 elsewhere). */
+    covered: number;
 }
 
 export interface Level {
@@ -187,7 +249,7 @@ export interface PanelInput {
     endLabel: string;
 }
 
-interface RawStep { rowIndex: number; catKey: string; label: string; value: number | null; }
+interface RawStep { rowIndex: number; catKey: string; label: string; value: number | null; covered?: number; partial?: boolean; }
 interface RawPanel { key: string; raw: unknown; firstRow: number; rows: number[]; steps: RawStep[]; }
 
 /** Partition the delivered rows into panels, in first-appearance order. */
@@ -233,36 +295,48 @@ function buildPanel(raw: RawPanel, label: string | null, opening: number, input:
     const running = compensatedRunning(opening, usable.map(s => s.value as number));
     if (!running) return Object.assign(emptyModel(raw, label, "overflow", unusable), { opening, isOther, otherCount });
     const closing = running.length ? running[running.length - 1] : opening;
-    const net = closing - opening;
-    if (!Number.isFinite(net)) return Object.assign(emptyModel(raw, label, "overflow", unusable), { opening, isOther, otherCount });
+    // Net change is the exact sum of the deltas, never closing - opening: the endpoints are rounded
+    // (1e16 + 1 closes at 1e16), the change is still +1 and must rank above +0.5.
+    const net = exactSum(usable.map(s => s.value as number));
+    if (net === null) return Object.assign(emptyModel(raw, label, "overflow", unusable), { opening, isOther, otherCount });
+
+    // A usable step after an unusable row has a running total built on incomplete input.
+    const afterGap = new Set<number>();
+    let gap = false;
+    raw.steps.forEach((s, i) => { if (s.value === null) gap = true; else if (gap) afterGap.add(i); });
+    const usableIdx = raw.steps.map((s, i) => s.value === null ? -1 : i).filter(i => i >= 0);
+    const stepPartial = (j: number) => afterGap.has(usableIdx[j]) || !!usable[j].partial;
 
     // Bridge (B and C): the first `steps` usable steps in delivered order, the remainder folded into Other.
-    const bridge: BridgeStep[] = [{ key: `${raw.key}|#start`, label: input.startLabel, rowIndex: -1, kind: "start", value: opening, cumStart: 0, cumEnd: opening, folded: 0 }];
+    const bridge: BridgeStep[] = [{ key: `${raw.key}|#start`, label: input.startLabel, rowIndex: -1, kind: "start", value: opening, cumStart: 0, cumEnd: opening, folded: 0, partial: false, covered: 0 }];
     const visible = usable.length > steps ? steps : usable.length;
     for (let i = 0; i < visible; i++) {
         const s = usable[i];
         const before = i === 0 ? opening : running[i - 1];
         const v = s.value as number;
-        bridge.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, kind: v > 0 ? "positive" : v < 0 ? "negative" : "zero", value: v, cumStart: before, cumEnd: running[i], folded: 0 });
+        bridge.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, kind: v > 0 ? "positive" : v < 0 ? "negative" : "zero", value: v, cumStart: before, cumEnd: running[i], folded: 0, partial: stepPartial(i), covered: s.covered ?? 0 });
     }
     if (usable.length > visible) {
         const rest = usable.slice(visible).map(s => s.value as number);
-        const otherValue = compensatedSum(rest);
+        const otherValue = exactSum(rest);
         const before = visible === 0 ? opening : running[visible - 1];
-        bridge.push({ key: `${raw.key}|#other`, label: input.otherLabel, rowIndex: -1, kind: "other", value: otherValue === null ? closing - before : otherValue, cumStart: before, cumEnd: closing, folded: rest.length });
+        let restPartial = false;
+        for (let j = visible; j < usable.length; j++) restPartial = restPartial || stepPartial(j);
+        bridge.push({ key: `${raw.key}|#other`, label: input.otherLabel, rowIndex: -1, kind: "other", value: otherValue === null ? closing - before : otherValue, cumStart: before, cumEnd: closing, folded: rest.length, partial: restPartial, covered: 0 });
     }
-    bridge.push({ key: `${raw.key}|#end`, label: input.endLabel, rowIndex: -1, kind: "end", value: closing, cumStart: 0, cumEnd: closing, folded: 0 });
+    bridge.push({ key: `${raw.key}|#end`, label: input.endLabel, rowIndex: -1, kind: "end", value: closing, cumStart: 0, cumEnd: closing, folded: 0, partial: unusable > 0, covered: 0 });
 
-    // Levels (A): every delivered step, unusable ones kept as gaps so later levels are flagged partial.
+    // Levels (A): every delivered step, unusable ones kept as gaps so later levels are flagged partial;
+    // a step not every summed panel has (aggregate Other) is flagged at that level only.
     const levels: Level[] = [];
     let k = 0, seenGap = false;
     for (const s of raw.steps) {
         if (s.value === null) {
-            levels.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, level: null, delta: null, partial: seenGap });
+            levels.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, level: null, delta: null, partial: true });
             seenGap = true;
             continue;
         }
-        levels.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, level: running[k], delta: s.value, partial: seenGap });
+        levels.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, level: running[k], delta: s.value, partial: seenGap || !!s.partial });
         k++;
     }
     const shownLevels = Math.min(levels.length, steps);
@@ -318,54 +392,97 @@ export function orderPanels(panels: PanelModel[], sort: PanelSort): PanelModel[]
     });
 }
 
+/** One order consistent with every sequence (each lists its keys in its own order), ties broken by first
+ *  appearance; null when the sequences disagree (a cycle: A lists Jan before Feb, B lists Feb first). */
+export function mergeOrders(sequences: string[][], firstSeen: (key: string) => number): string[] | null {
+    const after = new Map<string, Set<string>>();
+    const indegree = new Map<string, number>();
+    const touch = (k: string) => { if (!after.has(k)) { after.set(k, new Set()); indegree.set(k, 0); } };
+    for (const seq of sequences) {
+        seq.forEach(touch);
+        for (let i = 1; i < seq.length; i++) {
+            const edges = after.get(seq[i - 1]);
+            if (!edges.has(seq[i])) { edges.add(seq[i]); indegree.set(seq[i], indegree.get(seq[i]) + 1); }
+        }
+    }
+    // `ready` stays sorted by first appearance (binary insertion), so each pick is the earliest key.
+    const ready: string[] = [];
+    const insert = (k: string) => {
+        let lo = 0, hi = ready.length;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (firstSeen(ready[mid]) < firstSeen(k)) lo = mid + 1; else hi = mid; }
+        ready.splice(lo, 0, k);
+    };
+    indegree.forEach((d, k) => { if (d === 0) insert(k); });
+    const out: string[] = [];
+    while (ready.length) {
+        const k = ready.shift();
+        out.push(k);
+        after.get(k).forEach(n => { indegree.set(n, indegree.get(n) - 1); if (indegree.get(n) === 0) insert(n); });
+    }
+    return out.length === indegree.size ? out : null;
+}
+
 /** Sum the omitted panels into one Other panel (explicit additive choice). Openings sum once per panel;
- *  deltas sum by aligned category key in first-appearance order. A category missing from some panel
- *  stays missing (the Other step is marked partial), never zero-filled. */
+ *  deltas sum by category key, in the one step order every summed panel agrees with (otherwise the
+ *  panel is the otherIncompatible state). A step some panel lacks stays missing there (that step is
+ *  flagged partial with its coverage), never zero-filled. */
 export function sumOtherPanel(omitted: PanelModel[], rawInput: PanelInput, steps: number): PanelModel {
     const label = rawInput.otherLabel;
     const fake: RawPanel = { key: "#otherPanel", raw: label, firstRow: omitted.length ? omitted[0].firstRow : 0, rows: [], steps: [] };
     if (omitted.some(p => p.status !== "ok")) {
         return Object.assign(emptyModel(fake, label, "otherIncomplete", 0), { isOther: true, otherCount: omitted.length });
     }
-    const keys: string[] = [];
-    const sums = new Map<string, { label: string; terms: number[]; panels: number }>();
+    const sums = new Map<string, { label: string; terms: number[]; panels: number; first: number }>();
+    const sequences: string[][] = [];
     let unusable = 0;
     for (const p of omitted) {
         fake.rows.push(...p.rows);
         unusable += p.unusable;
-        const seen = new Set<string>();
+        const seq: string[] = [];
         for (const row of p.rows) {
             const cat = rawInput.categoryValues[row];
             const value = asNumberOrNull(rawInput.varianceValues[row]);
             if (value === null) continue;
             const key = typedKey(cat);
             let entry = sums.get(key);
-            if (!entry) { entry = { label: labelOf(cat) ?? "", terms: [], panels: 0 }; sums.set(key, entry); keys.push(key); }
+            if (!entry) { entry = { label: labelOf(cat) ?? "", terms: [], panels: 0, first: sums.size }; sums.set(key, entry); }
             entry.terms.push(value);
-            if (!seen.has(key)) { entry.panels++; seen.add(key); }
+            if (seq.indexOf(key) < 0) { entry.panels++; seq.push(key); }
         }
+        sequences.push(seq);
     }
-    const opening = compensatedSum(omitted.map(p => p.opening));
-    let coverageIncomplete = false;
+    // One combined bridge needs ONE step order every summed panel agrees with. Merge the panels' own
+    // orders (a step must come after every step a panel lists before it); a cycle means two panels list
+    // shared steps in different orders, and no combined bridge exists: the Other panel becomes a state.
+    const keys = mergeOrders(sequences, k => (sums.get(k) as { first: number }).first);
+    if (!keys) {
+        return Object.assign(emptyModel(fake, label, "otherIncompatible", unusable), { isOther: true, otherCount: omitted.length });
+    }
+    const opening = exactSum(omitted.map(p => p.opening));
     for (const key of keys) {
         const entry = sums.get(key);
-        const total = compensatedSum(entry.terms);
-        if (entry.panels < omitted.length) coverageIncomplete = true;
         // A synthetic negative index keeps step keys unique; it is reset to -1 (no source row) below.
-        fake.steps.push({ rowIndex: -(fake.steps.length + 2), catKey: key, label: entry.label, value: total });
+        fake.steps.push({ rowIndex: -(fake.steps.length + 2), catKey: key, label: entry.label, value: exactSum(entry.terms),
+            covered: entry.panels, partial: entry.panels < omitted.length });
     }
     if (opening === null || fake.steps.some(s => s.value === null)) {
         return Object.assign(emptyModel(fake, label, "overflow", unusable), { isOther: true, otherCount: omitted.length });
     }
+    const coverageIncomplete = fake.steps.some(s => s.partial);
     const model = buildPanel(fake, label, opening, rawInput, steps, true, omitted.length, coverageIncomplete || unusable > 0);
-    // The closing is the compensated total of every omitted opening and delta (= the sum of their
-    // closings), computed in ONE pass rather than re-accumulated from the aggregated steps.
-    const closing = compensatedSum(omitted.reduce((terms, p) => terms.concat([p.opening], p.levels.filter(l => l.delta !== null).map(l => l.delta as number)), [] as number[]));
-    if (closing !== null && model.status === "ok") {
+    // The closing is the exact total of every omitted opening and delta (= the sum of their closings),
+    // computed in ONE pass rather than re-accumulated from the aggregated steps.
+    const deltas = omitted.reduce((terms, p) => terms.concat(p.levels.filter(l => l.delta !== null).map(l => l.delta as number)), [] as number[]);
+    const closing = exactSum(omitted.map(p => p.opening).concat(deltas));
+    const net = exactSum(deltas);
+    if (model.status === "ok" && (closing === null || net === null)) {
+        return Object.assign(emptyModel(fake, label, "overflow", unusable), { isOther: true, otherCount: omitted.length });
+    }
+    if (model.status === "ok") {
         model.closing = closing;
-        model.net = closing - model.opening;
+        model.net = net;
         const end = model.bridge[model.bridge.length - 1];
-        end.value = closing; end.cumEnd = closing;
+        end.value = closing; end.cumEnd = closing; end.partial = unusable > 0;
         const last = model.bridge[model.bridge.length - 2];
         if (last && last.kind !== "start") last.cumEnd = closing;
     }
@@ -404,8 +521,10 @@ export function buildMultiples(input: PanelInput, settings: SmSettings): Multipl
         }
     }
     const valid = panels.filter(p => p.status === "ok");
+    // The aggregate Other panel sums many panels: on the shared scale it would squeeze every real panel,
+    // so it draws on its own scale (and says so) and stays out of the shared domain.
     let lo = 0, hi = 0;
-    valid.forEach(p => { lo = Math.min(lo, p.domain[0]); hi = Math.max(hi, p.domain[1]); });
+    valid.filter(p => !p.isOther).forEach(p => { lo = Math.min(lo, p.domain[0]); hi = Math.max(hi, p.domain[1]); });
     if (lo === hi) hi = lo + 1;
     const signatures = valid.map(p => p.stepSignature);
     return {
