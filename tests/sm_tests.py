@@ -984,6 +984,66 @@ def f5(browser, g):
                 c.close()
 
 
+def r1_num(x, signed=False):
+    """Literal "#,##0.00" en-US for values that are exact in binary at two places (multiples of 0.25)."""
+    x = Fraction(x)
+    body = f'{abs(float(x)):,.2f}'
+    return ('+' if signed and x > 0 else '-' if x < 0 else '') + body
+
+
+R1_ITEMS_JS = """() => Array.from(document.querySelectorAll('.wf-sm-mark')).map((el, i) => { const d = el.__data__;
+  return {i, panel: d.panel.label, kind: d.step ? d.step.kind : d.level ? 'level' : 'panel',
+          row: d.step ? d.step.rowIndex : d.level ? d.level.rowIndex : null, aria: el.getAttribute('aria-label')}; })"""
+R1_SHOW_JS = """([i, how]) => { const el = document.querySelectorAll('.wf-sm-mark')[i]; const r = VW.instances.host.receipts;
+  const n = r.tooltipShows.length;
+  if (how === 'focus') el.focus(); else { const b = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent('mousemove', {bubbles: true, cancelable: true, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2})); }
+  const shown = r.tooltipShows.slice(n); if (how === 'focus') el.blur();
+  return shown.length ? shown[shown.length - 1].items : null; }"""
+
+
+def r1(browser, g):
+    """Fix round 3 R1: tooltip and accessible-name VALUES. Every mark of two complete panels in all three styles:
+    pointer tooltip, focus tooltip and aria label each equal the literal items built from the independent
+    reference (Running Total = cumEnd, Change = the step's delta, Opening/Closing/Change on panel items)."""
+    rows = [row('Price', 'North', 1000.5, 120.25), row('Volume', 'North', 1000.5, -80.5), row('Mix', 'North', 1000.5, 35.75),
+            row('Price', 'South', 800.25, -12.5), row('Volume', 'South', 800.25, 42.25), row('Mix', 'South', 800.25, 7.75)]
+    refp = {p['label']: p for p in ref.panels(rows)}
+    names = {i: r['category'] for i, r in enumerate(rows)}
+    for style in STYLES:
+        c = Case(browser, rows, dict(sm(style=style), labelSettings={'displayUnits': 'none', 'decimalPlaces': 2}),
+                 extra={'formats': {'variance': '#,##0.00', 'start': '#,##0.00'}})
+        try:
+            items = c.js(R1_ITEMS_JS)
+            checked, bad = 0, []
+            for m in items:
+                rp = refp[m['panel']]
+                want = [['Panel', m['panel']]]
+                if m['kind'] == 'start':
+                    want.append(['Forecast', r1_num(rp['opening'])])
+                elif m['kind'] == 'end':
+                    want.append(['Actual', r1_num(rp['closing'])])
+                elif m['kind'] == 'level':
+                    j = rp['rows'].index(m['row'])
+                    want += [[names[m['row']], r1_num(rp['levels'][j])], ['Change', r1_num(ref.reading(rows[m['row']]['variance']), True)]]
+                elif m['kind'] == 'panel':
+                    want += [['Opening', r1_num(rp['opening'])], ['Closing', r1_num(rp['closing'])], ['Change', r1_num(rp['net'], True)]]
+                else:
+                    b = next(b for b in rp['bridge'] if b[4] == m['row'])
+                    want += [[names[m['row']], r1_num(b[1], True)], ['Running Total', r1_num(b[3])]]
+                aria = ', '.join(f'{k}: {v}' for k, v in want)
+                pointer = c.js(R1_SHOW_JS, [m['i'], 'pointer'])
+                focus = c.js(R1_SHOW_JS, [m['i'], 'focus'])
+                checked += 1
+                if m['aria'] != aria or pointer != want or focus != want:
+                    bad.append((m['panel'], m['kind'], m['row'], aria, m['aria'], pointer, focus))
+            kinds = sorted({m['kind'] for m in items})
+            g.check(f'{style}: {checked} marks, pointer + focus tooltip + aria equal the reference ({kinds})',
+                    checked >= 6 and not bad and {m['panel'] for m in items} == {'North', 'South'}, bad[:2])
+        finally:
+            c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1380,7 +1440,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('D1 quantised bars', d1), ('D2 Style A key', d2), ('D3 HC Style A', d3), ('D4 word wrap', d4),
           ('D9 endpoint labels stay distinct', d9), ('D5 fill the window', d5), ('D6 shared-scale gridlines', d6), ('D7 names and tiny spans', d7),
           ('D8 opening label room', d8), ('F1 own-scale disclosure', f1), ('F2 small remainder kept', f2), ('F3 panel summary partial', f3), ('F4 precision-state oracle', f4),
-          ('F5 cached number formatter', f5)]
+          ('F5 cached number formatter', f5), ('R1 tooltip and aria values', r1)]
 
 
 def main():
