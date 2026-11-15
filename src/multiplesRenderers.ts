@@ -83,6 +83,8 @@ export interface SmRenderContext {
         hiddenLevels: (n: number) => string; partialCoverage: string; independentMarker: string;
         blank: string; otherPanel: (n: number) => string; panelGroup: (label: string, summary: string) => string;
         selectPanel: (label: string) => string;
+        /** Key line when the step columns are too narrow for any name (the names stay in the marks' tooltips). */
+        namesInTooltip: string;
         /** Header sub-line "{opening} → {closing}". */
         range: (opening: string, closing: string) => string;
         /** Group summary "{open} to {close}, {net}" (with "partial totals" when the panel rule says so). */
@@ -114,6 +116,10 @@ const MAX_PLOT_H = 360;
 const MAX_ROW_H = 36;
 /** The key collapses to one line when it would take more than this share of the card's height. */
 const KEY_MAX_SHARE = 0.25;
+/** Turned step names: the narrowest column (in name lines) that still takes one, and the longest name (in
+ *  font sizes) before it is ellipsized. */
+const ROT_NAME_MIN_SLOT = 1.5;
+const ROT_NAME_BUDGET = 7;
 /** LED geometry of the single chart (drawQuantisedColumn): 9 px blocks, 3 px gaps. */
 const SEG = 9, SEG_GAP = 3;
 const MIN_LED_SPAN = 3 * SEG + 2 * SEG_GAP;
@@ -284,7 +290,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const scroller = root.append("div").classed("wf-sm-scroll", true);
     if (key) ctx.root.appendChild(key.node() as HTMLDivElement);
     const availW = Math.max(1, ctx.width);
-    const availH = Math.max(1, ctx.height - notesH - (ctx.notices.length ? 6 : 0) - (key ? keyH + 4 : 0));
+    let availH = Math.max(1, ctx.height - notesH - (ctx.notices.length ? 6 : 0) - (key ? keyH + 4 : 0));
 
     const style = ctx.settings.style;
     const panels = model.panels;
@@ -340,9 +346,27 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const nameLines = style === "horizontalRanked" ? 0
         : style === "baselineBars" ? 2
             : panels.some(pm => stepLabelSet(pm).some(t => measureText(t, f.axisSize, f.family) > bandStep - 2)) ? 2 : 1;
-    // A name column narrower than ~3.5 characters reads as fragments ("Vol u..."): drop names instead.
-    const namesFit = style === "horizontalRanked" || bandStep >= Math.max(24, f.axisSize * 3.5);
-    const namesH = namesFit ? nameLines * axisLineH + 4 : 0;
+    // A name column narrower than ~3.5 characters reads as fragments ("Vol u..."): the names turn -90 degrees
+    // instead, one line each, ellipsized to a length budget, down to a column one and a half lines wide.
+    // Narrower than that no name is drawn and the key says where they are (each mark's tooltip names its step).
+    const flatNames = style === "horizontalRanked" || bandStep >= Math.max(24, f.axisSize * 3.5);
+    const rotNames = !flatNames && bandStep >= Math.ceil(f.axisSize * ROT_NAME_MIN_SLOT);
+    const longestName = !rotNames ? 0 : Math.max(0, ...panels.map(pm => {
+        const labels = stepLabelSet(pm);
+        const caption = style === "baselineBars" && !ownClosing(pm) && labels.length
+            ? [`${labels[labels.length - 1]} ${ctx.text.closingCaption(ctx.endLabel)}`] : [];
+        return Math.max(0, ...labels.concat(caption).map(t => measureText(t, f.axisSize, f.family)));
+    }));
+    const rot = rotNames ? Math.ceil(Math.min(f.axisSize * ROT_NAME_BUDGET, longestName)) : 0;
+    const namesFit = flatNames || rotNames;
+    const namesH = rotNames ? rot + 6 : namesFit ? nameLines * axisLineH + 4 : 0;
+    if (!namesFit) {
+        // The key line costs grid height: take it before the final grid is laid out.
+        const k = key || root.append("div").classed("wf-sm-key", true).style("font-size", `${subSize}px`);
+        const before = key ? (k.node() as HTMLDivElement).getBoundingClientRect().height : -4;
+        k.append("p").classed("wf-sm-key-names", true).style("color", fg(p, p.muted)).text(ctx.text.namesInTooltip);
+        availH = Math.max(1, availH - ((k.node() as HTMLDivElement).getBoundingClientRect().height - before));
+    }
     // Panel footers: hidden levels (A) and an Other whose summed panels lack a step. Blank rows are stated
     // once, by the grid notice with their count, plus the "(partial)" marks: never again per panel.
     const footNeeded = panels.some(pm => drawable(pm) && (pm.hiddenLevels > 0 || pm.otherCoverage));
@@ -435,9 +459,9 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         if (style === "horizontalRanked") {
             marks += drawHorizontal(ctx, section, pm, bridgeOf(pm), grid.panelWidth, rowH, sharedNames ? 0 : Math.ceil(cLabelW), totalLabelW, totalCap, domain, gridAt);
         } else if (style === "baselineBars") {
-            marks += drawBaseline(ctx, section, pm, grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt, ownClosing(pm));
+            marks += drawBaseline(ctx, section, pm, grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt, ownClosing(pm), rot);
         } else {
-            marks += drawVertical(ctx, section, pm, bridgeOf(pm), grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt);
+            marks += drawVertical(ctx, section, pm, bridgeOf(pm), grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt, rot);
         }
         const feet: string[] = [];
         if (style === "baselineBars" && pm.hiddenLevels > 0) feet.push(ctx.text.hiddenLevels(pm.hiddenLevels));
@@ -521,9 +545,21 @@ function drawGridlines(ctx: SmRenderContext, svg: Svg, values: number[], orient:
     });
 }
 
-function drawNames(svg: Svg, labels: string[][], centers: number[], y: number, step: number, lines: number, ctx: SmRenderContext, titles: string[]): void {
+function drawNames(svg: Svg, labels: string[][], centers: number[], y: number, step: number, lines: number, ctx: SmRenderContext, titles: string[], rot = 0): void {
     const f = ctx.fonts, p = ctx.palette;
     const lineH = Math.ceil(f.axisSize * 1.25);
+    if (rot > 0) {
+        // Turned -90 degrees about the top of the names row: read bottom to top, ending under the bar.
+        labels.forEach((parts, i) => {
+            const t = svg.append("text").classed("wf-sm-name wf-sm-name-rot", true)
+                .attr("x", centers[i]).attr("y", y + 2).attr("text-anchor", "end").attr("dominant-baseline", "central")
+                .attr("transform", `rotate(-90 ${centers[i]} ${y + 2})`)
+                .attr("font-size", `${f.axisSize}px`).attr("fill", fg(p, p.muted))
+                .text(ellipsize(parts.join(" "), rot, f.axisSize, f.family, "400"));
+            t.append("title").text(titles[i]);
+        });
+        return;
+    }
     labels.forEach((parts, i) => {
         const t = svg.append("text").classed("wf-sm-name", true)
             .attr("x", centers[i]).attr("y", y).attr("text-anchor", "middle")
@@ -571,7 +607,7 @@ function drawGapMark(ctx: SmRenderContext, g: G, orient: "v" | "h", level: numbe
 
 /** Style B: the vertical bridge in a panel box. */
 function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items: BridgeStep[], width: number, plotH: number, namesH: number, nameLines: number,
-    domain: [number, number], slots: number, gridAt: number[]): number {
+    domain: [number, number], slots: number, gridAt: number[], rot: number): number {
     const p = ctx.palette, f = ctx.fonts, format = ctx.format;
     const svg = plotSvg(section, width, plotH + namesH);
     const top = f.valueSize + 6, bottom = plotH - (domain[0] < 0 ? f.valueSize + 6 : 2);
@@ -657,7 +693,7 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
         }
     });
     if (namesH) {
-        drawNames(svg, items.map(b => nameParts(b.label, step, nameLines, ctx)), items.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, items.map(b => b.label));
+        drawNames(svg, items.map(b => rot ? [b.label] : nameParts(b.label, step, nameLines, ctx)), items.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, items.map(b => b.label), rot);
     }
     return items.length;
 }
@@ -762,7 +798,7 @@ function drawSharedNames(gridEl: Div, items: BridgeStep[], offset: number, rowH:
  *  earlier levels neutral, the closing bar in its direction colour from the opening, the opening as a
  *  line). High contrast: closing solid, levels outlined, below-opening levels hatched. */
 function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width: number, plotH: number, namesH: number, nameLines: number,
-    domain: [number, number], slots: number, gridAt: number[], ownClosing: boolean): number {
+    domain: [number, number], slots: number, gridAt: number[], ownClosing: boolean, rot: number): number {
     const p = ctx.palette, f = ctx.fonts, format = ctx.format;
     const svg = plotSvg(section, width, plotH + namesH);
     const top = f.valueSize + 6, bottom = plotH - (domain[0] < 0 ? f.valueSize + 6 : 2);
@@ -841,12 +877,12 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
     if (namesH) {
         // The closing bar is captioned "<driver>" over "= <closing name>", so its value never reads as
         // the last driver's own value.
-        const parts = shown.map((l, i) => i === closingIndex
+        const parts = shown.map((l, i) => rot ? [i === closingIndex ? `${l.label} ${ctx.text.closingCaption(ctx.endLabel)}` : l.label] : i === closingIndex
             ? [ellipsize(l.label, step - 2, f.axisSize, f.family, "400"), ellipsize(ctx.text.closingCaption(ctx.endLabel), step - 2, f.axisSize, f.family, "400")]
             : nameParts(l.label, step, nameLines, ctx));
-        const all = end ? parts.concat([nameParts(ctx.endLabel, step, nameLines, ctx)]) : parts;
+        const all = end ? parts.concat([rot ? [ctx.endLabel] : nameParts(ctx.endLabel, step, nameLines, ctx)]) : parts;
         const titles = shown.map(l => l.label).concat(end ? [ctx.endLabel] : []);
-        drawNames(svg, all, titles.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, titles);
+        drawNames(svg, all, titles.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, titles, rot);
     }
     return shown.length + (end ? 1 : 0);
 }

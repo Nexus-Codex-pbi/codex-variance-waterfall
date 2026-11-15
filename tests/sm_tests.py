@@ -1683,6 +1683,57 @@ def x4(browser, g):
         c.close()
 
 
+X5_JS = """() => { const out = [];
+  document.querySelectorAll('svg.wf-sm-plot').forEach(svg => {
+    const bars = Array.from(svg.querySelectorAll('.wf-sm-mark')).map(m => { const r = (m.querySelector('.wf-sm-bar') || m.querySelector('.wf-sm-gap') || m.querySelector('.wf-sm-hit')).getBoundingClientRect(); return r.left + r.width / 2; });
+    const sr = svg.getBoundingClientRect();
+    Array.from(svg.querySelectorAll('.wf-sm-name')).forEach((t, i) => { const r = t.getBoundingClientRect();
+      out.push({ text: Array.from(t.childNodes).filter(n => n.nodeName !== 'title').map(n => n.textContent).join(' '), title: (t.querySelector('title') || {}).textContent,
+        rot: t.classList.contains('wf-sm-name-rot'), size: parseFloat(t.getAttribute('font-size')), l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height,
+        cx: r.left + r.width / 2, bar: bars[i], inside: r.left >= sr.left - 0.5 && r.right <= sr.right + 0.5 && r.bottom <= sr.bottom + 0.5 }); }); });
+  return { names: out, key: Array.from(document.querySelectorAll('.wf-sm-key-names')).map(e => e.textContent) }; }"""
+
+
+def x5(browser, g):
+    """Fix round 5 X5: in the Vertical bridge (and Bars against baseline) the step names vanished once a column was
+    under ~3.5 characters (all names gone at 420 px and below in a two-column grid). A column too narrow for a
+    level name now takes it turned -90 degrees, one line, ellipsized to 7 font sizes, down to a column one and a
+    half lines wide; narrower than that the key states that the names are in each bar's tooltip."""
+    res = json.loads(RES_PATH.read_text())
+    for style, w in (('verticalBridge', 420), ('verticalBridge', 360), ('verticalBridge', 300), ('baselineBars', 300)):
+        c = Case(browser, guide_rows(('North', 'Volume')), sm(style=style, columns=2), size=(w, 520))
+        try:
+            t = c.js(X5_JS)
+            n = t['names']
+            want = 12 if style == 'verticalBridge' else 8   # 2 columns x (6 bridge steps | 4 drivers, the last captioned)
+            g.check(f'{style} {w}px: every column names its steps ({len(n)} of {want})', len(n) == want, [x['text'] for x in n])
+            g.check(f'{style} {w}px: the names are turned, in full (short names not cut), inside the plot',
+                    n and all(x['rot'] and x['text'] in (x['title'], f"{x['title']} = Actual") and x['inside'] for x in n), n[:3])
+            g.check(f'{style} {w}px: each name sits under its own bar (centre within 1 px) and reads within 7 font sizes',
+                    n and all(abs(x['cx'] - x['bar']) <= 1 and x['h'] <= 7 * x['size'] + 1 for x in n), [(x['text'], round(x['cx'] - x['bar'], 1), x['h']) for x in n][:4])
+            clash = [(a['text'], b['text']) for i, a in enumerate(n) for b in n[i + 1:]
+                     if a['l'] < b['r'] - 0.5 and b['l'] < a['r'] - 0.5 and a['t'] < b['b'] - 0.5 and b['t'] < a['b'] - 0.5]
+            g.check(f'{style} {w}px: no two names overlap', not clash, clash[:3])
+            g.check(f'{style} {w}px: no tooltip key line while names are drawn', not t['key'], t['key'])
+        finally:
+            c.close()
+    c = Case(browser, guide_rows(('North', 'Volume')), sm(style='verticalBridge', columns=2), size=(1024, 520))
+    try:
+        n = c.js(X5_JS)['names']
+        g.check('verticalBridge 1024px: wide columns keep level names', n and not any(x['rot'] for x in n), n[:2])
+    finally:
+        c.close()
+    many = [row(f'Step {j}', pn, 1000, (j * 7 % 11) - 5) for pn in ('A', 'B') for j in range(16)]
+    for style in ('verticalBridge', 'baselineBars'):
+        c = Case(browser, many, dict(sm(style=style, columns=2), sortSettings={'maxCategories': 20}), size=(240, 400))
+        try:
+            t = c.js(X5_JS)
+            g.check(f'{style} 16 steps at 240px: no name fits, the key says once where they are (from resources)',
+                    not t['names'] and t['key'] == [res['SM_Names_InTooltip']], t)
+        finally:
+            c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -2087,7 +2138,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('V1 strings from resources', v1), ('V2 omitted-rows sentence', v2),
           ('V3 blank driver keeps its slot', v3), ('X1 a blank row stated once', x1),
           ('X2 Vertical blank slot mark', x2), ('X3 Horizontal blank slot mark', x3),
-          ('X4 Style A closing slot', x4)]
+          ('X4 Style A closing slot', x4),
+          ('X5 names at narrow widths', x5)]
 
 
 def main():
