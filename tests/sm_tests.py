@@ -182,6 +182,8 @@ def compare_marks(g, case, model, marks, style, states=(), objects=None):
     by_panel = {}
     for m in marks:
         by_panel.setdefault(m['panel'], []).append(m)
+    closing_slot = style == 'baselineBars' and any(q['status'] == 'ok' and q['hiddenLevels'] == 0 and q['levels']
+                                                   and q['levels'][-1]['level'] is None for q in model['panels'])
     for p in model['panels']:
         if p['status'] != 'ok':
             g.check(f'{case} {p["key"]} draws no marks', p['key'] not in by_panel)
@@ -193,6 +195,8 @@ def compare_marks(g, case, model, marks, style, states=(), objects=None):
             continue
         got = by_panel.get(p['key'], [])
         want = p['levels'][:len(p['levels']) - p['hiddenLevels']] if style == 'baselineBars' else p['bridge']
+        if closing_slot and p['hiddenLevels'] == 0:   # X4: the closing in its own last slot
+            want = want + [{'level': p['closing']}]
         if not g.check(f'{case} {p["key"]} mark count', len(got) == len(want), f'{len(got)} vs {len(want)}'):
             continue
         key = 'level' if style == 'baselineBars' else 'value'
@@ -1410,7 +1414,10 @@ def v1(browser, g):
                         (t['groups'][:2], t['titles'][:2], t['subs'][:2]))
                 if label == 'summed into Other':
                     g.check(f'{style}: Other panel title from resources', any(x == W(W('Other') + ' (3 panels)') for x, _ in t['titles']), t['titles'])
-                if style == 'baselineBars' and label != 'hidden steps':   # hidden levels: the last bar is not the closing
+                if style == 'baselineBars' and label == 'rows omitted (one)':   # X4: last driver blank, the closing has its own slot
+                    g.check(f'{style} {label}: the closing slot is named by the End label, no caption',
+                            not any('= ' in x for x in t['names']) and t['names'][-1].startswith('Actual'), t['names'][-4:])
+                elif style == 'baselineBars' and label != 'hidden steps':   # hidden levels: the last bar is not the closing
                     cap = [x for x in t['names'] if '⟪= ' in x]
                     g.check(f'{style} {label}: closing caption from resources', cap, t['names'][-4:])
                 tips = c.js(V1_TIP_JS)
@@ -1625,6 +1632,55 @@ def x3(browser, g):
             gap_checks(g, f'horizontalRanked {theme}', t, 'h', t['fillInk'] if theme == 'hc' else None)
         finally:
             c.close()
+
+
+X4_JS = """() => Array.from(document.querySelectorAll('.wf-sm-panel')).map(s => {
+  const svg = s.querySelector('svg.wf-sm-plot');
+  const marks = svg ? Array.from(svg.querySelectorAll('.wf-sm-mark')) : [];
+  return { title: s.querySelector('.wf-sm-title').textContent,
+    marks: marks.map(m => { const d = m.__data__, b = m.querySelector('.wf-sm-bar'), v = m.querySelector('.wf-sm-value');
+      return { label: d.level ? d.level.label : d.step ? d.step.label : null, kind: d.step ? d.step.kind : 'level',
+        cx: b ? +b.getAttribute('x') + +b.getAttribute('width') / 2 : null, fill: b ? b.getAttribute('fill') : null,
+        value: v ? v.textContent : null, aria: m.getAttribute('aria-label') }; }),
+    names: svg ? Array.from(svg.querySelectorAll('.wf-sm-name')).map(t => ({ text: Array.from(t.childNodes).filter(n => n.nodeName !== 'title').map(n => n.textContent).join(' '), title: (t.querySelector('title') || {}).textContent })) : [] }; })"""
+
+
+def x4(browser, g):
+    """Fix round 5 X4: in Bars against baseline the closing was the last DRAWN bar, so with the last driver blank
+    the closing landed on the previous driver's slot (Mix captioned "= Actual") and the blank FX slot sat after it.
+    When a panel's last shown driver is blank the closing gets its own last slot, in every panel so the slots stay
+    aligned: drivers in order (the blank keeps its slot), then the closing, named by the End label."""
+    rows_ = guide_rows(('North', 'FX'))
+    c = Case(browser, rows_, sm(style='baselineBars', columns=4))
+    try:
+        panels = c.js(X4_JS)
+        north = next(pm for pm in panels if pm['title'] == 'North')
+        end = [mk for mk in north['marks'] if mk['kind'] == 'end']
+        end_label = end[0]['label'] if end else None
+        order = [mk['label'] for mk in north['marks']]
+        g.check('North (FX blank): slots are Price, Volume, Mix, FX, then the closing',
+                order == GUIDE_DRIVERS + [end_label] and end_label == 'Actual', order)
+        g.check('North: the closing is the last slot and carries the value with "(partial)"',
+                north['marks'][-1]['kind'] == 'end' and (north['marks'][-1]['value'] or '').endswith('(partial)'), north['marks'][-1])
+        g.check('North: no driver is captioned with the closing name ("= Actual" not on Mix)',
+                not any(n['text'].startswith('=') or '= ' in n['text'] for n in north['names']), north['names'])
+        g.check('North: the names read the slots in order, the closing last',
+                [n['title'] for n in north['names']] == GUIDE_DRIVERS + ['Actual'], north['names'])
+        g.check('North: Mix is a neutral driver level, no value label of its own',
+                any(mk['label'] == 'Mix' and mk['kind'] == 'level' and mk['value'] is None for mk in north['marks']), north['marks'])
+        g.check('every panel: the same 5 slots, the closing last',
+                all([mk['label'] for mk in pm['marks']] == GUIDE_DRIVERS + ['Actual'] for pm in panels), [[mk['label'] for mk in pm['marks']] for pm in panels])
+        xs = [pm['marks'][-1]['cx'] - pm['marks'][0]['cx'] for pm in panels if len(pm['marks']) == 5]
+        g.check('every panel: the closing slot sits at the same offset (spread <= 0.5 px)', len(xs) == 4 and max(xs) - min(xs) <= 0.5, xs)
+    finally:
+        c.close()
+    c = Case(browser, guide_rows(('North', 'Volume')), sm(style='baselineBars', columns=4))
+    try:
+        north = next(pm for pm in c.js(X4_JS) if pm['title'] == 'North')
+        g.check('blank in the middle: unchanged, 4 slots and the last driver captioned "= Actual"',
+                [mk['label'] for mk in north['marks']] == GUIDE_DRIVERS and [n['text'] for n in north['names']] == ['Price', 'Volume', 'Mix', 'FX = Actual'], north)
+    finally:
+        c.close()
 
 
 def c3(browser, g):
@@ -2030,7 +2086,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('R7 key yields to the grid', r7), ('R4 Escape order', r4),
           ('V1 strings from resources', v1), ('V2 omitted-rows sentence', v2),
           ('V3 blank driver keeps its slot', v3), ('X1 a blank row stated once', x1),
-          ('X2 Vertical blank slot mark', x2), ('X3 Horizontal blank slot mark', x3)]
+          ('X2 Vertical blank slot mark', x2), ('X3 Horizontal blank slot mark', x3),
+          ('X4 Style A closing slot', x4)]
 
 
 def main():

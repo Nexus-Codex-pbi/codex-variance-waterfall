@@ -325,10 +325,17 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // steps the names are drawn once per column, under the LAST panel in it that draws a chart.
     const aligned = model.aligned;
     const lastChartInColumn = new Map<number, number>();
+    // Style A: the closing is the last bar, normally the last driver's level ("<driver> / = <End>"). When a
+    // panel's last shown driver is blank that level does not exist, so EVERY panel draws the closing as its own
+    // last slot (named by the End label) after its drivers: the blank keeps its slot before it, and the
+    // panels keep one slot sequence (the once-per-column names fit every panel).
+    const closingSlot = style === "baselineBars" && panels.some(pm => pm.status === "ok" && pm.hiddenLevels === 0
+        && pm.levels.length > 0 && pm.levels[pm.levels.length - 1].level === null);
+    const ownClosing = (pm: PanelModel) => closingSlot && pm.hiddenLevels === 0;
     const stepLabelSet = (pm: PanelModel): string[] => style === "baselineBars"
-        ? pm.levels.slice(0, pm.levels.length - pm.hiddenLevels).map(l => l.label)
+        ? pm.levels.slice(0, pm.levels.length - pm.hiddenLevels).map(l => l.label).concat(ownClosing(pm) ? [ctx.endLabel] : [])
         : bridgeOf(pm).map(b => b.label);
-    const maxItems = Math.max(1, ...panels.map(pm => style === "baselineBars" ? pm.levels.length - pm.hiddenLevels : bridgeOf(pm).length));
+    const maxItems = Math.max(1, ...panels.map(pm => style === "baselineBars" ? pm.levels.length - pm.hiddenLevels + (ownClosing(pm) ? 1 : 0) : bridgeOf(pm).length));
     const bandStep = grid.panelWidth / maxItems;
     const nameLines = style === "horizontalRanked" ? 0
         : style === "baselineBars" ? 2
@@ -428,7 +435,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         if (style === "horizontalRanked") {
             marks += drawHorizontal(ctx, section, pm, bridgeOf(pm), grid.panelWidth, rowH, sharedNames ? 0 : Math.ceil(cLabelW), totalLabelW, totalCap, domain, gridAt);
         } else if (style === "baselineBars") {
-            marks += drawBaseline(ctx, section, pm, grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt);
+            marks += drawBaseline(ctx, section, pm, grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt, ownClosing(pm));
         } else {
             marks += drawVertical(ctx, section, pm, bridgeOf(pm), grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt);
         }
@@ -755,13 +762,13 @@ function drawSharedNames(gridEl: Div, items: BridgeStep[], offset: number, rowH:
  *  earlier levels neutral, the closing bar in its direction colour from the opening, the opening as a
  *  line). High contrast: closing solid, levels outlined, below-opening levels hatched. */
 function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width: number, plotH: number, namesH: number, nameLines: number,
-    domain: [number, number], slots: number, gridAt: number[]): number {
+    domain: [number, number], slots: number, gridAt: number[], ownClosing: boolean): number {
     const p = ctx.palette, f = ctx.fonts, format = ctx.format;
     const svg = plotSvg(section, width, plotH + namesH);
     const top = f.valueSize + 6, bottom = plotH - (domain[0] < 0 ? f.valueSize + 6 : 2);
     const y = (v: number) => project(v, domain[0], domain[1], bottom, top);
     const shown = pm.levels.slice(0, pm.levels.length - pm.hiddenLevels);
-    const step = width / Math.max(slots, shown.length, 1);
+    const step = width / Math.max(slots, shown.length + (ownClosing ? 1 : 0), 1);
     const barW = Math.max(2, step * ctx.barWidthRatio);
     const x = (i: number) => i * step + (step - barW) / 2;
     const zeroY = y(0);
@@ -779,8 +786,9 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
         pattern.append("line").attr("x1", 0).attr("y1", 0).attr("x2", 0).attr("y2", 6).attr("stroke", p.hcFg).attr("stroke-width", 2);
     }
     const lastDrawn = shown.reduce((last, l, i) => l.level !== null ? i : last, -1);
-    // The last drawn bar IS the closing only when no level is hidden behind the bounded prefix.
-    const closingIndex = pm.hiddenLevels === 0 ? lastDrawn : -1;
+    // The last drawn bar IS the closing only when no level is hidden behind the bounded prefix and the closing
+    // has no slot of its own.
+    const closingIndex = ownClosing ? -1 : pm.hiddenLevels === 0 ? lastDrawn : -1;
     shown.forEach((l, i) => {
         const g = markGroup(ctx, svg, { panel: pm, level: l }, [i * step, 0, step, plotH]);
         if (l.level === null) {
@@ -797,7 +805,7 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
         const bar = drawBar(ctx, g, "v", x(i), Math.min(y0, y1), barW, Math.max(1, Math.abs(y1 - y0)), fill, Math.min(2, barW / 4));
         if (p.hc && !closing) bar.attr("stroke", p.hcFg).attr("stroke-width", 1.5);
         if (l.partial) bar.classed("wf-sm-partial", true).attr("stroke", p.hc ? p.hcFg : direction).attr("stroke-width", 1.5).attr("stroke-dasharray", "3 2");
-        if (i === lastDrawn) {
+        if (i === lastDrawn && !ownClosing) {
             const marked = closing ? panelPartial(pm, ctx.partialTotals) : ctx.partialTotals || l.partial;
             const text = fitValue(ctx, l.level, false, marked ? ctx.text.partialMark : "", width, f.valueSize, "700");
             if (text) {
@@ -809,6 +817,23 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
             }
         }
     });
+    const end = ownClosing ? pm.bridge.find(b => b.kind === "end") : undefined;
+    if (end) {
+        // The closing in its own last slot: the direction colour from the opening (HC: solid ink), its value on top.
+        const i = shown.length;
+        const g = markGroup(ctx, svg, { panel: pm, step: end }, [i * step, 0, step, plotH]);
+        const direction = pm.closing > pm.opening ? p.positive : pm.closing < pm.opening ? p.negative : p.total;
+        const y1 = y(pm.closing);
+        drawBar(ctx, g, "v", x(i), Math.min(zeroY, y1), barW, Math.max(1, Math.abs(y1 - zeroY)), p.hc ? p.hcFg : direction, Math.min(2, barW / 4));
+        const text = fitValue(ctx, pm.closing, false, panelPartial(pm, ctx.partialTotals) ? ctx.text.partialMark : "", width, f.valueSize, "700");
+        if (text) {
+            const [lx, anchor] = keepInside(x(i) + barW / 2, measureText(text, f.valueSize, f.family, "700"), width);
+            g.append("text").classed("wf-sm-value", true).attr("x", lx)
+                .attr("y", pm.closing >= 0 ? Math.max(f.valueSize, Math.min(zeroY, y1) - 4) : Math.max(zeroY, y1) + f.valueSize + 2)
+                .attr("text-anchor", anchor).attr("font-size", `${f.valueSize}px`).style("font-weight", "700")
+                .style("font-feature-settings", "\"tnum\"").attr("fill", fg(p, p.text)).text(text);
+        }
+    }
     const by = y(pm.opening);
     svg.append("line").classed("wf-sm-baseline", true).attr("x1", 0).attr("x2", width).attr("y1", by).attr("y2", by)
         .attr("stroke", fg(p, p.baseline)).attr("stroke-width", 1.5).attr("stroke-dasharray", p.hc ? "6 3" : null)
@@ -819,7 +844,9 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
         const parts = shown.map((l, i) => i === closingIndex
             ? [ellipsize(l.label, step - 2, f.axisSize, f.family, "400"), ellipsize(ctx.text.closingCaption(ctx.endLabel), step - 2, f.axisSize, f.family, "400")]
             : nameParts(l.label, step, nameLines, ctx));
-        drawNames(svg, parts, shown.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, shown.map(l => l.label));
+        const all = end ? parts.concat([nameParts(ctx.endLabel, step, nameLines, ctx)]) : parts;
+        const titles = shown.map(l => l.label).concat(end ? [ctx.endLabel] : []);
+        drawNames(svg, all, titles.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, titles);
     }
-    return shown.length;
+    return shown.length + (end ? 1 : 0);
 }

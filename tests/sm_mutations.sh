@@ -113,6 +113,8 @@ run S32-blank-slot-drawn-as-a-line X2 src/multiplesRenderers.ts \
   'rect.attr("x", from).attr("y", level - len / 2).attr("width", Math.max(2, thickness)).attr("height", len);' 'rect.attr("x", from).attr("y", level - 0.75).attr("width", Math.max(2, thickness)).attr("height", 1.5);'
 run S33-horizontal-connector-broken-at-blank X3 src/multiplesRenderers.ts \
   'svg.append("line").classed("wf-sm-connector", true).attr("x1", lx).attr("x2", lx).attr("y1", yOf(i)).attr("y2", yOf(i) + barH)' 'svg.append("line").classed("wf-sm-connector", true).attr("x1", lx).attr("x2", lx).attr("y1", yOf(i)).attr("y2", yOf(i))'
+run S34-closing-never-gets-its-own-slot X4 src/multiplesRenderers.ts \
+  'const ownClosing = (pm: PanelModel) => closingSlot && pm.hiddenLevels === 0;' 'const ownClosing = (pm: PanelModel) => false && closingSlot && pm.hiddenLevels === 0;'
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS_EXIT $fail"
