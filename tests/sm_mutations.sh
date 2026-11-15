@@ -94,7 +94,7 @@ run S22-omitted-rows-count-hidden-panels R3 src/multiples.ts \
 run S23-negative-zero-shares-cache-entry R6 src/visual.ts \
   'if (v === 0) v = 0;' 'if (v === 0) v = v;'
 run S24-header-marker-only-for-host-truncation R5 src/multiplesRenderers.ts \
-  '${format(pm.closing)}${isPartial(pm) ? PARTIAL : ""}' '${format(pm.closing)}${ctx.partialTotals ? PARTIAL : ""}'
+  'format(pm.closing)) + (isPartial(pm) ? PARTIAL : "")' 'format(pm.closing)) + (ctx.partialTotals ? PARTIAL : "")'
 run S25-alike-names-not-typed R8 src/multiples.ts \
   '(first.get(n) as number) > 1' '(first.get(n) as number) > 99'
 run S26-key-never-collapses R7 src/multiplesRenderers.ts \
