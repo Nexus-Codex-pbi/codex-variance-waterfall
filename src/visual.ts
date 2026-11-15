@@ -38,7 +38,7 @@ import { settle } from "./shared/motion";
 import { applyHighContrast, statusGlyph, HighContrastResolved } from "./shared/highContrast";
 import { LicenseGate } from "./shared/licensing";
 import { buildMultiples, resolveSmSettings, MultiplesModel, PanelInput } from "./multiples";
-import { renderMultiples, renderConfigState, SmMarkDatum, SmPalette } from "./multiplesRenderers";
+import { renderMultiples, renderConfigState, panelPartial, SmMarkDatum, SmPalette } from "./multiplesRenderers";
 
 type Selection<T extends d3Selection.BaseType> = d3Selection.Selection<T, unknown, null, undefined>;
 
@@ -2147,6 +2147,7 @@ export class Visual implements IVisual {
             otherPanel: (n: number) => `${otherLabel} (${n} panels)`,
             panelGroup: (label: string, summary: string) => `${label}: ${summary}`,
             selectPanel: (label: string) => `Select panel ${label}`,
+            partialSummary: this.smText("SM_Summary_Partial", "partial totals"),
         };
         // The layer's own padding (style/visual.less .wf-sm: 6px 8px 8px) is not drawing room.
         renderMultiples({
@@ -2220,7 +2221,8 @@ export class Visual implements IVisual {
                 items.push({ displayName: s.label, value: n(s.value) });
             } else if (s.kind === "end") {
                 const why = reasons(s.partial, true);
-                items.push({ displayName: s.label, value: n(s.value) + (why.length ? partialMark : "") });
+                // The closing is a panel total: marked by the panel rule, like the header and the summary.
+                items.push({ displayName: s.label, value: n(s.value) + (panelPartial(d.panel, this.hostTruncated) ? partialMark : "") });
                 addNote(why);
             } else {
                 const why = reasons(s.partial && !covered, true).concat(covered ? [covered] : []);
@@ -2237,9 +2239,10 @@ export class Visual implements IVisual {
             addNote(why);
         } else if (d.panel.status === "ok") {
             const why = reasons(d.panel.unusable > 0, true);
+            const mark = panelPartial(d.panel, this.hostTruncated) ? partialMark : "";
             items.push({ displayName: "Opening", value: n(d.panel.opening) });
-            items.push({ displayName: "Closing", value: n(d.panel.closing) + (why.length ? partialMark : "") });
-            items.push({ displayName: this.smText("SM_Tip_Change", "Change"), value: sgn(d.panel.net) });
+            items.push({ displayName: "Closing", value: n(d.panel.closing) + mark });
+            items.push({ displayName: this.smText("SM_Tip_Change", "Change"), value: sgn(d.panel.net) + mark });
             addNote(why);
         }
         return items;

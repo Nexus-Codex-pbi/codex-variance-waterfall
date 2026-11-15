@@ -82,7 +82,7 @@ export interface SmRenderContext {
         otherIncompatible: string; tooSmall: string; closingCaption: (name: string) => string;
         hiddenLevels: (n: number) => string; partialPanel: string; independentMarker: string;
         blank: string; otherPanel: (n: number) => string; panelGroup: (label: string, summary: string) => string;
-        selectPanel: (label: string) => string;
+        selectPanel: (label: string) => string; partialSummary: string;
     };
     selectable: (d: SmMarkDatum) => boolean;
     ariaLabel: (d: SmMarkDatum) => string;
@@ -91,6 +91,14 @@ export interface SmRenderContext {
 }
 
 const PARTIAL = " (partial)";
+
+/** One rule for "this panel's totals are partial", used by the header marker, the closing labels, the
+ *  group summary and the panel/closing tooltips: host-truncated data, a blank measure in the panel, or an
+ *  Other with incomplete input. A step's own running total keeps its step-level flag (a running total
+ *  before the first gap is complete), and a step's own Change is a delivered value, never marked. */
+export function panelPartial(pm: PanelModel, hostTruncated: boolean): boolean {
+    return pm.status === "ok" && (hostTruncated || pm.unusable > 0 || pm.otherPartial);
+}
 
 const GAP = 12;
 const MIN_PANEL_W = 132;
@@ -283,11 +291,13 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     let grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, lineH * 2 + subLineH);
     const titleW = grid.panelWidth - netW - 8;
     const titleLines = panels.some(pm => measureText(labelText(pm), f.titleSize, f.family, "600") > titleW) ? 2 : 1;
-    const subText = (pm: PanelModel) => pm.status === "ok" ? `${format(pm.opening)} → ${format(pm.closing)}${ctx.partialTotals ? PARTIAL : ""}` : "";
+    const isPartial = (pm: PanelModel) => panelPartial(pm, ctx.partialTotals);
+    // The header carries the panel's single visible partial marker, at the end of the endpoint sub-line.
+    const subText = (pm: PanelModel) => pm.status === "ok" ? `${format(pm.opening)} → ${format(pm.closing)}${isPartial(pm) ? PARTIAL : ""}` : "";
     const showSub = panels.every(pm => measureText(subText(pm) + (independent(pm) ? `  ${ctx.text.independentMarker}` : ""), subSize, f.family) <= grid.panelWidth);
-    // A panel on its own scale says so even when the endpoint sub-line does not fit: the tag row stays,
-    // carrying only the tag (empty on shared-scale panels so the plots still line up).
-    const tagOnly = !showSub && panels.some(pm => independent(pm) && pm.status === "ok");
+    // A panel on its own scale, or with partial totals, says so even when the endpoint sub-line does not
+    // fit: the row stays, carrying only the marker and/or the tag (empty elsewhere so the plots line up).
+    const tagOnly = !showSub && panels.some(pm => pm.status === "ok" && (independent(pm) || isPartial(pm)));
     const subRow = showSub || tagOnly;
     const headH = titleLines * lineH;
 
@@ -341,7 +351,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const totalCap = Math.max(0, Math.floor(trackRoom * 0.25) - 6);
     const cValueSize = Math.min(f.valueSize, rowH - 2);
     const endText = (pm: PanelModel, v: number, end: boolean) =>
-        fitValue(ctx, v, false, end && ctx.partialTotals ? PARTIAL : "", totalCap, cValueSize, end ? "700" : f.valueWeight);
+        fitValue(ctx, v, false, end && isPartial(pm) ? PARTIAL : "", totalCap, cValueSize, end ? "700" : f.valueWeight);
     const totalLabelW = style !== "horizontalRanked" ? 0 : Math.max(0, ...panels.filter(drawable)
         .map(pm => Math.max(...[endText(pm, pm.opening, false), endText(pm, pm.closing, true)]
             .map((t, i) => t ? measureText(t, cValueSize, f.family, i ? "700" : f.valueWeight) : 0))));
@@ -353,10 +363,10 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
             drawSharedNames(gridEl, bridgeOf(pm), headH + 4 + (subRow ? subLineH + 2 : 0), rowH, gutter, f, p);
         }
         const label = labelText(pm);
-        // The group summary qualifies its totals exactly as the marks do: host-truncated data, a blank
-        // measure in this panel, or an Other step not every summed panel has.
-        const partial = ctx.partialTotals || pm.unusable > 0 || pm.otherPartial ? PARTIAL : "";
-        const summary = pm.status === "ok" ? `${ctx.exact(pm.opening, false)} to ${ctx.exact(pm.closing, false)}${partial}, ${ctx.exact(pm.net, true)}${partial}` : statusText(ctx, pm);
+        // The group summary states partial totals once, at the end (same rule as the header marker).
+        const summary = pm.status === "ok"
+            ? `${ctx.exact(pm.opening, false)} to ${ctx.exact(pm.closing, false)}, ${ctx.exact(pm.net, true)}${isPartial(pm) ? `, ${ctx.text.partialSummary}` : ""}`
+            : statusText(ctx, pm);
         const section = gridEl.append("section").classed("wf-sm-panel", true)
             .attr("role", "group").attr("aria-label", ctx.text.panelGroup(label, summary)) as unknown as Div;
         const head = section.append("div").classed("wf-sm-head", true).style("height", `${headH}px`);
@@ -378,7 +388,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         if (subRow) {
             const sub = section.append("div").classed("wf-sm-sub", true).style("font-size", `${subSize}px`).style("line-height", `${subLineH}px`)
                 .style("height", `${subLineH}px`).style("color", fg(p, p.muted));
-            sub.append("span").text(showSub ? subText(pm) : "");
+            sub.append("span").text(showSub ? subText(pm) : isPartial(pm) ? PARTIAL.trim() : "");
             if (independent(pm) && pm.status === "ok") {
                 sub.append("span").classed("wf-sm-own-scale", true).style("color", fg(p, p.text)).text(ctx.text.independentMarker);
             }
@@ -522,7 +532,7 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
                 .attr("stroke", fg(p, p.connector)).attr("stroke-width", 1.5).attr("opacity", p.hc ? 1 : 0.55);
         }
     }
-    const suffix = (b: BridgeStep) => b.kind === "end" && ctx.partialTotals ? PARTIAL : "";
+    const suffix = (b: BridgeStep) => b.kind === "end" && panelPartial(pm, ctx.partialTotals) ? PARTIAL : "";
     const isTotal = (b: BridgeStep) => b.kind === "start" || b.kind === "end";
     // Driver labels show all-or-none (a partial set reads as a pattern), each inside its own slot.
     const driverTexts = items.map(b => isTotal(b) ? null : signed(format, b.value));
@@ -602,7 +612,7 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, item
         }
     }
     const valueSize = Math.min(f.valueSize, rowH - 2);
-    const totals = fitTotals(items, b => fitValue(ctx, b.value, false, b.kind === "end" && ctx.partialTotals ? PARTIAL : "",
+    const totals = fitTotals(items, b => fitValue(ctx, b.value, false, b.kind === "end" && panelPartial(pm, ctx.partialTotals) ? PARTIAL : "",
         Math.min(totalCap, Math.max(totalLabelW, 0)), valueSize, b.kind === "end" ? "700" : f.valueWeight));
     items.forEach((b, i) => {
         const x0 = x(b.cumStart), x1 = x(b.cumEnd);
@@ -711,7 +721,8 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
         if (p.hc && !closing) bar.attr("stroke", p.hcFg).attr("stroke-width", 1.5);
         if (l.partial) bar.classed("wf-sm-partial", true).attr("stroke", p.hc ? p.hcFg : direction).attr("stroke-width", 1.5).attr("stroke-dasharray", "3 2");
         if (i === lastDrawn) {
-            const text = fitValue(ctx, l.level, false, ctx.partialTotals ? PARTIAL : "", width, f.valueSize, "700");
+            const marked = closing ? panelPartial(pm, ctx.partialTotals) : ctx.partialTotals || l.partial;
+            const text = fitValue(ctx, l.level, false, marked ? PARTIAL : "", width, f.valueSize, "700");
             if (text) {
                 const [lx, anchor] = keepInside(x(i) + barW / 2, measureText(text, f.valueSize, f.family, "700"), width);
                 g.append("text").classed("wf-sm-value", true).attr("x", lx)

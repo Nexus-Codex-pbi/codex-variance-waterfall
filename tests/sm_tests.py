@@ -872,7 +872,7 @@ def f3(browser, g):
             groups = dict(c.js("""() => Array.from(document.querySelectorAll('.wf-sm-panel')).map(s =>
                 [s.querySelector('.wf-sm-title').__data__.panel.key, s.getAttribute('aria-label')])"""))
             p, q = groups.get('s:P', ''), groups.get('s:Q', '')
-            g.check(f'{style}: blank measure -> summary "100 to 112 (partial), +12 (partial)"', '100 to 112 (partial), +12 (partial)' in p, p)
+            g.check(f'{style}: blank measure -> summary "100 to 112, +12, partial totals" (R5 wording)', p.endswith('100 to 112, +12, partial totals'), p)
             g.check(f'{style}: complete panel summary carries no partial mark', '(partial)' not in q and '100 to 113, +13' in q, q)
             marks = c.js("() => Array.from(document.querySelectorAll('.wf-sm-mark')).map(e => e.getAttribute('aria-label')).filter(a => a.includes('(partial)'))")
             g.check(f'{style}: same " (partial)" wording as the marks', marks and all('(partial)' in m for m in marks), marks[:2])
@@ -1132,6 +1132,53 @@ def r6(browser, g):
         g.check('-0.0001 at 0.0% prints "0.0%" (rounds to zero, no minus)', res['tiny'] == '0.0%', res['tiny'])
         g.check('-0.002 at 0.0% keeps its sign "-0.2%"', res['real'] == '-0.2%', res['real'])
         g.check('sectioned format: the shared formatter decides', res['sectioned'][0] == res['sectioned'][1], res['sectioned'])
+    finally:
+        c.close()
+
+
+R5_JS = """() => Array.from(document.querySelectorAll('section.wf-sm-panel')).map(s => {
+  const pm = s.querySelector('.wf-sm-title').__data__.panel;
+  const marks = Array.from(s.querySelectorAll('.wf-sm-mark')).map(e => [e.__data__.step ? e.__data__.step.kind : 'level',
+      e.__data__.level ? e.__data__.level.partial : e.__data__.step ? e.__data__.step.partial : null, e.getAttribute('aria-label')]);
+  return {key: pm.key, head: s.querySelector('.wf-sm-head').textContent, sub: s.querySelector('.wf-sm-sub') ? s.querySelector('.wf-sm-sub').textContent : null,
+          net: s.querySelector('.wf-sm-net').textContent, summary: s.getAttribute('aria-label'),
+          values: Array.from(s.querySelectorAll('.wf-sm-value')).map(e => e.textContent), marks}; })"""
+
+
+def r5(browser, g):
+    """Fix round 3 R5: one partial form. For a blank measure AND for host-truncated data: exactly one visible
+    marker on the panel header (end of the sub-line, or alone in the sub-line row when the endpoints do not
+    fit), none on the net; the summary ends ", partial totals" and carries no "(partial)"; the closing tooltip
+    and any drawn closing label carry " (partial)"; a complete panel carries no mark at all."""
+    rows = [row('a', 'P', 100, 5), row('b', 'P', 100, None), row('c', 'P', 100, 7),
+            row('a', 'Q', 100, 5), row('b', 'Q', 100, 1), row('c', 'Q', 100, 7)]
+    for cause, extra in [('blank measure', {}), ('host-truncated', {'segment': True})]:
+        for style in STYLES:
+            c = Case(browser, rows, sm(style=style), extra=extra)
+            try:
+                got = {x['key']: x for x in c.js(R5_JS)}
+                P, Q = got['s:P'], got['s:Q']
+                header = P['head'] + (P['sub'] or '')
+                g.check(f'{style} {cause}: one header marker, at the end of the sub-line, none on the net',
+                        header.count('partial') == 1 and (P['sub'] or '').endswith(' (partial)') and 'partial' not in P['net'], (P['head'], P['sub']))
+                g.check(f'{style} {cause}: summary ends ", partial totals", no "(partial)"',
+                        P['summary'].endswith(', partial totals') and '(partial)' not in P['summary'], P['summary'])
+                closing = [m for m in P['marks'] if m[0] == 'end'] or [P['marks'][-1]]
+                g.check(f'{style} {cause}: closing tooltip/aria marked " (partial)"', '(partial)' in closing[0][2], closing[0][2])
+                labelled = [v for v in P['values'] if v.startswith('112')]
+                g.check(f'{style} {cause}: a drawn closing label is marked', all(v.endswith(' (partial)') for v in labelled), P['values'])
+                q = json.dumps(Q)
+                want_q = 'partial' not in q if cause == 'blank measure' else Q['summary'].endswith(', partial totals')
+                g.check(f'{style} {cause}: complete panel Q ' + ('unmarked' if cause == 'blank measure' else 'marked by the host rule'), want_q, Q['summary'])
+            finally:
+                c.close()
+    # Endpoints that do not fit: the sub-line row keeps the single marker on its own.
+    wide = [row('a', 'P', 123456789.25, 5.5), row('b', 'P', 123456789.25, None), row('a', 'Q', 223456789.25, 1.25)]
+    c = Case(browser, wide, dict(sm(columns=2), labelSettings={'displayUnits': 'none', 'decimalPlaces': 2}), size=(300, 420))
+    try:
+        got = {x['key']: x for x in c.js(R5_JS)}
+        g.check('endpoints do not fit: P sub-line row shows "(partial)" alone; Q row empty',
+                got['s:P']['sub'] == '(partial)' and got['s:Q']['sub'] == '', (got['s:P']['sub'], got['s:Q']['sub']))
     finally:
         c.close()
 
@@ -1534,7 +1581,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('D8 opening label room', d8), ('F1 own-scale disclosure', f1), ('F2 small remainder kept', f2), ('F3 panel summary partial', f3), ('F4 precision-state oracle', f4),
           ('F5 cached number formatter', f5), ('R1 tooltip and aria values', r1),
           ('R2 summed notice follows Other', r2),
-          ('R3 omitted rows behind drawn totals', r3), ('R6 negative zero', r6)]
+          ('R3 omitted rows behind drawn totals', r3), ('R6 negative zero', r6),
+          ('R5 one partial form', r5)]
 
 
 def main():

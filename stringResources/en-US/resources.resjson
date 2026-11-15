@@ -42,5 +42,6 @@
     "SM_Note_Summed": "{0} panels summed into Other (additive values).",
     "SM_Note_Summed_One": "1 panel summed into Other (additive values).",
     "SM_Note_NotSummed": "{0} panels over the limit could not be summed (see Other).",
-    "SM_Note_NotSummed_One": "1 panel over the limit could not be summed (see Other)."
+    "SM_Note_NotSummed_One": "1 panel over the limit could not be summed (see Other).",
+    "SM_Summary_Partial": "partial totals"
 }
