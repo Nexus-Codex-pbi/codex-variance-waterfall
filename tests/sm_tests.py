@@ -1548,6 +1548,72 @@ def x1(browser, g):
             c.close()
 
 
+GAP_JS = """(orient) => { const sec = Array.from(document.querySelectorAll('.wf-sm-panel')).find(s => s.querySelector('.wf-sm-title').textContent === 'North');
+  const svg = sec.querySelector('svg.wf-sm-plot');
+  const marks = Array.from(svg.querySelectorAll('.wf-sm-mark'));
+  const gm = marks.find(m => m.__data__.step && m.__data__.step.kind === 'gap');
+  const r = gm && gm.querySelector('rect.wf-sm-gap'), line = gm && gm.querySelector('line.wf-sm-gap');
+  const a = n => r ? +r.getAttribute(n) : null;
+  const dash = gm && gm.querySelector('.wf-sm-gap-dash');
+  const bars = marks.filter(m => m !== gm && m.__data__.step && m.__data__.step.kind !== 'start' && m.__data__.step.kind !== 'end')
+    .map(m => m.querySelector('.wf-sm-bar')).filter(Boolean).map(b => orient === 'v' ? +b.getAttribute('width') : +b.getAttribute('height'));
+  const conns = Array.from(svg.querySelectorAll('.wf-sm-connector')).map(l => ['x1', 'x2', 'y1', 'y2'].map(k => +l.getAttribute(k)));
+  const i = marks.indexOf(gm);
+  const neighbour = k => { const b = marks[k] && marks[k].querySelector('.wf-sm-bar'); if (!b) return null;
+    return orient === 'v' ? [+b.getAttribute('x'), +b.getAttribute('x') + +b.getAttribute('width')] : [+b.getAttribute('y'), +b.getAttribute('y') + +b.getAttribute('height')]; };
+  const fillInk = (marks.find(m => m.querySelector('.wf-sm-bar')) || {}).querySelector ? marks.find(m => m.querySelector('.wf-sm-bar')).querySelector('.wf-sm-bar').getAttribute('fill') : null;
+  return { rect: r ? { x: a('x'), y: a('y'), w: a('width'), h: a('height'), fill: r.getAttribute('fill'), stroke: r.getAttribute('stroke'), dash: r.getAttribute('stroke-dasharray') } : null,
+    line: !!line, dash: dash ? { text: dash.textContent, x: +dash.getAttribute('x'), y: +dash.getAttribute('y'), anchor: dash.getAttribute('text-anchor'),
+      w: dash.getBBox().width } : null, bars, conns, prev: neighbour(i - 1), next: neighbour(i + 1), fillInk }; }"""
+
+
+def gap_checks(g, label, t, orient, hc_ink=None):
+    """Shared X2/X3 assertions on North's blank Volume slot."""
+    r = t['rect']
+    if not g.check(f'{label}: the blank slot is a hollow dashed outline, not a line', r and not t['line'] and r['fill'] == 'none' and r['dash'], t):
+        return
+    along, across = (r['h'], r['w']) if orient == 'v' else (r['w'], r['h'])
+    level = r['y'] + r['h'] / 2 if orient == 'v' else r['x'] + r['w'] / 2
+    g.check(f'{label}: outline spans the bar thickness ({across:.1f} vs bars {t["bars"][:3]}) and 6-12 px along the value axis ({along:.1f})',
+            t['bars'] and all(abs(across - b) <= 0.5 for b in t['bars']) and 6 <= along <= 12, (r, t['bars']))
+    if orient == 'v':
+        segs = sorted((min(c[0], c[1]), max(c[0], c[1])) for c in t['conns'] if abs(c[2] - level) <= 0.5 and abs(c[3] - level) <= 0.5)
+        lo, hi = t['prev'][1], t['next'][0]
+    else:
+        segs = sorted((min(c[2], c[3]), max(c[2], c[3])) for c in t['conns'] if abs(c[0] - level) <= 0.5 and abs(c[1] - level) <= 0.5)
+        lo, hi = t['prev'][1], t['next'][0]
+    reach, holes = lo, []
+    for a0, a1 in segs:
+        if a1 < lo or a0 > hi:
+            continue
+        if a0 > reach + 0.5:
+            holes.append((reach, a0))
+        reach = max(reach, a1)
+    g.check(f'{label}: the connector at the running level passes the slot unbroken ({lo:.1f}..{hi:.1f})',
+            segs and not holes and reach >= hi - 0.5, (segs, lo, hi, holes))
+    d = t['dash']
+    if orient == 'v':
+        ok = d and d['text'] == '\u2013' and abs(d['x'] - (r['x'] + r['w'] / 2)) <= 0.5 and d['anchor'] == 'middle' and d['y'] < r['y']
+    else:
+        ok = d and d['text'] == '\u2013' and (d['x'] >= r['x'] + r['w'] or d['x'] + d['w'] <= r['x']) and abs(d['y'] - (r['y'] + r['h'] / 2)) <= 0.5
+    g.check(f'{label}: an en dash at the value-label position', ok, (d, r))
+    if hc_ink:
+        g.check(f'{label}: high contrast ink on the outline and the dash', r['stroke'] == hc_ink, (r['stroke'], hc_ink))
+
+
+def x2(browser, g):
+    """Fix round 5 X2: in the Vertical bridge a blank slot was a 1.5 px dashed line collinear with the connectors
+    (it read as a connector). It is now its own mark: a hollow dashed outline the bar's width and 6-12 px tall,
+    centred on the running level, an en dash above it, and the connector carries on through the slot."""
+    for theme in ('light', 'dark', 'hc'):
+        c = Case(browser, guide_rows(('North', 'Volume')), sm(style='verticalBridge', columns=2), theme=theme)
+        try:
+            t = c.js(GAP_JS, 'v')
+            gap_checks(g, f'verticalBridge {theme}', t, 'v', t['fillInk'] if theme == 'hc' else None)
+        finally:
+            c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1950,7 +2016,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('R5 one partial form', r5), ('R8 alike panel names', r8),
           ('R7 key yields to the grid', r7), ('R4 Escape order', r4),
           ('V1 strings from resources', v1), ('V2 omitted-rows sentence', v2),
-          ('V3 blank driver keeps its slot', v3), ('X1 a blank row stated once', x1)]
+          ('V3 blank driver keeps its slot', v3), ('X1 a blank row stated once', x1),
+          ('X2 Vertical blank slot mark', x2)]
 
 
 def main():

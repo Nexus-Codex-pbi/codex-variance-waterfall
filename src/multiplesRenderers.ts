@@ -531,6 +531,37 @@ function nameParts(text: string, step: number, lines: number, ctx: SmRenderConte
     return lines > 1 ? wrapTwo(text, step - 2, f.axisSize, f.family) : [ellipsize(text, step - 2, f.axisSize, f.family, "400")];
 }
 
+/** A delivered step with no numeric value, in a bridge slot: a short dashed, hollow outline at the running level
+ *  (across the bar's thickness, a few pixels along the value axis, so it never reads as a connector or a zero
+ *  step), and an en dash where its value label would go when there is room. Connectors pass it unbroken. */
+function drawGapMark(ctx: SmRenderContext, g: G, orient: "v" | "h", level: number, from: number, thickness: number,
+    room: { min: number; max: number }): void {
+    const p = ctx.palette, f = ctx.fonts;
+    const len = Math.max(6, Math.min(12, Math.round(f.valueSize * 0.9)));
+    const ink = fg(p, p.muted);
+    const rect = g.append("rect").classed("wf-sm-gap", true).attr("fill", "none").attr("stroke", ink)
+        .attr("stroke-width", 1.25).attr("stroke-dasharray", "3 2").attr("rx", 1);
+    const dash = "\u2013";
+    if (orient === "v") {
+        rect.attr("x", from).attr("y", level - len / 2).attr("width", Math.max(2, thickness)).attr("height", len);
+        const top = level - len / 2 - 4;
+        if (top - f.valueSize >= room.min) {
+            g.append("text").classed("wf-sm-gap-dash", true).attr("x", from + thickness / 2).attr("y", top)
+                .attr("text-anchor", "middle").attr("font-size", `${f.valueSize}px`).attr("fill", ink).text(dash);
+        }
+    } else {
+        rect.attr("x", level - len / 2).attr("y", from).attr("width", len).attr("height", Math.max(2, thickness));
+        const size = Math.min(f.axisSize, Math.max(6, thickness + 4));
+        const w = measureText(dash, size, f.family);
+        const right = level + len / 2 + 4;
+        const x = right + w <= room.max ? right : level - len / 2 - 4 - w >= room.min ? level - len / 2 - 4 - w : null;
+        if (x !== null) {
+            g.append("text").classed("wf-sm-gap-dash", true).attr("x", x).attr("y", from + thickness / 2)
+                .attr("dominant-baseline", "central").attr("font-size", `${size}px`).attr("fill", ink).text(dash);
+        }
+    }
+}
+
 /** Style B: the vertical bridge in a panel box. */
 function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items: BridgeStep[], width: number, plotH: number, namesH: number, nameLines: number,
     domain: [number, number], slots: number, gridAt: number[]): number {
@@ -553,6 +584,13 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
                 .attr("x1", x(i) + barW).attr("x2", x(i + 1)).attr("y1", ly).attr("y2", ly)
                 .attr("stroke", fg(p, p.connector)).attr("stroke-width", 1.5).attr("opacity", p.hc ? 1 : 0.55);
         }
+        // Through a blank slot too: the running level carries on past a step with no value.
+        items.forEach((b, i) => {
+            if (b.kind !== "gap") return;
+            const ly = y(b.cumEnd);
+            svg.append("line").classed("wf-sm-connector", true).attr("x1", x(i)).attr("x2", x(i) + barW).attr("y1", ly).attr("y2", ly)
+                .attr("stroke", fg(p, p.connector)).attr("stroke-width", 1.5).attr("opacity", p.hc ? 1 : 0.55);
+        });
     }
     const PARTIAL = ctx.text.partialMark;
     const suffix = (b: BridgeStep) => b.kind === "end" && panelPartial(pm, ctx.partialTotals) ? PARTIAL : "";
@@ -569,9 +607,8 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
         const { yt, h } = geo[i];
         const g = markGroup(ctx, svg, { panel: pm, step: b }, [i * step, 0, step, plotH]);
         if (b.kind === "gap") {
-            // An unusable reading keeps its slot: a short dashed tick at the running level, no value.
-            g.append("line").classed("wf-sm-gap", true).attr("x1", x(i)).attr("x2", x(i) + barW).attr("y1", yt).attr("y2", yt)
-                .attr("stroke", fg(p, p.muted)).attr("stroke-width", 1.5).attr("stroke-dasharray", "3 2");
+            // An unusable reading keeps its slot: its own "no value" mark at the running level.
+            drawGapMark(ctx, g, "v", yt, x(i), barW, { min: 0, max: width });
             return;
         }
         if (b.kind === "zero") {
