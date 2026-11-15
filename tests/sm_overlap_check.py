@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Small multiples layout sanity, every fixtures_sm.json case x light/dark x narrow/wide + HC wide:
 no two visible text boxes overlap, no text leaves its panel or the card horizontally, no notice is
-truncated, no NaN/Infinity in geometry or text, the grid never scrolls sideways, and every started update
-ended in exactly one terminal rendering event. Truncated NAMES (ellipsis by design, full text on hover)
+truncated, no value label crosses another mark's bar, no NaN/Infinity in geometry or text, the grid never
+scrolls sideways, and every started update ended in exactly one terminal rendering event. Text inside the
+scrolling grid is clipped to the grid's visible box first (scrolled-out text is not on screen). Truncated NAMES (ellipsis by design, full text on hover)
 are counted, not failed.
 
   python3 tests/sm_overlap_check.py      (needs node tests/build.cjs first)
@@ -29,10 +30,17 @@ JS = r"""() => {
     && !(e.tagName === 'text' && e.closest('.wf-sm-names') && false));
   let truncatedNames = 0;
   const boxes = [];
+  const view = scroller ? scroller.getBoundingClientRect() : null;
+  const clip = (e, r) => {
+    if (!view || !scroller.contains(e)) return r;
+    const top = Math.max(r.top, view.top), bottom = Math.min(r.bottom, view.bottom);
+    return { left: r.left, right: r.right, width: r.width, top, bottom, height: Math.max(0, bottom - top) };
+  };
   for (const e of leaves) {
     if (e.tagName === 'span' && e.querySelector('span')) continue;
-    const r = e.getBoundingClientRect();
+    const r = clip(e, e.getBoundingClientRect());
     if (r.width === 0 && r.height === 0) continue;
+    if (view && scroller.contains(e) && r.height <= 0) continue;
     // Text scrolled out of view inside the grid is legitimately off-card vertically; only x matters.
     if (r.left < card.left - 0.5 || r.right > card.right + 0.5) problems.push('leaves card x "' + e.textContent.slice(0, 24) + '"');
     const panel = e.closest('.wf-sm-panel');
@@ -49,6 +57,17 @@ JS = r"""() => {
     if (ea.contains(eb) || eb.contains(ea)) continue;
     const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
     if (w > 1 && h > 1) problems.push('overlap "' + ea.textContent.slice(0, 20) + '" x "' + eb.textContent.slice(0, 20) + '"');
+  }
+  // A value label must not cross ANOTHER mark's bar (its own bar may sit under a label inside it).
+  const bars = Array.from(root.querySelectorAll('.wf-sm-bar')).map(b => [b.closest('.wf-sm-mark'), clip(b, b.getBoundingClientRect())]);
+  for (const [e, a] of boxes) {
+    if (!e.classList.contains('wf-sm-value')) continue;
+    const own = e.closest('.wf-sm-mark');
+    for (const [m, b] of bars) {
+      if (m === own) continue;
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (w > 1 && h > 1) { problems.push('label crosses a bar "' + e.textContent.slice(0, 20) + '"'); break; }
+    }
   }
   for (const e of root.querySelectorAll('*')) {
     for (const attr of ['x', 'y', 'width', 'height', 'x1', 'x2', 'y1', 'y2', 'style']) {

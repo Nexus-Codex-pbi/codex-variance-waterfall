@@ -88,8 +88,13 @@ def panels(rows, steps=10, has_start=None, other='Other', blank_label=None):
     return out
 
 
-def build(base, opening, cells, steps):
+def build(base, opening, cells, steps, coverage=None):
+    """cells: [(row, value-or-None)] in delivered order. coverage: per usable step, True when every summed
+    panel has it (Other only). Partial flags (scope: a total that misses input says so): a step after an
+    unusable reading, or a step some summed panel lacks, is partial; a level is partial once any earlier
+    reading was unusable or its own step is partial; the closing is partial when any reading was unusable."""
     usable = [(row, v) for row, v in cells if v is not None]
+    full = coverage if coverage is not None else [True] * len(usable)
     running, total = [], opening
     for _, v in usable:
         total += v
@@ -97,26 +102,42 @@ def build(base, opening, cells, steps):
     if not fits(opening) or any(not fits(x) for x in running):
         return dict(base, status='overflow', opening=opening)
     closing = running[-1] if running else opening
+    gap_before, seen = [], False
+    for row, v in cells:
+        if v is None:
+            seen = True
+        else:
+            gap_before.append(seen)
     bridge = [('start', opening, Fraction(0), opening, -1)]
+    bridge_partial = [False]
     shown = min(len(usable), steps)
     for j in range(shown):
         row, v = usable[j]
         before = opening if j == 0 else running[j - 1]
         kind = 'positive' if v > 0 else 'negative' if v < 0 else 'zero'
         bridge.append((kind, v, before, running[j], row))
+        bridge_partial.append(gap_before[j] or not full[j])
     if len(usable) > shown:
         before = opening if shown == 0 else running[shown - 1]
         bridge.append(('other', sum((v for _, v in usable[shown:]), Fraction(0)), before, closing, -1))
+        bridge_partial.append(any(gap_before[shown:]) or not all(full[shown:]))
+    unusable = len(cells) - len(usable)
     bridge.append(('end', closing, Fraction(0), closing, -1))
-    levels, k = [], 0
+    bridge_partial.append(unusable > 0)
+    levels, level_partial, k, seen = [], [], 0, False
     for row, v in cells:
         if v is None:
+            seen = True
             levels.append(None)
+            level_partial.append(True)
         else:
             levels.append(running[k])
+            level_partial.append(seen or not full[k])
             k += 1
-    return dict(base, status='ok', opening=opening, running=running, closing=closing, net=closing - opening,
-                bridge=bridge, levels=levels)
+    # Net change is the exact sum of the deltas (never closing minus opening after rounding).
+    net = sum((v for _, v in usable), Fraction(0))
+    return dict(base, status='ok', opening=opening, running=running, closing=closing, net=net,
+                bridge=bridge, levels=levels, bridge_partial=bridge_partial, level_partial=level_partial)
 
 
 def order(ps, sort):
@@ -128,27 +149,61 @@ def order(ps, sort):
     return sorted(ps, key=lambda p: (p['status'] != 'ok', -(p[metric]) if p['status'] == 'ok' else 0, p['first']))
 
 
+def step_order(sequences, first_seen):
+    """The one step order every summed panel agrees with, or None when two panels disagree. A step must
+    follow every step any panel lists before it (all pairs, not only neighbours); among the steps free to
+    go next, the one seen first wins. Written as a plain quadratic loop on purpose."""
+    must_follow = {}
+    for seq in sequences:
+        for i, a in enumerate(seq):
+            must_follow.setdefault(a, set())
+            for b in seq[i + 1:]:
+                must_follow.setdefault(b, set()).add(a)
+    placed, out = set(), []
+    while len(out) < len(must_follow):
+        free = [k for k in must_follow if k not in placed and must_follow[k] <= placed]
+        if not free:
+            return None
+        pick = min(free, key=first_seen)
+        placed.add(pick)
+        out.append(pick)
+    return out
+
+
 def sum_other(rest, rows, steps):
-    """Explicit additive Other panel: openings once per panel, deltas by category key in first-appearance
-    order, closing = sum of every omitted opening and usable delta."""
+    """Explicit additive Other panel: openings once per panel, deltas by category key, in the step order
+    every summed panel agrees with (otherwise the state otherIncompatible); closing = sum of every omitted
+    opening and usable delta. A step only some panels have is partial, never zero-filled."""
     if any(p['status'] != 'ok' for p in rest):
         return {'status': 'otherIncomplete', 'count': len(rest)}
-    keys, sums = [], {}
+    first, sums, have, sequences = {}, {}, {}, []
+    unusable = 0
     for p in rest:
+        seq = []
         for i in p['rows']:
             v = reading(rows[i].get('variance'))
             if v is None:
+                unusable += 1
                 continue
             k = panel_key(rows[i].get('category'))
             if k not in sums:
                 sums[k] = Fraction(0)
-                keys.append(k)
+                first[k] = len(first)
             sums[k] += v
+            if k not in seq:
+                seq.append(k)
+                have[k] = have.get(k, 0) + 1
+        sequences.append(seq)
+    keys = step_order(sequences, lambda k: first[k])
+    if keys is None:
+        return {'status': 'otherIncompatible', 'count': len(rest)}
     opening = sum((p['opening'] for p in rest), Fraction(0))
     closing = opening + sum(sums.values(), Fraction(0))
-    built = build({'key': ('other',), 'label': None, 'first': rest[0]['first'], 'rows': [], 'unusable': 0},
-                  opening, [(-1, sums[k]) for k in keys], steps)
-    built.update(count=len(rest), closing=closing)
+    built = build({'key': ('other',), 'label': None, 'first': rest[0]['first'], 'rows': [], 'unusable': unusable},
+                  opening, [(-1, sums[k]) for k in keys], steps, coverage=[have[k] == len(rest) for k in keys])
+    built.update(count=len(rest), closing=closing, step_keys=keys)
+    if built['status'] == 'ok':
+        built['bridge_partial'][-1] = unusable > 0
     return built
 
 
@@ -188,4 +243,16 @@ if __name__ == '__main__':
     names = order([{'label': s, 'first': i, 'status': 'ok'} for i, s in enumerate(['b', 'B', 'a', 'Ä', '\U0001F600', '�'])], 'alphabetical')
     assert [p['label'] for p in names] == ['B', 'a', 'b', 'Ä', '\U0001F600', '�'], [p['label'] for p in names]
     assert reading('7') == 7 and reading('n/a') is None and reading('  ') is None and reading(0) == 0
-    print('sm_reference self-checks: 5/5 pass')
+    # Net from the deltas, exactly: opening 1e16 + 1 rounds to 1e16 in floats, the net is still 1.
+    big = panels([{'category': 'a', 'panel': 'P', 'start': 1e16, 'variance': 1}])[0]
+    assert big['net'] == 1, big['net']
+    # Incompatible orders: A lists Jan before Feb, B lists Feb before Jan -> no combined order.
+    assert step_order([['Jan', 'Feb'], ['Feb', 'Jan']], ['Jan', 'Feb'].index) is None
+    # Compatible but different coverage: the order respects both panels, first-seen breaks ties.
+    assert step_order([['Jan', 'Mar'], ['Jan', 'Feb', 'Mar']], ['Jan', 'Mar', 'Feb'].index) == ['Jan', 'Feb', 'Mar']
+    so = sum_other([dict(p, status='ok') for p in panels(
+        [{'category': 'Jan', 'panel': 'A', 'start': 10, 'variance': 1}, {'category': 'Feb', 'panel': 'A', 'start': 10, 'variance': 2},
+         {'category': 'Feb', 'panel': 'B', 'start': 100, 'variance': 30}, {'category': 'Jan', 'panel': 'B', 'start': 100, 'variance': 40}])],
+        [{'category': 'Jan', 'variance': 1}, {'category': 'Feb', 'variance': 2}, {'category': 'Feb', 'variance': 30}, {'category': 'Jan', 'variance': 40}], 10)
+    assert so['status'] == 'otherIncompatible', so
+    print('sm_reference self-checks: 8/8 pass')

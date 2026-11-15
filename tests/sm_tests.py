@@ -131,6 +131,11 @@ def compare_model(g, case, model, expected, style):
             continue
         g.check(f'{name} opening', num_eq(gp['opening'], ep['opening']), f"{gp['opening']} vs {float(ep['opening'])}")
         g.check(f'{name} closing', num_eq(gp['closing'], ep['closing']), f"{gp['closing']} vs {float(ep['closing'])}")
+        g.check(f'{name} net', num_eq(gp['net'], ep['net']), f"{gp['net']} vs {float(ep['net'])}")
+        g.check(f'{name} partial steps', [bool(s.get('partial')) for s in gp['bridge']] == ep['bridge_partial'],
+                f"{[bool(s.get('partial')) for s in gp['bridge']]} vs {ep['bridge_partial']}")
+        g.check(f'{name} partial levels', [bool(s.get('partial')) for s in gp['levels']] == ep['level_partial'],
+                f"{[bool(s.get('partial')) for s in gp['levels']]} vs {ep['level_partial']}")
         gb, eb = gp['bridge'], ep['bridge']
         if g.check(f'{name} bridge length', len(gb) == len(eb), f'{len(gb)} vs {len(eb)}'):
             bad = [i for i, (s, e) in enumerate(zip(gb, eb)) if s['kind'] != e[0] or not num_eq(s['value'], e[1])
@@ -144,13 +149,23 @@ def compare_model(g, case, model, expected, style):
         g.check(f'{name} finite', finite)
 
 
-def compare_marks(g, case, model, marks, style):
+STATES_JS = """() => Array.from(document.querySelectorAll('.wf-sm-panel')).filter(s => s.querySelector('.wf-sm-state'))
+  .map(s => s.querySelector('.wf-sm-title').__data__.panel.key)"""
+
+
+def compare_marks(g, case, model, marks, style, states=()):
+    """states: panels drawn as a stated message. A valid panel may be one only when its whole span is
+    below any display precision (D7 'too small'); then it draws no marks."""
     by_panel = {}
     for m in marks:
         by_panel.setdefault(m['panel'], []).append(m)
     for p in model['panels']:
         if p['status'] != 'ok':
             g.check(f'{case} {p["key"]} draws no marks', p['key'] not in by_panel)
+            continue
+        if p['key'] in states:
+            span = max(abs(v) for v in [p['opening'], p['closing']] + [b['value'] for b in p['bridge']])
+            g.check(f'{case} {p["key"]} too-small state only for a sub-precision panel', span < 1e-12 and p['key'] not in by_panel, span)
             continue
         got = by_panel.get(p['key'], [])
         want = p['levels'][:len(p['levels']) - p['hiddenLevels']] if style == 'baselineBars' else p['bridge']
@@ -278,7 +293,7 @@ def g6(browser, g):
             try:
                 m = c.model()
                 compare_model(g, f'{name}/{style}', m, ref_for(rows, objs, style), style)
-                compare_marks(g, f'{name}/{style}', m, c.marks(), style)
+                compare_marks(g, f'{name}/{style}', m, c.marks(), style, c.js(STATES_JS))
                 closings.setdefault(name, {})[style] = {p['key']: p['closing'] for p in m['panels'] if p['status'] == 'ok' and not p.get('isOther')}
             finally:
                 c.close()
@@ -294,7 +309,7 @@ def px_per_unit(marks, axis):
     out = {}
     for m in marks:
         b = m['bar']
-        if m['kind'] in ('positive', 'negative', 'start', 'end') and b and b['tag'] == 'rect' and m['value']:
+        if m['kind'] in ('positive', 'negative', 'start', 'end') and b and b['tag'] in ('rect', 'g') and m['value']:
             size = b['h'] if axis == 'v' else b['w']
             if size > 1.01:
                 out.setdefault(m['panel'], []).append(size / abs(m['value']))
@@ -742,10 +757,428 @@ def s9(browser, g):
             c.close()
 
 
+# ── Fix round 1 (Codex review + finish review). Every expectation is a literal in this file. ──────────
+
+POS, NEG = '#00aa44', '#cc0077'   # explicit direction colours, so fills are checkable literals
+COLOURS = {'waterfallSettings': {'positiveColor': {'solid': {'color': POS}}, 'negativeColor': {'solid': {'color': NEG}}}}
+
+
+def row(cat, panel, start, var):
+    return {'category': cat, 'panel': panel, 'start': start, 'variance': var}
+
+
+def c1(browser, g):
+    # Net change from the deltas: opening 1e16 + 1 rounds the closing back to 1e16, the net is still +1.
+    rows = [row('a', 'Big', 1e16, 1), row('a', 'Half', 0, 0.5)]
+    for style in STYLES:
+        c = Case(browser, rows, sm(style=style, panelSort='netChange'))
+        try:
+            m = c.model()
+            nets = {p['key']: p['net'] for p in m['panels']}
+            g.check(f'{style}: Big net is literally 1', nets.get('s:Big') == 1, nets)
+            g.check(f'{style}: Half net is literally 0.5', nets.get('s:Half') == 0.5, nets)
+            g.check(f'{style}: ranked Big (+1) before Half (+0.5)', [p['key'] for p in m['panels']] == ['s:Big', 's:Half'], [p['key'] for p in m['panels']])
+        finally:
+            c.close()
+    rows = [row('a', 'Down', 50, -3), row('a', 'Up', 10, 4), row('a', 'Flat', 7, 0), row('b', 'Up', 10, -1)]
+    c = Case(browser, rows, sm(style='horizontalRanked'))
+    try:
+        got = [(p['key'], p['net']) for p in c.model()['panels']]
+        g.check('Horizontal ranks by net change (literals Up +3, Flat 0, Down -3)', got == [('s:Up', 3), ('s:Flat', 0), ('s:Down', -3)], got)
+    finally:
+        c.close()
+
+
+def c2(browser, g):
+    rows = [row('a', 'A', 1e308, 0), row('a', 'B', 1e308, 0), row('a', 'C', -1e308, 0)]
+    c = Case(browser, rows, sm(maxPanels=1, panelOverflow='sumOther'))
+    try:
+        p = c.model()['panels']
+        g.check('one Other panel', len(p) == 1 and p[0]['isOther'], len(p))
+        g.check('aggregate of 1e308+1e308-1e308 is drawn (status ok)', p and p[0]['status'] == 'ok', p and p[0]['status'])
+        g.check('Other opening and closing literally 1e308', p and p[0]['opening'] == 1e308 and p[0]['closing'] == 1e308, p and (p[0]['opening'], p[0]['closing']))
+        g.check('no "too large" state', 'too large' not in c.text(), c.text()[:200])
+    finally:
+        c.close()
+    c = Case(browser, [row('a', 'A', 1e308, 0), row('a', 'B', 1e308, 0)], sm(maxPanels=1, panelOverflow='sumOther'))
+    try:
+        p = c.model()['panels']
+        g.check('an unrepresentable aggregate (2e308) is the overflow state', p and p[0]['status'] == 'overflow', p and p[0]['status'])
+    finally:
+        c.close()
+
+
+def c3(browser, g):
+    keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
+    incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
+    c = Case(browser, incompatible, sm(maxPanels=2, panelOverflow='sumOther'))
+    try:
+        other = c.model()['panels'][-1]
+        g.check('incompatible step orders: Other is a state, not a bridge', other['isOther'] and other['status'] == 'otherIncompatible' and not other['bridge'], other['status'])
+        t = c.text()
+        g.check('state says why', 'list their steps in different orders' in t, t[:240])
+        g.check('disclosure count kept', '2 panels summed into Other' in t)
+        g.check('no Other bars drawn', not [m for m in c.marks() if m['isOther']])
+    finally:
+        c.close()
+    union = keep + [row('Jan', 'A', 10, 1), row('Mar', 'A', 10, 3), row('Jan', 'B', 100, 40), row('Feb', 'B', 100, 20), row('Mar', 'B', 100, 30)]
+    c = Case(browser, union, sm(maxPanels=2, panelOverflow='sumOther'))
+    try:
+        other = c.model()['panels'][-1]
+        steps = [(b['label'], b['value'], b.get('partial')) for b in other['bridge'][1:-1]]
+        g.check('compatible orders merge in order (literal Jan 41, Feb 20, Mar 33)', [s[:2] for s in steps] == [('Jan', 41), ('Feb', 20), ('Mar', 33)], steps)
+        g.check('a step a folded panel lacks is flagged partial (Feb only)', [s[2] for s in steps] == [False, True, False], steps)
+        lv = [(lv['label'], lv['partial']) for lv in other['levels']]
+        g.check('Style A level flagged at the affected step only', lv == [('Jan', False), ('Feb', True), ('Mar', False)], lv)
+        g.check('Other closing literal 110 + 94 = 204', other['closing'] == 204, other['closing'])
+    finally:
+        c.close()
+
+
+COLOUR_JS = """() => Array.from(document.querySelectorAll('.wf-sm-mark')).map(e => {
+  const d = e.__data__, bar = e.querySelector('.wf-sm-bar'), val = e.querySelector('.wf-sm-value');
+  const norm = c => { if (!c) return null; const x = document.createElement('div'); x.style.color = c; document.body.appendChild(x); const v = getComputedStyle(x).color; x.remove(); return v; };
+  return { kind: d.step ? d.step.kind : 'level', isLast: !!e.closest('svg') && e === Array.from(e.closest('svg').querySelectorAll('.wf-sm-mark')).filter(m => m.__data__.level && m.__data__.level.level !== null).pop(),
+    level: d.level ? d.level.level : null, opening: d.panel.opening, value: d.step ? d.step.value : null,
+    fill: bar ? norm(bar.getAttribute('fill')) : null, label: val ? val.textContent : null, labelFill: val ? norm(val.getAttribute('fill')) : null };
+})"""
+
+
+def rgb(hexstr):
+    h = hexstr.lstrip('#')
+    return f'rgb({int(h[0:2], 16)}, {int(h[2:4], 16)}, {int(h[4:6], 16)})'
+
+
+def chan(css):
+    return [int(v) for v in css[css.index('(') + 1:css.index(')')].split(',')[:3]]
+
+
+def t2(browser, g):
+    rows, base, _ = fx('sm-vertical')
+    for theme in ('light', 'dark'):
+        for style in STYLES:
+            objs = dict(json.loads(json.dumps(COLOURS)), smallMultiples=dict(base['smallMultiples'], style=style))
+            c = Case(browser, rows, objs, theme=theme)
+            try:
+                ms = c.js(COLOUR_JS)
+                if style == 'baselineBars':
+                    last = [m for m in ms if m['isLast']]
+                    ok = last and all(m['fill'] == rgb(POS if m['level'] > m['opening'] else NEG) for m in last)
+                    g.check(f'{theme}/{style}: closing bar coloured by direction from the opening', ok, [(m['level'], m['opening'], m['fill']) for m in last][:4])
+                    others = [m for m in ms if m['kind'] == 'level' and not m['isLast'] and m['fill']]
+                    g.check(f'{theme}/{style}: earlier levels neutral (neither direction colour)', others and all(m['fill'] not in (rgb(POS), rgb(NEG)) for m in others), [m['fill'] for m in others][:4])
+                    continue
+                pos = [m for m in ms if m['kind'] == 'positive']
+                neg = [m for m in ms if m['kind'] == 'negative']
+                g.check(f'{theme}/{style}: every increase drawn in the positive colour ({len(pos)})', pos and all(m['fill'] == rgb(POS) for m in pos), [m['fill'] for m in pos][:3])
+                g.check(f'{theme}/{style}: every decrease drawn in the negative colour ({len(neg)})', neg and all(m['fill'] == rgb(NEG) for m in neg), [m['fill'] for m in neg][:3])
+                lp = [m for m in pos if m['labelFill']]
+                ln = [m for m in neg if m['labelFill']]
+                g.check(f'{theme}/{style}: increase labels lean green, decrease labels lean magenta',
+                        lp and ln and all(chan(m['labelFill'])[1] > chan(m['labelFill'])[0] for m in lp)
+                        and all(chan(m['labelFill'])[0] > chan(m['labelFill'])[1] for m in ln),
+                        ([m['labelFill'] for m in lp][:2], [m['labelFill'] for m in ln][:2]))
+                g.check(f'{theme}/{style}: signed labels (+ for increases)', all(m['label'].startswith('+') for m in lp) and all(not m['label'].startswith('+') for m in ln))
+            finally:
+                c.close()
+    for style in ('verticalBridge', 'horizontalRanked'):
+        objs = sm(style=style)
+        c = Case(browser, rows, objs, theme='hc', extra={'hcForeground': '#ffffff', 'hcBackground': '#000000'})
+        try:
+            ms = c.js(COLOUR_JS)
+            steps = [m for m in ms if m['kind'] in ('positive', 'negative') and m['label']]
+            g.check(f'hc/{style}: direction carried by the sign on every labelled step ({len(steps)})', steps and all(m['label'].startswith('+') == (m['value'] > 0) for m in steps))
+        finally:
+            c.close()
+
+
+def c4(browser, g):
+    rows = [row('Step', 'P', 123456789012345, 1), row('Step', 'Q', 123456789012345, 1)]
+    objs = dict(sm(columns=1), labelSettings={'displayUnits': 'none', 'decimalPlaces': 6, 'fontSize': 30})
+    for style in ('baselineBars', 'horizontalRanked', 'verticalBridge'):
+        objs['smallMultiples']['style'] = style
+        c = Case(browser, rows, objs, size=(180, 200))
+        try:
+            out = c.js(LAYOUT_JS)
+            g.check(f'{style} 180x200 font 30: nothing clipped or overlapping', not out['problems'], out['problems'][:3])
+            aria = c.js("() => Array.from(document.querySelectorAll('.wf-sm-mark')).map(e => e.getAttribute('aria-label')).join(' | ')")
+            g.check(f'{style}: full closing value in the accessible name/tooltip', '123,456,789,012,346.000000' in aria, aria[:200])
+            if style == 'horizontalRanked':
+                track = c.js("""() => { const s = document.querySelector('svg.wf-sm-plot'); const bars = Array.from(s.querySelectorAll('.wf-sm-bar'));
+                    const xs = bars.map(b => [+b.getAttribute('x'), +b.getAttribute('x') + +b.getAttribute('width')]);
+                    return [Math.max(...xs.map(v => v[1])) - Math.min(...xs.map(v => v[0])), +s.getAttribute('width')]; }""")
+                g.check(f'{style}: the track keeps at least 40% of the panel ({track[0]:.0f}/{track[1]})', track[0] >= 0.4 * track[1], track)
+        finally:
+            c.close()
+
+
+def c5(browser, g):
+    rows, base, _ = fx('sm-vertical')
+    for style in ('verticalBridge', 'horizontalRanked'):
+        for prop, sel, label in (('connectorLine', '.wf-sm-connector', 'Connector Line off: no connectors'),
+                                 ('showEndTotal', None, 'Show End Total off: no end mark')):
+            objs = dict(sm(style=style), waterfallSettings={prop: False})
+            c = Case(browser, rows, objs)
+            try:
+                if sel:
+                    n = c.js(f"() => document.querySelectorAll('{sel}').length")
+                else:
+                    n = sum(1 for m in c.marks() if m['kind'] == 'end')
+                g.check(f'{style}: {label} (literal 0)', n == 0, n)
+            finally:
+                c.close()
+        for q in (True, False):
+            c = Case(browser, rows, dict(sm(style=style), waterfallSettings={'quantisedMode': q}))
+            try:
+                n = c.js("() => document.querySelectorAll('.wf-sm-led').length")
+                g.check(f'{style}: Quantised Bars {q} -> LED blocks {"drawn" if q else "absent"}', (n > 0) is q, n)
+            finally:
+                c.close()
+    pane = """() => { const m = VW.instances.host.visual.getFormattingModel(); const c = m.cards.find(x => x.uid === 'waterfallSettings-card');
+        return c.groups.flatMap(g => g.slices || []).map(s => s.control.properties.descriptor.propertyName); }"""
+    for style, hidden in (('baselineBars', ['connectorLine', 'connectorColor', 'showEndTotal']), ('verticalBridge', []), ('horizontalRanked', [])):
+        c = Case(browser, rows, sm(style=style))
+        try:
+            props = c.js(pane)
+            g.check(f'pane {style}: hides {hidden or "nothing"} of connectorLine/connectorColor/showEndTotal',
+                    [p for p in ('connectorLine', 'connectorColor', 'showEndTotal') if p not in props] == hidden, props)
+        finally:
+            c.close()
+
+
+def c6(browser, g):
+    rows, objects, _ = fx('sm-vertical')
+    c = Case(browser, rows, objects)
+    try:
+        c.js(EVENT_JS, ['.wf-sm-mark', 2, 'mousemove'])
+        before = c.receipts()['tooltipHides']
+        prevented = c.js(KEY_JS, ['.wf-sm-mark', 2, 'Escape', False])
+        g.check('Escape dismisses a POINTER tooltip', c.receipts()['tooltipHides'] > before, (before, c.receipts()['tooltipHides']))
+        g.check('...and is consumed because it dismissed something', prevented is True)
+        again = c.js(KEY_JS, ['.wf-sm-mark', 2, 'Escape', False])
+        g.check('a second Escape (nothing shown) is not consumed', again is False)
+        c.js(EVENT_JS, ['.wf-sm-mark', 2, 'mousemove'])
+        before = c.receipts()['tooltipHides']
+        c.update({'objects': {}})
+        g.check('switching back to the single chart dismisses the tooltip', c.receipts()['tooltipHides'] > before, (before, c.receipts()['tooltipHides']))
+    finally:
+        c.close()
+
+
+def c7(browser, g):
+    rows = [row('a', 'P', 100, 5), row('b', 'P', 100, None), row('c', 'P', 100, 7), row('a', 'Q', 50, 1)]
+    for style in ('verticalBridge', 'horizontalRanked'):
+        c = Case(browser, rows, sm(style=style), extra={'segment': True})
+        try:
+            aria = c.js("() => Array.from(document.querySelectorAll('.wf-sm-mark')).map(e => e.getAttribute('aria-label')).filter(a => a.includes('Actual'))")
+            p_end = [a for a in aria if 'Panel: P' in a]
+            g.check(f'{style}: partial closing says so in its accessible name', p_end and '112 (partial)' in p_end[0], p_end)
+            g.check(f'{style}: and names the reason', p_end and 'no numeric value' in p_end[0] and 'more rows exist' in p_end[0], p_end)
+        finally:
+            c.close()
+    keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
+    union = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Jan', 'B', 100, 40)]
+    c = Case(browser, union, sm(maxPanels=2, panelOverflow='sumOther'))
+    try:
+        aria = c.js("() => Array.from(document.querySelectorAll('.wf-sm-mark')).filter(e => e.__data__.panel.isOther && e.__data__.step && e.__data__.step.label === 'Feb').map(e => e.getAttribute('aria-label'))")
+        g.check('partially covered Other step says "1 of 2 summed panels"', aria and '1 of 2 summed panels' in aria[0], aria)
+    finally:
+        c.close()
+
+
+def c8(browser, g):
+    rows, objects, extra = fx('sm-segment-vertical')
+    c = Case(browser, rows, objects, extra=extra)
+    try:
+        t = c.text()
+        g.check('multiples disclosure says "rows received"', 'cover only the rows received' in t and 'rows shown' not in t, t[:200])
+    finally:
+        c.close()
+
+
+def c9(browser, g):
+    c = Case(browser, [row('a', 'Tiny', 0, 5e-324), row('a', 'Q', 0, 1)], sm())
+    try:
+        aria = c.js("() => Array.from(document.querySelectorAll('.wf-sm-mark')).filter(e => e.__data__.panel.label === 'Tiny' && e.__data__.step && e.__data__.step.kind === 'positive').map(e => e.getAttribute('aria-label'))")
+        g.check('tooltip/accessible name carries the real nonzero value 5e-324', aria and '5e-324' in aria[0], aria)
+    finally:
+        c.close()
+
+
+def d1(browser, g):
+    rows, base, _ = fx('sm-vertical')
+    for style in STYLES:
+        c = Case(browser, rows, dict(json.loads(json.dumps(COLOURS)), smallMultiples=dict(base['smallMultiples'], style=style)))
+        try:
+            led = c.js("""(along) => Array.from(document.querySelectorAll('.wf-sm-mark')).map(e => { const b = e.querySelector('.wf-sm-bar');
+                if (!b) return null; const len = +b.getAttribute(along) || 0;
+                const blocks = b.querySelectorAll('.wf-sm-led').length; return [len, blocks]; }).filter(Boolean)""",
+                        'width' if style == 'horizontalRanked' else 'height')
+            long_ = [v for v in led if v[0] >= 36]
+            short = [v for v in led if v[0] < 30]
+            g.check(f'{style}: bars >= 36 px draw LED blocks ({len(long_)})', long_ and all(b >= 3 for _, b in long_), long_[:4])
+            g.check(f'{style}: short bars stay solid ({len(short)})', all(b == 0 for _, b in short), short[:4])
+        finally:
+            c.close()
+
+
+def d2(browser, g):
+    rows, objects, _ = fx('sm-baseline')
+    c = Case(browser, rows, objects)
+    try:
+        key = c.js("() => { const k = document.querySelector('.wf-sm-key'); return k ? k.textContent : ''; }")
+        g.check('Style A key line says what bars and line show', 'running level after each driver' in key and 'line is the opening' in key, key)
+        caps = c.js("""() => Array.from(document.querySelectorAll('svg.wf-sm-plot')).map(s => { const n = s.querySelectorAll('.wf-sm-name');
+            const last = n[n.length - 1]; return last ? Array.from(last.querySelectorAll('tspan')).map(t => t.textContent) : null; }).filter(Boolean)""")
+        g.check(f'closing bar captioned "<driver>" over "= Actual" ({len(caps)} panels)', caps and all(len(x) == 2 and x[1] == '= Actual' for x in caps), caps[:2])
+    finally:
+        c.close()
+
+
+def d3(browser, g):
+    rows = [row('a', 'P', 100, 5), row('b', 'P', 100, -20), row('c', 'P', 100, 30), row('a', 'Q', 100, -5), row('b', 'Q', 100, -5), row('c', 'Q', 100, 1)]
+    c = Case(browser, rows, sm(style='baselineBars'), theme='hc', extra={'hcForeground': '#ffffff', 'hcBackground': '#000000'})
+    try:
+        bars = c.js("""() => Array.from(document.querySelectorAll('.wf-sm-mark')).map(e => { const b = e.querySelector('.wf-sm-bar'), l = e.__data__.level;
+            const svg = e.closest('svg'); const lv = Array.from(svg.querySelectorAll('.wf-sm-mark')).filter(m => m.__data__.level.level !== null);
+            return { last: e === lv[lv.length - 1], below: l.level < e.__data__.panel.opening, fill: b && b.getAttribute('fill'), stroke: b && b.getAttribute('stroke') }; })""")
+        last = [b for b in bars if b['last']]
+        steps = [b for b in bars if not b['last'] and not b['below']]
+        below = [b for b in bars if not b['last'] and b['below']]
+        g.check('HC: final bar solid foreground', last and all(b['fill'] == '#ffffff' for b in last), last)
+        g.check('HC: step levels outlined (background fill, foreground stroke)', steps and all(b['fill'] == '#000000' and b['stroke'] == '#ffffff' for b in steps), steps)
+        g.check('HC: below-opening levels hatched', below and all((b['fill'] or '').startswith('url(#') for b in below), below)
+        heads = c.js("() => Array.from(document.querySelectorAll('.wf-sm-net')).map(e => e.textContent)")
+        g.check('HC: no triangle glyph before the net change', heads and not any('▲' in h or '▼' in h for h in heads), heads)
+    finally:
+        c.close()
+
+
+def d4(browser, g):
+    drivers = ['Internationalisation', 'Price realisation', 'Mix', 'FX']
+    rows = [row(d, p, 100, v) for p in ('North', 'South') for d, v in zip(drivers, (5, -3, 2, 1))]
+    c = Case(browser, rows, sm(columns=1), size=(360, 480))
+    try:
+        names = c.js("""() => Array.from(document.querySelectorAll('.wf-sm-name')).map(t => [t.querySelector('title') ? t.querySelector('title').textContent : t.textContent,
+            Array.from(t.querySelectorAll('tspan')).map(s => s.textContent)])""")
+        bad = []
+        for full, parts in names:
+            if len(parts) == 2 and not parts[0].endswith('…'):
+                if not (full.startswith(parts[0] + ' ') or full == parts[0]):
+                    bad.append((full, parts))
+        g.check(f'no word split mid-word without a hyphen ({len(names)} names)', names and not bad, bad[:3])
+    finally:
+        c.close()
+
+
+LEFTOVER_JS = """() => { const root = document.querySelector('.wf-sm'), grid = document.querySelector('.wf-sm-grid'), sc = document.querySelector('.wf-sm-scroll');
+  if (sc.scrollHeight > sc.clientHeight + 1) return { scrolls: true, leftover: 0 };
+  const last = Array.from(grid.children).reduce((m, c) => Math.max(m, c.getBoundingClientRect().bottom), 0);
+  const foot = document.querySelector('.wf-sm-key'); const bottom = foot ? foot.getBoundingClientRect().top : root.getBoundingClientRect().bottom - 8;
+  const axis = document.querySelector('.wf-sm-axis'), hit = document.querySelector('.wf-sm-hit');
+  return { scrolls: false, leftover: bottom - last, rowPitch: axis && hit ? +hit.getAttribute('height') : null }; }"""
+# Horizontal rows stop growing at this pitch (brief D5: "min(about 36 px, available / rows)"); a short
+# bridge may then leave room below, which is the stated cap, not unshared height.
+MAX_ROW_PITCH = 36
+
+
+def d5(browser, g):
+    for name in ('sm-horizontal', 'sm-unaligned', 'sm-sumother', 'sm-at-limit', 'sm-vertical'):
+        rows, objects, _ = fx(name)
+        for size in ((1024, 560), (360, 520)):
+            c = Case(browser, rows, objects, size=size)
+            try:
+                r = c.js(LEFTOVER_JS)
+                g.check(f'{name} {size[0]}x{size[1]}: leftover height <= 40 px (or scrolls, or rows at the {MAX_ROW_PITCH} px cap)',
+                        r['scrolls'] or r['leftover'] <= 40 or r['rowPitch'] == MAX_ROW_PITCH, r)
+            finally:
+                c.close()
+
+
+def d6(browser, g):
+    rows, objects, _ = fx('sm-shared-mixed')
+    c = Case(browser, rows, objects)
+    try:
+        grid = c.js("""() => Array.from(document.querySelectorAll('svg.wf-sm-plot')).map(s => Array.from(s.querySelectorAll('.wf-sm-gridline')).map(l => l.getAttribute('data-value')))""")
+        g.check(f'shared scale: 1-2 gridlines per panel at the same values ({grid[:1]})', grid and all(1 <= len(x) <= 2 for x in grid) and all(x == grid[0] for x in grid), grid)
+        key = c.js("() => { const k = document.querySelector('.wf-sm-key'); return k ? k.textContent : ''; }")
+        g.check('shared-scale note reworded, in the quiet footer', 'Shared scale: bar lengths are comparable across panels.' in key, key)
+        notes = c.js("() => document.querySelector('.wf-sm-notes').textContent")
+        g.check('shared-scale note not in the top warning line', 'scale' not in notes.lower(), notes)
+    finally:
+        c.close()
+    c = Case(browser, rows, dict(objects, axisSettings={'showGridlines': False}))
+    try:
+        n = c.js("() => document.querySelectorAll('.wf-sm-gridline').length")
+        g.check('Show Gridlines off: none (literal 0)', n == 0, n)
+    finally:
+        c.close()
+    big = [row(d, p, o, v) for p, o in (('A', 100), ('B', 120)) for d, v in (('x', 5), ('y', -2))]
+    big += [row(d, f'H{i}', 90000, v) for i in range(3) for d, v in (('x', 9000), ('y', -100))]
+    c = Case(browser, big, sm(maxPanels=3, panelOverflow='sumOther', panelSort='data'))
+    try:
+        m = c.model()
+        other = m['panels'][-1]
+        g.check('aggregate Other excluded from the shared domain', other['isOther'] and m['sharedDomain'][1] < 1000, m['sharedDomain'])
+        tags = c.js("() => Array.from(document.querySelectorAll('.wf-sm-panel')).map(s => !!s.querySelector('.wf-sm-own-scale'))")
+        g.check('Other carries the "own scale" tag, real panels do not', tags == [False, False, True], tags)
+    finally:
+        c.close()
+
+
+def d7(browser, g):
+    rows, objects, _ = fx('sm-extreme')
+    objs = json.loads(json.dumps(objects))
+    objs['smallMultiples']['independentScales'] = False
+    c = Case(browser, rows, objs)
+    try:
+        cols = c.js("""() => { const ps = Array.from(document.querySelectorAll('.wf-sm-panel')); const cols = {};
+            ps.forEach(p => { const x = Math.round(p.getBoundingClientRect().left); cols[x] = (cols[x] || 0) + p.querySelectorAll('.wf-sm-name').length; }); return cols; }""")
+        g.check(f'every column with a chart panel draws step names ({cols})', cols and all(v > 0 for v in cols.values()), cols)
+    finally:
+        c.close()
+    c = Case(browser, rows, objects)
+    try:
+        t = c.text()
+        g.check('independent scale: a span below display precision is stated, not drawn as +0 bars', 'Values are too small to show at this precision' in t, t[:300])
+    finally:
+        c.close()
+
+
+BAR_OVERLAP_JS = """() => { const bad = [];
+  for (const svg of document.querySelectorAll('svg.wf-sm-plot')) {
+    const bars = Array.from(svg.querySelectorAll('.wf-sm-bar')).map(b => [b.closest('.wf-sm-mark'), b.getBoundingClientRect()]);
+    for (const t of svg.querySelectorAll('.wf-sm-value')) { const r = t.getBoundingClientRect(), own = t.closest('.wf-sm-mark');
+      for (const [m, b] of bars) { if (m === own) continue;
+        const w = Math.min(r.right, b.right) - Math.max(r.left, b.left), h = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top);
+        if (w > 1 && h > 1) bad.push(t.textContent); } } }
+  return bad; }"""
+
+
+def d8(browser, g):
+    rows, objects, _ = fx('sm-long-labels')
+    for style in ('verticalBridge', 'baselineBars'):
+        objs = json.loads(json.dumps(objects))
+        objs['smallMultiples']['style'] = style
+        for size in ((360, 520), (1024, 560)):
+            c = Case(browser, rows, objs, size=size)
+            try:
+                bad = c.js(BAR_OVERLAP_JS)
+                g.check(f'{style} {size[0]}x{size[1]}: no value label crosses another mark bar', not bad, bad[:3])
+            finally:
+                c.close()
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
-          ('G14 responsive', g14), ('G15 events/licence', g15), ('S9 styles matrix', s9)]
+          ('G14 responsive', g14), ('G15 events/licence', g15), ('S9 styles matrix', s9),
+          ('C1 net from deltas', c1), ('C2 Other aggregate', c2), ('C3 Other step order', c3), ('T2 semantic colour', t2),
+          ('C4 narrow endpoint labels', c4), ('C5 waterfall controls', c5), ('C6 owned tooltips', c6),
+          ('C7 partial in accessible names', c7), ('C8 disclosure wording', c8), ('C9 subnormal tooltip', c9),
+          ('D1 quantised bars', d1), ('D2 Style A key', d2), ('D3 HC Style A', d3), ('D4 word wrap', d4),
+          ('D5 fill the window', d5), ('D6 shared-scale gridlines', d6), ('D7 names and tiny spans', d7),
+          ('D8 opening label room', d8)]
 
 
 def main():

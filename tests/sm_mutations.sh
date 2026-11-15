@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (eleven) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once, or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -25,7 +25,7 @@ assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -56,11 +56,18 @@ run S4-panel-dropped-from-id G8 src/visual.ts \
 run S5-sumother-no-slot G10 src/multiples.ts \
   'const keep = Math.max(0, settings.maxPanels - 1);' 'const keep = Math.max(0, settings.maxPanels);'
 run S6-escape-always-consumed G15 src/visual.ts \
-  '// Escape is consumed ONLY when it dismisses local state (the keyboard tooltip).' 'if (e.key === "Escape") e.preventDefault();'
+  '// Escape is consumed ONLY when it dismisses local state (a tooltip this layer showed).' 'if (e.key === "Escape") e.preventDefault();'
 run S7-shared-domain-ignored G7 src/multiplesRenderers.ts \
-  'const domain = ctx.settings.independentScales ? pm.domain : model.sharedDomain;' 'const domain = pm.domain;'
+  'const domain = own ? pm.domain : model.sharedDomain;' 'const domain = pm.domain;'
 run S8-sm-segment-notice-removed G11 src/visual.ts \
   'notices.push(this.smText("Segment_Notice_Panels",' 'void (this.smText("Segment_Notice_Panels",'
+# Round 1 (Codex T2): net change, step colour direction and the Other step order each need their own catch.
+run S9-net-from-endpoints C1 src/multiples.ts \
+  'const net = exactSum(usable.map(s => s.value as number));' 'const net = closing - opening;'
+run S10-colour-swap T2 src/multiplesRenderers.ts \
+  'return p.stepColor(step.kind, step.rowIndex);' 'return p.stepColor(step.kind === "positive" ? "negative" : "positive", step.rowIndex);'
+run S11-order-first-seen-union C3 src/multiples.ts \
+  'const keys = mergeOrders(sequences, k => (sums.get(k) as { first: number }).first);' 'const keys: string[] | null = Array.from(sums.keys());'
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS_EXIT $fail"
