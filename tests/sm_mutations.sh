@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (fourteen) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (fifteen) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once, or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -25,7 +25,7 @@ assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -75,6 +75,8 @@ run S13-own-scale-tag-needs-subline F1 src/multiplesRenderers.ts \
   'const tagOnly = !showSub && panels.some(pm => independent(pm) && pm.status === "ok");' 'const tagOnly = false;'
 run S14-footer-unqualified F1 src/visual.ts \
   'keyLines.push(model.panels.some(p => p.isOther && p.status === "ok")' 'keyLines.push(false'
+run S15-summary-ignores-blank-measure F3 src/multiplesRenderers.ts \
+  'const partial = ctx.partialTotals || pm.unusable > 0 || pm.otherPartial ? PARTIAL : "";' 'const partial = ctx.partialTotals ? PARTIAL : "";'
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS_EXIT $fail"

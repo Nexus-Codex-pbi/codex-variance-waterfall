@@ -838,6 +838,25 @@ def f1(browser, g):
         c.close()
 
 
+def f3(browser, g):
+    """Codex round 2 #3: a panel with a blank measure (opening 100, deltas 5, blank, 7; no segment) must say
+    partial in its group summary, with the marks' wording (" (partial)" on the affected totals)."""
+    rows = [row('a', 'P', 100, 5), row('b', 'P', 100, None), row('c', 'P', 100, 7),
+            row('a', 'Q', 100, 5), row('b', 'Q', 100, 1), row('c', 'Q', 100, 7)]
+    for style in STYLES:
+        c = Case(browser, rows, sm(style=style))
+        try:
+            groups = dict(c.js("""() => Array.from(document.querySelectorAll('.wf-sm-panel')).map(s =>
+                [s.querySelector('.wf-sm-title').__data__.panel.key, s.getAttribute('aria-label')])"""))
+            p, q = groups.get('s:P', ''), groups.get('s:Q', '')
+            g.check(f'{style}: blank measure -> summary "100 to 112 (partial), +12 (partial)"', '100 to 112 (partial), +12 (partial)' in p, p)
+            g.check(f'{style}: complete panel summary carries no partial mark', '(partial)' not in q and '100 to 113, +13' in q, q)
+            marks = c.js("() => Array.from(document.querySelectorAll('.wf-sm-mark')).map(e => e.getAttribute('aria-label')).filter(a => a.includes('(partial)'))")
+            g.check(f'{style}: same " (partial)" wording as the marks', marks and all('(partial)' in m for m in marks), marks[:2])
+        finally:
+            c.close()
+
+
 def f2(browser, g):
     """Codex round 2 #2: the overflow fallback must keep a representable remainder. Five panels open at 0,
     one step each: 1e308, 1e308, -1e308, -1e308, 1e-310, all summed into Other."""
@@ -1262,7 +1281,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('C7 partial in accessible names', c7), ('C8 disclosure wording', c8), ('C9 subnormal tooltip', c9),
           ('D1 quantised bars', d1), ('D2 Style A key', d2), ('D3 HC Style A', d3), ('D4 word wrap', d4),
           ('D9 endpoint labels stay distinct', d9), ('D5 fill the window', d5), ('D6 shared-scale gridlines', d6), ('D7 names and tiny spans', d7),
-          ('D8 opening label room', d8), ('F1 own-scale disclosure', f1), ('F2 small remainder kept', f2)]
+          ('D8 opening label room', d8), ('F1 own-scale disclosure', f1), ('F2 small remainder kept', f2), ('F3 panel summary partial', f3)]
 
 
 def main():

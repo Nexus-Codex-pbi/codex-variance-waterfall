@@ -353,7 +353,10 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
             drawSharedNames(gridEl, bridgeOf(pm), headH + 4 + (subRow ? subLineH + 2 : 0), rowH, gutter, f, p);
         }
         const label = labelText(pm);
-        const summary = pm.status === "ok" ? `${ctx.exact(pm.opening, false)} to ${ctx.exact(pm.closing, false)}${ctx.partialTotals ? PARTIAL : ""}, ${ctx.exact(pm.net, true)}` : statusText(ctx, pm);
+        // The group summary qualifies its totals exactly as the marks do: host-truncated data, a blank
+        // measure in this panel, or an Other step not every summed panel has.
+        const partial = ctx.partialTotals || pm.unusable > 0 || pm.otherPartial ? PARTIAL : "";
+        const summary = pm.status === "ok" ? `${ctx.exact(pm.opening, false)} to ${ctx.exact(pm.closing, false)}${partial}, ${ctx.exact(pm.net, true)}${partial}` : statusText(ctx, pm);
         const section = gridEl.append("section").classed("wf-sm-panel", true)
             .attr("role", "group").attr("aria-label", ctx.text.panelGroup(label, summary)) as unknown as Div;
         const head = section.append("div").classed("wf-sm-head", true).style("height", `${headH}px`);
