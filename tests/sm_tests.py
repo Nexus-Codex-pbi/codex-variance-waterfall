@@ -1050,6 +1050,8 @@ def d3(browser, g):
         g.check('HC: below-opening levels hatched', below and all((b['fill'] or '').startswith('url(#') for b in below), below)
         heads = c.js("() => Array.from(document.querySelectorAll('.wf-sm-net')).map(e => e.textContent)")
         g.check('HC: no triangle glyph before the net change', heads and not any('▲' in h or '▼' in h for h in heads), heads)
+        key = c.js("() => { const k = document.querySelector('.wf-sm-key'); return k ? k.textContent : ''; }")
+        g.check('HC: the key names shapes, not a colour HC cannot show', 'solid bar is the closing' in key and 'colour' not in key, key)
     finally:
         c.close()
 
@@ -1080,6 +1082,29 @@ LEFTOVER_JS = """() => { const root = document.querySelector('.wf-sm'), grid = d
 # Horizontal rows stop growing at this pitch (brief D5: "min(about 36 px, available / rows)"); a short
 # bridge may then leave room below, which is the stated cap, not unshared height.
 MAX_ROW_PITCH = 36
+
+
+ENDPOINTS_JS = """() => Array.from(document.querySelectorAll('svg.wf-sm-plot')).map(svg => {
+  const marks = Array.from(svg.querySelectorAll('.wf-sm-mark')).filter(m => m.__data__.step && (m.__data__.step.kind === 'start' || m.__data__.step.kind === 'end'));
+  return marks.map(m => { const t = m.querySelector('.wf-sm-value'); return [m.__data__.step.kind, m.__data__.step.value, t ? t.textContent : null]; }); })"""
+
+
+def d9(browser, g):
+    """Found by running round 1 (sm-long-labels narrow): the abbreviation fallback printed opening 1,200
+    and closing 1,297 both as "1K" beside a +97 change. Two different endpoints must never read alike."""
+    rows, objects, _ = fx('sm-long-labels')
+    for style in ('verticalBridge', 'horizontalRanked'):
+        for size in ((360, 520), (1024, 560)):
+            objs = json.loads(json.dumps(objects))
+            objs['smallMultiples']['style'] = style
+            c = Case(browser, rows, objs, size=size)
+            try:
+                panels = c.js(ENDPOINTS_JS)
+                bad = [pm for pm in panels if len(pm) == 2 and pm[0][2] and pm[1][2] and pm[0][1] != pm[1][1]
+                       and pm[0][2].replace(' (partial)', '') == pm[1][2].replace(' (partial)', '')]
+                g.check(f'{style} {size[0]}x{size[1]}: different endpoints never print alike ({len(panels)} panels)', panels and not bad, bad[:2])
+            finally:
+                c.close()
 
 
 def d5(browser, g):
@@ -1177,7 +1202,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('C4 narrow endpoint labels', c4), ('C5 waterfall controls', c5), ('C6 owned tooltips', c6),
           ('C7 partial in accessible names', c7), ('C8 disclosure wording', c8), ('C9 subnormal tooltip', c9),
           ('D1 quantised bars', d1), ('D2 Style A key', d2), ('D3 HC Style A', d3), ('D4 word wrap', d4),
-          ('D5 fill the window', d5), ('D6 shared-scale gridlines', d6), ('D7 names and tiny spans', d7),
+          ('D9 endpoint labels stay distinct', d9), ('D5 fill the window', d5), ('D6 shared-scale gridlines', d6), ('D7 names and tiny spans', d7),
           ('D8 opening label room', d8)]
 
 
