@@ -1934,6 +1934,18 @@ def n9(browser, g):
                         shown and all(p['names'] > 0 and p['namesIn'] == p['names'] for p in shown), shown)
         finally:
             c.close()
+        if style == 'baselineBars':
+            # Whole rows fill the box: the plots share the room, so no empty band is left under the card's last line.
+            objs = dict(sm(style=style), sortSettings={'maxCategories': 3})
+            c = Case(browser, guide_rows(('North', 'Volume')), objs, size=(480, 360))
+            try:
+                t = c.js(N9_JS)
+                band = c.js("""() => window.innerHeight - Math.max(...Array.from(document.querySelectorAll('p, .wf-sm-scroll'))
+                  .filter(e => e.matches('.wf-sm-scroll') || !e.closest('.wf-sm-scroll')).map(e => e.getBoundingClientRect().bottom))""")
+                g.check(f'{style} 480x360 Max Categories: the grid scrolls by whole rows', t['scrolls'] and t['cue'] is not None, t)
+                g.check(f'{style} 480x360 Max Categories: no empty band under the last line ({band:.0f} px <= 24)', band <= 24, band)
+            finally:
+                c.close()
         c = Case(browser, allpos_rows(), sm(style=style), size=(1024, 560))
         try:
             t = c.js(N9_JS)

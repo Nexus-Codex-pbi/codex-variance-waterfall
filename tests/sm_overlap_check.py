@@ -97,8 +97,22 @@ JS = r"""(MIN_PLOT_H) => {
     // C's row pitch at the fallback: max(font minimum, floor(MIN_PLOT_H / rows)) (src rowH with plotHeight at its minimum).
     const cRows = Math.max(1, ...plots.map(s => s.querySelectorAll('.wf-sm-hit').length));
     const minPitch = isC ? Math.max(Math.ceil(axis * 1.3) + 2, Math.floor(MIN_PLOT_H / cRows)) : MIN_PLOT_H;
-    const atMin = hits.length > 0 && Math.min(...hits) <= minPitch + 0.5;
     const tall = scroller.scrollHeight > scroller.clientHeight + 0.5;
+    let atMin = hits.length > 0 && Math.min(...hits) <= minPitch + 0.5;
+    if (!isC && tall && hits.length && !atMin) {
+      // A/B: a scrolling grid fills its box with whole rows, so its plots may exceed the minimum. It was still meant
+      // to scroll only if every row at the minimum plot height (plus the gaps) is taller than the box plus the cue.
+      const rows = new Map();
+      plots.forEach(s => { const pnl = s.closest('.wf-sm-panel'), r = pnl.getBoundingClientRect(), k = Math.round(r.top + scroller.scrollTop);
+        const hit = +s.querySelector('.wf-sm-hit').getAttribute('height');
+        rows.set(k, Math.max(rows.get(k) || 0, r.height - hit + MIN_PLOT_H)); });
+      const tops = Array.from(rows.keys()).sort((x, y) => x - y);
+      const gap = parseFloat(getComputedStyle(scroller.querySelector('.wf-sm-grid')).rowGap) || 0;
+      const need = Array.from(rows.values()).reduce((t, h) => t + h, 0) + gap * (tops.length - 1);
+      const cue = root.querySelector('.wf-sm-scroll-cue');
+      const cueSpace = cue ? cue.getBoundingClientRect().height + (parseFloat(getComputedStyle(cue).marginTop) || 0) : 0;
+      atMin = need > scroller.clientHeight + cueSpace + 0.5;
+    }
     if (plots.length && !atMin) {
       if (tall) problems.push('N1 grid taller than its box while meant to fit ' + scroller.scrollHeight + '>' + scroller.clientHeight);
       const vb = view.bottom + 0.5;

@@ -422,11 +422,14 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     if (namesAllRows) {
         grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, rowChrome + namesH);
     }
-    // A scrolling grid pays its cue line (above), and its first row must fit whole: on a card too short for one row
-    // at the minimum plot height the plots shrink to the room left (not below MIN_SCROLL_PLOT_H).
+    // A scrolling grid pays its cue line (above) and fills its box with whole rows: as many as fit at the minimum
+    // plot height (at least one), their plots sharing the room so no band is left empty under the last whole row.
+    // On a card too short for one row at the minimum the plots shrink to the room left (not below MIN_SCROLL_PLOT_H).
     if (grid.scrolls && style !== "horizontalRanked") {
-        const oneRow = availH - rowChrome - (namesEveryRow || namesAllRows ? namesH : 0);
-        if (oneRow < grid.plotHeight) grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, oneRow) });
+        const perRow = rowChrome + (namesEveryRow || namesAllRows ? namesH : 0);
+        const shown = Math.max(1, Math.min(grid.rows, Math.floor((availH + GAP) / (perRow + MIN_PLOT_H + GAP))));
+        const fill = Math.floor((availH - GAP * (shown - 1)) / shown) - perRow;
+        grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, Math.min(MAX_PLOT_H, fill)) });
     }
     const showStepNamesIn = (index: number): boolean => style === "horizontalRanked" ? true
         : !aligned || namesAllRows || lastChartInColumn.get(index % grid.columns) === index;
