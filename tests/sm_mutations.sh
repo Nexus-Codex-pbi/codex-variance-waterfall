@@ -56,7 +56,7 @@ run S4-panel-dropped-from-id G8 src/visual.ts \
 run S5-sumother-no-slot G10 src/multiples.ts \
   'const keep = Math.max(0, settings.maxPanels - 1);' 'const keep = Math.max(0, settings.maxPanels);'
 run S6-escape-always-consumed G15 src/visual.ts \
-  '// Escape is consumed ONLY when it dismisses local state (a tooltip this layer showed).' 'if (e.key === "Escape") e.preventDefault();'
+  'const onEscape = (e: KeyboardEvent) => {' 'const onEscape = (e: KeyboardEvent) => { if (e.key === "Escape") e.preventDefault();'
 run S7-shared-domain-ignored G7 src/multiplesRenderers.ts \
   'const domain = own ? pm.domain : model.sharedDomain;' 'const domain = pm.domain;'
 run S8-sm-segment-notice-removed G11 src/visual.ts \
@@ -72,7 +72,7 @@ run S11-order-first-seen-union C3 src/multiples.ts \
 run S12-rescale-flushes-small-terms F2 src/multiples.ts \
   'for (const t of terms) (Math.abs(t) >= SCALE_EXACT_MIN ? large : small).push(t);' 'for (const t of terms) (Math.abs(t) >= 0 ? large : small).push(t);'
 run S13-own-scale-tag-needs-subline F1 src/multiplesRenderers.ts \
-  'const tagOnly = !showSub && panels.some(pm => independent(pm) && pm.status === "ok");' 'const tagOnly = false;'
+  'const tagOnly = !showSub && panels.some(pm => pm.status === "ok" && (independent(pm) || isPartial(pm)));' 'const tagOnly = false;'
 run S14-footer-unqualified F1 src/visual.ts \
   'keyLines.push(model.panels.some(p => p.isOther && p.status === "ok")' 'keyLines.push(false'
 run S15-summary-ignores-blank-measure F3 src/multiplesRenderers.ts \
