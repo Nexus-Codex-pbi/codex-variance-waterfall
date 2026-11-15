@@ -2180,9 +2180,7 @@ export class Visual implements IVisual {
             palette, fonts, format, notices, keyLines, text, partialTotals: this.hostTruncated,
             showConnectors: wf.connectorLine.value, showEndTotal: wf.showEndTotal.value, quantised: wf.quantisedMode.value,
             endLabel: input.endLabel,
-            compact: (v: number, places: number) => this.smFmt(v, "auto", places),
             exact: (v: number, signed: boolean) => this.smTipNumber(v, signed),
-            decimalPlaces,
             selectable: d => allow && !!this.smIdFor(d),
             ariaLabel: d => this.smAriaLabel(d),
         });

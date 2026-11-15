@@ -62,9 +62,6 @@ export interface SmRenderContext {
     palette: SmPalette;
     fonts: SmFonts;
     format: (v: number) => string;
-    /** Abbreviated form (auto units) with the given places: the explicit fallback for a label too wide. */
-    compact: (v: number, places: number) => string;
-    decimalPlaces: number;
     /** Accessible-text number: the configured format unless it prints a nonzero value as zero (then the
      *  real value), the same rule as the tooltip. */
     exact: (v: number, signed: boolean) => string;
@@ -213,17 +210,12 @@ function signed(format: (v: number) => string, v: number): string {
     return (v > 0 ? "+" : "") + format(v);
 }
 
-/** The first rendering of v that fits maxW: the configured format, then the abbreviated (auto units)
- *  form with the configured places down to none; null when nothing fits (the tooltip keeps the value). */
+/** A total's value label in the header's own format (ctx.format, the form the panel's endpoint sub-line uses)
+ *  when it fits maxW, else null: the label is dropped, never shortened to a coarser number ("2K" under a header
+ *  reading "1.5K" for 1,547). The header and the tooltip keep the value. */
 function fitValue(ctx: SmRenderContext, v: number, isSigned: boolean, suffix: string, maxW: number, size: number, weight: string): string | null {
-    const f = ctx.fonts;
-    const candidates = [ctx.format(v)];
-    for (let places = Math.min(ctx.decimalPlaces, 2); places >= 0; places--) candidates.push(ctx.compact(v, places));
-    for (const c of candidates) {
-        const text = (isSigned && v > 0 ? "+" : "") + c + suffix;
-        if (measureText(text, size, f.family, weight) <= maxW) return text;
-    }
-    return null;
+    const text = (isSigned && v > 0 ? "+" : "") + ctx.format(v) + suffix;
+    return measureText(text, size, ctx.fonts.family, weight) <= maxW ? text : null;
 }
 
 /** Fitted labels for the opening and closing bars. An abbreviation must not print two different

@@ -119,6 +119,8 @@ run S35-narrow-names-never-turn X5 src/multiplesRenderers.ts \
   'const rotNames = !flatNames && bandStep >= Math.ceil(f.axisSize * ROT_NAME_MIN_SLOT);' 'const rotNames = false && bandStep >= Math.ceil(f.axisSize * ROT_NAME_MIN_SLOT);'
 run S36-one-names-row-budgeted N1 src/multiplesRenderers.ts \
   'const nameRows = new Set(Array.from(lastChartInColumn.values()).map(i => Math.floor(i / grid.columns))).size;' 'const nameRows = 1;'
+run S37-total-label-shortened-to-coarser-number N2 src/multiplesRenderers.ts \
+  'return measureText(text, size, ctx.fonts.family, weight) <= maxW ? text : null;' 'return measureText(text, size, ctx.fonts.family, weight) <= maxW ? text : text.replace(/[.,][0-9]+/, "");'
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS_EXIT $fail"

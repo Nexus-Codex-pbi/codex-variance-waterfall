@@ -1763,6 +1763,40 @@ def n1(browser, g):
                 c.close()
 
 
+N2_JS = """() => Array.from(document.querySelectorAll('.wf-sm-panel')).map(p => {
+  const sub = ((p.querySelector('.wf-sm-sub span') || {}).textContent || '').replace(' (partial)', '');
+  const ends = sub.split(' \u2192 ');
+  const labels = Array.from(p.querySelectorAll('.wf-sm-mark')).map(m => { const d = m.__data__, v = m.querySelector('.wf-sm-value');
+    const kind = d.step ? d.step.kind : 'level'; return v ? { kind, text: v.textContent.replace(' (partial)', '') } : null; }).filter(Boolean);
+  return { title: p.querySelector('.wf-sm-title').textContent, open: ends[0], close: ends[1],
+    starts: labels.filter(l => l.kind === 'start').map(l => l.text),
+    closes: labels.filter(l => l.kind === 'end' || l.kind === 'level').map(l => l.text) }; })"""
+ALLPOS_VALS = {pn: [abs(v) for v in vs] for pn, vs in GUIDE_VALS.items()}
+
+
+def allpos_rows():
+    return [row(d, pn, GUIDE_OPENING[pn], v) for pn, vs in ALLPOS_VALS.items() for d, v in zip(GUIDE_DRIVERS, vs)]
+
+
+def n2(browser, g):
+    """Fix round 6 N2: a total's value label fell back to an abbreviated form with fewer places when the header's
+    form did not fit, so at 300x200 North (1,200 to 1,547) printed "1K" and "2K" under a header reading
+    "1.2K → 1.5K". A total's label is now the header's own form or nothing (the header carries it)."""
+    for style in STYLES:
+        for size in ((300, 200), (480, 360), (1024, 560)):
+            c = Case(browser, allpos_rows(), sm(style=style), size=size)
+            try:
+                t = c.js(N2_JS)
+                bad = [(p['title'], p['open'], p['close'], p['starts'], p['closes']) for p in t if p['open']
+                       and (any(x != p['open'] for x in p['starts']) or any(x != p['close'] for x in p['closes']))]
+                g.check(f'{style} {size[0]}x{size[1]}: every total label reads as its header does, or is not drawn', t and not bad, bad)
+                north = next(p for p in t if p['title'] == 'North')
+                g.check(f'{style} {size[0]}x{size[1]}: North never prints "1K" or "2K" (1,200 and 1,547)',
+                        not set(north['starts'] + north['closes']) & {'1K', '2K'} and north['open'] == '1.2K' and north['close'] == '1.5K', north)
+            finally:
+                c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -2169,7 +2203,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('X2 Vertical blank slot mark', x2), ('X3 Horizontal blank slot mark', x3),
           ('X4 Style A closing slot', x4),
           ('X5 names at narrow widths', x5),
-          ('N1 grid fits its box', n1)]
+          ('N1 grid fits its box', n1),
+          ('N2 total labels as precise as the header', n2)]
 
 
 def main():
