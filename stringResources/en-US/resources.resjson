@@ -13,7 +13,7 @@
     "SM_Hint_NoPanel": "Add a field to Panel to draw one bridge per value, or turn Small multiples off in the format pane.",
     "SM_Blank": "(Blank)",
     "SM_Note_Independent": "Independent scales: each panel has its own scale, so compare shapes, not bar lengths.",
-    "SM_Note_Shared": "One shared scale: bar lengths compare across panels.",
+    "SM_Note_Shared": "Shared scale: bar lengths are comparable across panels.",
     "SM_Hint_Overflow": "Raise Max panels in the format pane, or sum the rest into Other when the values add up.",
     "SM_Panel_NoOpening": "No numeric opening balance for this panel.",
     "SM_Panel_Inconsistent": "Start Value differs within this panel, so it has no single opening balance.",
@@ -29,5 +29,12 @@
     "SM_Tip_Partial": "An earlier step has no numeric value; this level is partial",
     "Role_Panel": "Panel",
     "Segment_Notice": "Partial data: more rows exist than this visual received",
-    "Segment_Notice_Panels": "Partial data: more rows exist than this visual received, so panel totals cover only the rows shown."
+    "Segment_Notice_Panels": "Partial data: more rows exist than this visual received, so panel totals cover only the rows received.",
+    "SM_Key_Baseline": "Bars show the running level after each driver; the line is the opening. The last bar is the closing, coloured by its direction from the opening.",
+    "SM_Panel_OtherOrder": "Not summed: the hidden panels list their steps in different orders.",
+    "SM_Panel_TooSmall": "Values are too small to show at this precision.",
+    "SM_Tip_PartialMark": " (partial)",
+    "SM_Tip_Missing": "Some rows in this panel have no numeric value",
+    "SM_Tip_Truncated": "more rows exist than this visual received",
+    "SM_Tip_Covered": "{0} of {1} summed panels have this step"
 }

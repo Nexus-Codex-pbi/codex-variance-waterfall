@@ -145,7 +145,25 @@ export class Visual implements IVisual {
     private smModel: MultiplesModel | null = null;
     private smIds = new Map<string, ISelectionId>();
     private smFormat: (v: number) => string = v => String(v);
+    /** Small multiples only: one update formats the same value many times (header, sub-line, label fit,
+     *  accessible name, Auto-units precision check), and a resize or selection update formats them all
+     *  again. Memoised on everything formatMeasure reads (model format, host locale, units, places,
+     *  value), so a changed format or locale can never return a stale string. The single chart keeps
+     *  calling formatMeasure directly. */
+    private smFmtCache = new Map<string, string>();
+    private smFmt(v: number, units: string, decimals: number): string {
+        const key = `${this.modelFormat}\u0000${this.hostLocale}\u0000${units}|${decimals}|${v}`;
+        let out = this.smFmtCache.get(key);
+        if (out === undefined) {
+            out = this.formatMeasure(v, units, decimals);
+            if (this.smFmtCache.size > 50000) this.smFmtCache.clear();
+            this.smFmtCache.set(key, out);
+        }
+        return out;
+    }
     private smKeyboardTip = false;
+    /** A tooltip this layer showed (pointer or keyboard) is still up: Escape and mark removal dismiss it. */
+    private smTipShown = false;
 
     constructor(options: VisualConstructorOptions) {
 
@@ -1898,6 +1916,8 @@ export class Visual implements IVisual {
             this.attachSmListeners(root);
         }
         const root = this.smRoot;
+        // The marks a shown tooltip describes are about to go: dismiss it with them.
+        this.smHideTip();
         while (root.firstChild) root.removeChild(root.firstChild);
         root.style.left = `${inset}px`;
         root.style.top = `${titleH}px`;
@@ -1910,8 +1930,7 @@ export class Visual implements IVisual {
         if (!this.smRoot) return;
         this.smRemoveListeners.forEach(remove => remove());
         this.smRemoveListeners = [];
-        if (this.smKeyboardTip) this.tooltipService.hide({ isTouchEvent: false, immediately: true });
-        this.smKeyboardTip = false;
+        this.smHideTip();
         this.smRoot.remove();
         this.smRoot = null;
         this.smModel = null;
@@ -1949,7 +1968,7 @@ export class Visual implements IVisual {
         const decimalPlaces = clamp(lbl.decimalPlaces.value ?? 0, 0, 6);
         this.currentDisplayUnits = displayUnits;
         this.currentDecimalPlaces = decimalPlaces;
-        this.smFormat = (v: number) => this.formatMeasure(v, displayUnits, decimalPlaces);
+        this.smFormat = (v: number) => this.smFmt(v, displayUnits, decimalPlaces);
 
         const hc = this.isHighContrast;
         const hcFg = this.colorPalette.foreground.value;
@@ -1968,6 +1987,14 @@ export class Visual implements IVisual {
                 return rule || base;
             },
             soften: (hex: string) => mix(hex, surface, 0.55),
+            // Step value labels ride the single chart's direction law (its own resolver, with the
+            // pane's value colour winning); anchors keep the theme ink.
+            valueInk: (kind) => this.resolveValueFontColor({ key: "", label: "", value: 0, cumStart: 0, cumEnd: 0,
+                type: kind, selectionId: null, categoryIndex: -1 }, lbl.valueFontColor.value.value),
+            gridline: ax.showGridlines.value ? (ax.gridlineColor.value.value === "#e8e2d3"
+                ? (this.theme === "dark" ? "rgba(143,138,184,0.28)" : codex.mode !== "auto" ? surfaceTokens("light").track : "#e8e2d3")
+                : forcedChrome(ax.gridlineColor.value.value, this.theme === "dark" ? "rgba(143,138,184,0.28)" : "#e8e2d3", codex, false)) : null,
+            gridlineWidth: Math.max(0.1, ax.gridlineWidth.value),
         };
         const fontSize = clamp(lbl.fontSize.value || 11, 6, 30);
         const fonts = {
@@ -2004,27 +2031,34 @@ export class Visual implements IVisual {
         if (displayUnits === "auto") {
             // Only abbreviated values (K/M/B) carry extra places; 900 stays "900".
             const withPlaces = (places: number) => (v: number) =>
-                this.formatMeasure(v, "auto", unitScale(v, "auto").divisor > 1 ? places : decimalPlaces);
+                this.smFmt(v, "auto", unitScale(v, "auto").divisor > 1 ? places : decimalPlaces);
             const lies = (fmt: (v: number) => string) => model.panels.some(p => p.status === "ok" && p.net !== 0
                 && fmt(p.opening) === fmt(p.closing));
             let places = decimalPlaces;
             while (lies(withPlaces(places)) && places < Math.min(6, decimalPlaces + 2)) places++;
             const raised = withPlaces(places);
-            if (lies(raised)) this.smFormat = (v: number) => this.formatMeasure(v, "none", decimalPlaces);
+            if (lies(raised)) this.smFormat = (v: number) => this.smFmt(v, "none", decimalPlaces);
             else if (places !== decimalPlaces) this.smFormat = raised;
         }
         const format = this.smFormat;
 
         const edit = this.isEditMode(options);
         const notices: string[] = [];
+        // Quiet footer: the default-state key lines (the top line is for warnings).
+        const keyLines: string[] = [];
         this.hostTruncated = !!options.dataViews?.[0]?.metadata?.segment;
         if (this.hostTruncated) {
-            notices.push(this.smText("Segment_Notice_Panels", "Partial data: more rows exist than this visual received, so panel totals cover only the rows shown."));
+            notices.push(this.smText("Segment_Notice_Panels", "Partial data: more rows exist than this visual received, so panel totals cover only the rows received."));
         }
         if (model.panels.length > 1) {
-            notices.push(settings.independentScales
-                ? this.smText("SM_Note_Independent", "Independent scales: each panel has its own scale, so compare shapes, not bar lengths.")
-                : this.smText("SM_Note_Shared", "One shared scale: bar lengths compare across panels."));
+            if (settings.independentScales) {
+                notices.push(this.smText("SM_Note_Independent", "Independent scales: each panel has its own scale, so compare shapes, not bar lengths."));
+            } else {
+                keyLines.push(this.smText("SM_Note_Shared", "Shared scale: bar lengths are comparable across panels."));
+            }
+        }
+        if (settings.style === "baselineBars") {
+            keyLines.unshift(this.smText("SM_Key_Baseline", "Bars show the running level after each driver; the line is the opening. The last bar is the closing, coloured by its direction from the opening."));
         }
         if (model.omittedPanels > 0) {
             notices.push(`${model.omittedPanels} of ${model.totalPanels} panels not shown (Max panels ${settings.maxPanels}).`);
@@ -2044,6 +2078,9 @@ export class Visual implements IVisual {
             inconsistentOpening: this.smText("SM_Panel_Inconsistent", "Start Value differs within this panel, so it has no single opening balance."),
             overflow: this.smText("SM_Panel_Overflow", "Totals in this panel are too large to draw."),
             otherIncomplete: this.smText("SM_Panel_OtherIncomplete", "Not summed: a hidden panel has no valid opening balance."),
+            otherIncompatible: this.smText("SM_Panel_OtherOrder", "Not summed: the hidden panels list their steps in different orders."),
+            tooSmall: this.smText("SM_Panel_TooSmall", "Values are too small to show at this precision."),
+            closingCaption: (name: string) => `= ${name}`,
             hiddenLevels: (n: number) => `${n} more ${n === 1 ? "step" : "steps"} not drawn; the header shows the full change.`,
             partialPanel: this.smText("SM_Panel_Partial", "Some rows have no numeric value; totals are partial."),
             independentMarker: this.smText("SM_Own_Scale", "own scale"),
@@ -2055,7 +2092,11 @@ export class Visual implements IVisual {
         // The layer's own padding (style/visual.less .wf-sm: 6px 8px 8px) is not drawing room.
         renderMultiples({
             root, width: Math.max(0, width - 16), height: Math.max(0, height - 14), model, settings, barWidthRatio: clamp(wf.barWidth.value, 0.1, 1.0),
-            palette, fonts, format, notices, text, partialTotals: this.hostTruncated,
+            palette, fonts, format, notices, keyLines, text, partialTotals: this.hostTruncated,
+            showConnectors: wf.connectorLine.value, showEndTotal: wf.showEndTotal.value, quantised: wf.quantisedMode.value,
+            endLabel: input.endLabel,
+            compact: (v: number, places: number) => this.smFmt(v, "auto", places),
+            decimalPlaces,
             selectable: d => allow && !!this.smIdFor(d),
             ariaLabel: d => this.smAriaLabel(d),
         });
@@ -2092,27 +2133,54 @@ export class Visual implements IVisual {
         return (v > 0 ? "+" : "") + this.smFormat(v);
     }
 
+    /** Tooltip number: the configured format, unless rounding would print a nonzero value as zero
+     *  (a subnormal reads "+0" on the canvas); then the real value. */
+    private smTipNumber(v: number, signed: boolean): string {
+        const s = signed ? this.smSigned(v) : this.smFormat(v);
+        return v !== 0 && !/[1-9]/.test(s) ? (signed && v > 0 ? "+" : "") + String(v) : s;
+    }
+
     private smTooltipItems(d: SmMarkDatum): VisualTooltipDataItem[] {
-        const f = this.smFormat;
+        const n = (v: number) => this.smTipNumber(v, false);
+        const sgn = (v: number) => this.smTipNumber(v, true);
+        const partialMark = this.smText("SM_Tip_PartialMark", " (partial)");
+        const noteName = this.smText("SM_Tip_Note", "Note");
+        const missing = this.smText("SM_Tip_Missing", "Some rows in this panel have no numeric value");
+        const truncated = this.smText("SM_Tip_Truncated", "more rows exist than this visual received");
+        // Why a total is partial: unusable rows before it, host-truncated data, or both.
+        const reasons = (gap: boolean, total: boolean) => [gap ? missing : "", total && this.hostTruncated ? truncated : ""].filter(Boolean);
         const items: VisualTooltipDataItem[] = [{ displayName: this.smText("SM_Tip_Panel", "Panel"), value: this.smPanelName(d) }];
+        const addNote = (why: string[]) => { if (why.length) items.push({ displayName: noteName, value: why.join("; ") }); };
         if (d.step) {
             const s = d.step;
-            if (s.kind === "start" || s.kind === "end") {
-                items.push({ displayName: s.label, value: f(s.value) });
+            const covered = d.panel.isOther && s.covered > 0 && s.covered < d.panel.otherCount
+                ? this.smText("SM_Tip_Covered", "{0} of {1} summed panels have this step").replace("{0}", String(s.covered)).replace("{1}", String(d.panel.otherCount))
+                : "";
+            if (s.kind === "start") {
+                items.push({ displayName: s.label, value: n(s.value) });
+            } else if (s.kind === "end") {
+                const why = reasons(s.partial, true);
+                items.push({ displayName: s.label, value: n(s.value) + (why.length ? partialMark : "") });
+                addNote(why);
             } else {
-                items.push({ displayName: s.label, value: this.smSigned(s.value) });
-                items.push({ displayName: "Running Total", value: f(s.cumEnd) });
+                const why = reasons(s.partial && !covered, true).concat(covered ? [covered] : []);
+                items.push({ displayName: s.label, value: sgn(s.value) });
+                items.push({ displayName: "Running Total", value: n(s.cumEnd) + (why.length ? partialMark : "") });
                 if (s.kind === "other") items.push({ displayName: this.smText("SM_Tip_Folded", "Steps in Other"), value: String(s.folded) });
+                addNote(why);
             }
         } else if (d.level) {
             const l = d.level;
-            items.push({ displayName: l.label, value: l.level === null ? this.smText("SM_Tip_NoValue", "No numeric value") : f(l.level) });
-            if (l.delta !== null) items.push({ displayName: this.smText("SM_Tip_Change", "Change"), value: this.smSigned(l.delta) });
-            if (l.partial) items.push({ displayName: this.smText("SM_Tip_Note", "Note"), value: this.smText("SM_Tip_Partial", "An earlier step has no numeric value; this level is partial") });
+            const why = l.level === null ? [] : reasons(l.partial, true);
+            items.push({ displayName: l.label, value: l.level === null ? this.smText("SM_Tip_NoValue", "No numeric value") : n(l.level) + (why.length ? partialMark : "") });
+            if (l.delta !== null) items.push({ displayName: this.smText("SM_Tip_Change", "Change"), value: sgn(l.delta) });
+            addNote(why);
         } else if (d.panel.status === "ok") {
-            items.push({ displayName: "Opening", value: f(d.panel.opening) });
-            items.push({ displayName: "Closing", value: f(d.panel.closing) });
-            items.push({ displayName: this.smText("SM_Tip_Change", "Change"), value: this.smSigned(d.panel.net) });
+            const why = reasons(d.panel.unusable > 0, true);
+            items.push({ displayName: "Opening", value: n(d.panel.opening) });
+            items.push({ displayName: "Closing", value: n(d.panel.closing) + (why.length ? partialMark : "") });
+            items.push({ displayName: this.smText("SM_Tip_Change", "Change"), value: sgn(d.panel.net) });
+            addNote(why);
         }
         return items;
     }
@@ -2128,7 +2196,14 @@ export class Visual implements IVisual {
         return datum ? { datum, el, title: el.classList.contains("wf-sm-title") } : null;
     }
 
+    private smHideTip(): void {
+        if (this.smTipShown || this.smKeyboardTip) this.tooltipService.hide({ isTouchEvent: false, immediately: true });
+        this.smTipShown = false;
+        this.smKeyboardTip = false;
+    }
+
     private smShowTip(d: SmMarkDatum, x: number, y: number): void {
+        this.smTipShown = true;
         const id = this.smIdFor(d);
         this.tooltipService.show({
             coordinates: [x, y], isTouchEvent: false,
@@ -2163,12 +2238,16 @@ export class Visual implements IVisual {
             if (hit && !hit.title) {
                 this.smKeyboardTip = false;
                 this.smShowTip(hit.datum, e.clientX, e.clientY);
-            } else if (!this.smKeyboardTip) {
+            } else if (!this.smKeyboardTip && this.smTipShown) {
+                this.smTipShown = false;
                 this.tooltipService.hide({ isTouchEvent: false, immediately: false });
             }
         });
         on("mouseleave", () => {
-            if (!this.smKeyboardTip) this.tooltipService.hide({ isTouchEvent: false, immediately: false });
+            if (!this.smKeyboardTip && this.smTipShown) {
+                this.smTipShown = false;
+                this.tooltipService.hide({ isTouchEvent: false, immediately: false });
+            }
         });
         on("focusin", (e: FocusEvent) => {
             const hit = this.smDatumFrom(e);
@@ -2179,17 +2258,15 @@ export class Visual implements IVisual {
         });
         on("focusout", () => {
             if (!this.smKeyboardTip) return;
-            this.smKeyboardTip = false;
-            this.tooltipService.hide({ isTouchEvent: false, immediately: true });
+            this.smHideTip();
         });
         on("keydown", (e: KeyboardEvent) => {
             const hit = this.smDatumFrom(e);
-            // Escape is consumed ONLY when it dismisses local state (the keyboard tooltip).
+            // Escape is consumed ONLY when it dismisses local state (a tooltip this layer showed).
             if (e.key === "Escape") {
-                if (this.smKeyboardTip) {
+                if (this.smTipShown || this.smKeyboardTip) {
                     e.preventDefault();
-                    this.smKeyboardTip = false;
-                    this.tooltipService.hide({ isTouchEvent: false, immediately: true });
+                    this.smHideTip();
                 }
                 return;
             }
@@ -2287,9 +2364,17 @@ export class Visual implements IVisual {
         const on = sm.enabled.value === true;
         sm.slices.forEach(slice => { slice.visible = on; });
         if (on) {
-            sm.panelSort.visible = String(sm.style.value?.value) !== "horizontalRanked";
+            const style = String(sm.style.value?.value);
+            sm.panelSort.visible = style !== "horizontalRanked";
             fs.waterfallCard.orientation.visible = false;
             fs.sortCard.sortBy.visible = false;
+            // Bars against baseline draws levels, not a bridge: it has no connectors and no separate end
+            // bar (its last bar is the closing). Those controls step aside; their saved values are kept.
+            if (style === "baselineBars") {
+                fs.waterfallCard.connectorLine.visible = false;
+                fs.waterfallCard.connectorColor.visible = false;
+                fs.waterfallCard.showEndTotal.visible = false;
+            }
         }
         return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
     }

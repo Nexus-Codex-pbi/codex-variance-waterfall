@@ -9,12 +9,17 @@
  * the context menu from the bound data, never from a caption or a sorted position.
  *
  * Layout contract (card #1137 decisions): the card is never scrolled sideways; panels keep a minimum
- * plot size and the grid scrolls vertically past it; panel names wrap to two lines; notices wrap and are
- * never truncated; anything that cannot fit (step value labels, then step names) is dropped, never
- * squeezed. High contrast uses only the system foreground/background, no opacity, no glow.
+ * plot size and the grid scrolls vertically past it; leftover height is shared across the rows; panel
+ * names wrap to two lines; notices wrap and are never truncated; anything that cannot fit (step value
+ * labels, then step names) is abbreviated explicitly or dropped, never squeezed or clipped (the full
+ * value stays in the tooltip). High contrast uses only the system foreground/background, no opacity.
+ *
+ * Same product as the single chart: Quantised Bars draws LED blocks, step value labels ride the
+ * direction law, Connector Line and Show End Total are honoured where the look has them.
  */
 
 import * as d3Selection from "d3-selection";
+import * as d3Array from "d3-array";
 import { MultiplesModel, PanelModel, BridgeStep, Level, SmSettings, project, computeGrid, GridLayout } from "./multiples";
 
 type Div = d3Selection.Selection<HTMLDivElement, unknown, null, undefined>;
@@ -29,6 +34,11 @@ export interface SmPalette {
     stepColor: (kind: "positive" | "negative", rowIndex: number) => string;
     /** Soft fill for earlier levels in Style A (a mix toward the surface, never opacity). */
     soften: (hex: string) => string;
+    /** Value-label ink, the single chart's resolver: direction ink for steps, theme ink for totals. */
+    valueInk: (kind: "positive" | "negative" | "total") => string;
+    /** Gridline colour, or null when Show Gridlines is off. */
+    gridline: string | null;
+    gridlineWidth: number;
 }
 
 export interface SmFonts {
@@ -52,11 +62,21 @@ export interface SmRenderContext {
     palette: SmPalette;
     fonts: SmFonts;
     format: (v: number) => string;
-    /** Wrapping notice lines shown above the grid (scale, overflow, partial, host-truncated). */
+    /** Abbreviated form (auto units) with the given places: the explicit fallback for a label too wide. */
+    compact: (v: number, places: number) => string;
+    decimalPlaces: number;
+    /** Wrapping warning lines shown above the grid (overflow, partial, host-truncated, independent scale). */
     notices: string[];
+    /** Quiet key lines under the grid (what Style A draws, the shared-scale default). */
+    keyLines: string[];
+    showConnectors: boolean;
+    showEndTotal: boolean;
+    quantised: boolean;
+    endLabel: string;
     /** Strings for the per-panel states. */
     text: {
         noOpening: string; inconsistentOpening: string; overflow: string; otherIncomplete: string;
+        otherIncompatible: string; tooSmall: string; closingCaption: (name: string) => string;
         hiddenLevels: (n: number) => string; partialPanel: string; independentMarker: string;
         blank: string; otherPanel: (n: number) => string; panelGroup: (label: string, summary: string) => string;
         selectPanel: (label: string) => string;
@@ -73,17 +93,37 @@ const GAP = 12;
 const MIN_PANEL_W = 132;
 const MIN_PLOT_H = 64;
 const MAX_PLOT_H = 360;
+/** Horizontal row pitch ceiling: thicker rows stop reading as one bridge. */
+const MAX_ROW_H = 36;
+/** LED geometry of the single chart (drawQuantisedColumn): 9 px blocks, 3 px gaps. */
+const SEG = 9, SEG_GAP = 3;
+const MIN_LED_SPAN = 3 * SEG + 2 * SEG_GAP;
+
+let hatchSeq = 0;
 
 let canvasCtx: CanvasRenderingContext2D | null = null;
-/** Text width via an offscreen canvas (no layout, no network). */
+const widthCache = new Map<string, number>();
+/** Text width via an offscreen canvas (no layout, no network); memoised per font and text. */
 export function measureText(text: string, size: number, family: string, weight = "400"): number {
+    const font = `${weight} ${size}px ${family}`;
+    const key = `${font}\u0000${text}`;
+    const hit = widthCache.get(key);
+    if (hit !== undefined) return hit;
     if (!canvasCtx) canvasCtx = document.createElement("canvas").getContext("2d");
-    if (!canvasCtx) return text.length * size * 0.6;
-    canvasCtx.font = `${weight} ${size}px ${family}`;
-    return canvasCtx.measureText(text).width;
+    let w: number;
+    if (!canvasCtx) {
+        w = text.length * size * 0.6;
+    } else {
+        if (canvasCtx.font !== font) canvasCtx.font = font;
+        w = canvasCtx.measureText(text).width;
+    }
+    if (widthCache.size > 20000) widthCache.clear();
+    widthCache.set(key, w);
+    return w;
 }
 
-/** Split text into at most two lines that fit `width`; the second line ends in an ellipsis when cut. */
+/** Split text into at most two lines that fit `width`, breaking only between words. A word wider than
+ *  the slot is ellipsized (as the single chart does), never split by characters. */
 export function wrapTwo(text: string, width: number, size: number, family: string, weight = "400"): string[] {
     const fits = (s: string) => measureText(s, size, family, weight) <= width;
     if (fits(text)) return [text];
@@ -96,12 +136,9 @@ export function wrapTwo(text: string, width: number, size: number, family: strin
         line1 = next;
     }
     if (!line1) {
-        // A single word wider than the slot: break it by characters.
-        let cut = text.length;
-        while (cut > 1 && !fits(text.slice(0, cut))) cut--;
-        line1 = text.slice(0, cut);
-        const rest = text.slice(cut);
-        return [line1, ellipsize(rest, width, size, family, weight)].filter(Boolean);
+        // The first word alone is wider than the slot: ellipsize it; the remaining words take line two.
+        line1 = ellipsize(words[0] || text, width, size, family, weight);
+        i = 1;
     }
     const rest = words.slice(i).join(" ");
     return rest ? [line1, ellipsize(rest, width, size, family, weight)].filter(Boolean) : [line1];
@@ -137,8 +174,40 @@ function stepFill(p: SmPalette, step: BridgeStep): string {
     return p.stepColor(step.kind, step.rowIndex);
 }
 
+/** Value-label ink for a bridge step: the direction law for drivers, theme ink for the totals. */
+function stepInk(p: SmPalette, step: BridgeStep): string {
+    if (p.hc) return p.hcFg;
+    if (step.kind === "end") return p.text;
+    if (step.kind === "start") return p.muted;
+    if (step.kind === "zero") return p.muted;
+    const positive = step.kind === "positive" || (step.kind === "other" && step.value >= 0);
+    return p.valueInk(positive ? "positive" : "negative");
+}
+
 function signed(format: (v: number) => string, v: number): string {
     return (v > 0 ? "+" : "") + format(v);
+}
+
+/** The first rendering of v that fits maxW: the configured format, then the abbreviated (auto units)
+ *  form with the configured places down to none; null when nothing fits (the tooltip keeps the value). */
+function fitValue(ctx: SmRenderContext, v: number, isSigned: boolean, suffix: string, maxW: number, size: number, weight: string): string | null {
+    const f = ctx.fonts;
+    const candidates = [ctx.format(v)];
+    for (let places = Math.min(ctx.decimalPlaces, 2); places >= 0; places--) candidates.push(ctx.compact(v, places));
+    for (const c of candidates) {
+        const text = (isSigned && v > 0 ? "+" : "") + c + suffix;
+        if (measureText(text, size, f.family, weight) <= maxW) return text;
+    }
+    return null;
+}
+
+/** Up to two round values inside the domain (zero excluded: it has its own line), the same in every
+ *  panel that shares the domain. */
+function gridValues(domain: [number, number]): number[] {
+    const [lo, hi] = domain;
+    if (!(hi > lo) || !Number.isFinite(hi - lo)) return [];
+    const ticks = d3Array.ticks(lo, hi, 3).filter(t => t !== 0 && t > lo && t < hi);
+    return ticks.length > 2 ? [ticks[Math.floor(ticks.length / 2) - 1], ticks[ticks.length - 1]].filter((t, i, a) => a.indexOf(t) === i) : ticks;
 }
 
 /** A stated configuration state (Panel bound with the mode off, mode on with no Panel, no data): a
@@ -158,18 +227,32 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     root.style("font-family", f.family).style("color", fg(p, p.text))
         .style("--wf-sm-focus", p.hc ? p.hcFg : p.text);
 
-    // ── Notices: wrap, never truncate ───────────────────────────────
+    const subSize = Math.max(11, f.titleSize - 1);  // 11px floor for functional text (impeccable)
+    // ── Notices (top: warnings) and key (bottom: quiet defaults): wrap, never truncate ──
     const notes = root.append("div").classed("wf-sm-notes", true);
     ctx.notices.forEach(line => notes.append("p").classed("wf-sm-note", true).style("color", fg(p, p.muted)).text(line));
+    const key = ctx.keyLines.length ? root.append("div").classed("wf-sm-key", true).style("font-size", `${subSize}px`) : null;
+    if (key) ctx.keyLines.forEach(line => key.append("p").style("color", fg(p, p.muted)).text(line));
+    // One layout read for both: the remaining height is the grid's.
     const notesH = (notes.node() as HTMLDivElement).getBoundingClientRect().height;
+    const keyH = key ? (key.node() as HTMLDivElement).getBoundingClientRect().height : 0;
 
     const scroller = root.append("div").classed("wf-sm-scroll", true);
+    if (key) ctx.root.appendChild(key.node() as HTMLDivElement);
     const availW = Math.max(1, ctx.width);
-    const availH = Math.max(1, ctx.height - notesH - (ctx.notices.length ? 6 : 0));
+    const availH = Math.max(1, ctx.height - notesH - (ctx.notices.length ? 6 : 0) - (key ? keyH + 4 : 0));
 
     const style = ctx.settings.style;
     const panels = model.panels;
     const format = ctx.format;
+    const independent = (pm: PanelModel) => ctx.settings.independentScales || pm.isOther;
+
+    // A panel whose every value rounds to zero at the display precision draws +0 bars on its own scale:
+    // state it instead (the shared scale shows it honestly as near-zero bars).
+    const tooSmall = (pm: PanelModel) => pm.status === "ok" && independent(pm)
+        && pm.bridge.some(b => b.value !== 0) && [pm.opening, pm.closing].concat(pm.bridge.map(b => b.value)).every(v => !/[1-9]/.test(format(v)));
+    const drawable = (pm: PanelModel) => pm.status === "ok" && !tooSmall(pm);
+    const bridgeOf = (pm: PanelModel) => ctx.showEndTotal ? pm.bridge : pm.bridge.filter(b => b.kind !== "end");
 
     // Header geometry shared by every panel so plots line up (and shared scales mean equal pixels).
     const netText = (pm: PanelModel) => pm.status === "ok" ? signed(format, pm.net) : "";
@@ -178,57 +261,75 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
 
     // Provisional grid to learn the panel width, then the real one with the measured chrome.
     const lineH = Math.ceil(f.titleSize * 1.3);
-    const subSize = Math.max(11, f.titleSize - 1);  // 11px floor for functional text (impeccable)
     const subLineH = Math.ceil(subSize * 1.35);
     const axisLineH = Math.ceil(f.axisSize * 1.25);
     let grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, lineH * 2 + subLineH);
     const titleW = grid.panelWidth - netW - 8;
     const titleLines = panels.some(pm => measureText(labelText(pm), f.titleSize, f.family, "600") > titleW) ? 2 : 1;
     const subText = (pm: PanelModel) => pm.status === "ok" ? `${format(pm.opening)} → ${format(pm.closing)}${ctx.partialTotals ? PARTIAL : ""}` : "";
-    const showSub = panels.every(pm => measureText(subText(pm) + (ctx.settings.independentScales ? `  ${ctx.text.independentMarker}` : ""), subSize, f.family) <= grid.panelWidth);
+    const showSub = panels.every(pm => measureText(subText(pm) + (independent(pm) ? `  ${ctx.text.independentMarker}` : ""), subSize, f.family) <= grid.panelWidth);
     const headH = titleLines * lineH;
 
-    // Step-name rows (A and B draw names under the bars; C draws them beside the rows).
+    // Step-name rows (A and B draw names under the bars; C draws them beside the rows). With aligned
+    // steps the names are drawn once per column, under the LAST panel in it that draws a chart.
     const aligned = model.aligned;
-    const showStepNamesIn = (index: number): boolean => style === "horizontalRanked" ? true
-        : !aligned || index + grid.columns >= panels.length;
+    const lastChartInColumn = new Map<number, number>();
     const stepLabelSet = (pm: PanelModel): string[] => style === "baselineBars"
         ? pm.levels.slice(0, pm.levels.length - pm.hiddenLevels).map(l => l.label)
-        : pm.bridge.map(b => b.label);
-    const maxItems = Math.max(1, ...panels.map(pm => style === "baselineBars" ? pm.levels.length - pm.hiddenLevels : pm.bridge.length));
+        : bridgeOf(pm).map(b => b.label);
+    const maxItems = Math.max(1, ...panels.map(pm => style === "baselineBars" ? pm.levels.length - pm.hiddenLevels : bridgeOf(pm).length));
     const bandStep = grid.panelWidth / maxItems;
     const nameLines = style === "horizontalRanked" ? 0
-        : panels.some(pm => stepLabelSet(pm).some(t => measureText(t, f.axisSize, f.family) > bandStep - 2)) ? 2 : 1;
+        : style === "baselineBars" ? 2
+            : panels.some(pm => stepLabelSet(pm).some(t => measureText(t, f.axisSize, f.family) > bandStep - 2)) ? 2 : 1;
     // A name column narrower than ~3.5 characters reads as fragments ("Vol u..."): drop names instead.
     const namesFit = style === "horizontalRanked" || bandStep >= Math.max(24, f.axisSize * 3.5);
     const namesH = namesFit ? nameLines * axisLineH + 4 : 0;
-    const footNeeded = panels.some(pm => pm.status === "ok" && (pm.hiddenLevels > 0 || pm.unusable > 0 || pm.otherPartial));
-    const chrome = headH + 4 + (showSub ? subLineH + 2 : 0) + (namesFit && style !== "horizontalRanked" ? namesH : 0) + (footNeeded ? subLineH * 2 : 0);
-    grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, chrome);
+    const footNeeded = panels.some(pm => drawable(pm) && (pm.hiddenLevels > 0 || pm.unusable > 0 || pm.otherPartial));
+    const rowChrome = headH + 4 + (showSub ? subLineH + 2 : 0) + (footNeeded ? subLineH * 2 : 0);
+    const namesEveryRow = style !== "horizontalRanked" && namesFit && !aligned;
+    grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H,
+        rowChrome + (namesEveryRow ? namesH : 0));
+    // Share the leftover height: aligned names cost ONE names row in total, not one per grid row.
+    if (style !== "horizontalRanked" && namesFit && aligned) {
+        const free = Math.floor((availH - GAP * (grid.rows - 1) - grid.rows * rowChrome - namesH) / grid.rows);
+        grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_PLOT_H, Math.min(MAX_PLOT_H, free)), scrolls: free < MIN_PLOT_H });
+    }
+    panels.forEach((pm, index) => { if (drawable(pm)) lastChartInColumn.set(index % grid.columns, index); });
+    const showStepNamesIn = (index: number): boolean => style === "horizontalRanked" ? true
+        : !aligned || lastChartInColumn.get(index % grid.columns) === index;
 
-    // Style C: one row height for every panel; a shared step-name column when the steps align.
-    const cRows = Math.max(1, ...panels.map(pm => pm.bridge.length));
-    const rowH = Math.max(Math.ceil(f.axisSize * 1.3) + 2, Math.min(28, Math.floor(grid.plotHeight / cRows)));
+    // Style C: one row pitch for every panel, sharing the leftover height up to MAX_ROW_H.
+    const cRows = Math.max(1, ...panels.map(pm => bridgeOf(pm).length));
+    const cFree = Math.floor((availH - GAP * (grid.rows - 1)) / grid.rows) - rowChrome;
+    const rowH = Math.max(Math.ceil(f.axisSize * 1.3) + 2, Math.min(MAX_ROW_H, Math.floor(Math.max(grid.plotHeight, cFree) / cRows)));
     const cLabelW = style === "horizontalRanked"
-        ? Math.min(grid.panelWidth * 0.38, 6 + Math.max(0, ...panels.map(pm => Math.max(0, ...pm.bridge.map(b => measureText(b.label, f.axisSize, f.family))))))
+        ? Math.min(grid.panelWidth * 0.38, 6 + Math.max(0, ...panels.map(pm => Math.max(0, ...bridgeOf(pm).map(b => measureText(b.label, f.axisSize, f.family))))))
         : 0;
     const sharedNames = style === "horizontalRanked" && aligned && grid.columns > 1;
     const gutter = sharedNames ? Math.ceil(cLabelW) : 0;
-    if (sharedNames) grid = computeGrid(availW - gutter - GAP, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, chrome);
+    if (sharedNames) grid = computeGrid(availW - gutter - GAP, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, rowChrome);
 
     const gridEl = scroller.append("div").classed("wf-sm-grid", true)
         .style("grid-template-columns", (sharedNames ? `${gutter}px ` : "") + `repeat(${grid.columns}, minmax(0, 1fr))`)
         .style("column-gap", `${GAP}px`).style("row-gap", `${GAP}px`);
 
-    // Value-label room reserved identically in every panel (equal plot geometry across the grid).
-    const totalLabelW = Math.max(0, ...panels.filter(pm => pm.status === "ok")
-        .map(pm => Math.max(measureText(format(pm.opening), f.valueSize, f.family, f.valueWeight),
-            measureText(format(pm.closing) + (ctx.partialTotals ? PARTIAL : ""), f.valueSize, f.family, "700"))));
+    // Style C total-label room, reserved identically in every panel and CAPPED so the track keeps most
+    // of the panel: a label that does not fit is abbreviated or dropped, it never pushes the track.
+    const trackRoom = grid.panelWidth - (sharedNames ? 0 : Math.ceil(cLabelW));
+    const totalCap = Math.max(0, Math.floor(trackRoom * 0.25) - 6);
+    const cValueSize = Math.min(f.valueSize, rowH - 2);
+    const endText = (pm: PanelModel, v: number, end: boolean) =>
+        fitValue(ctx, v, false, end && ctx.partialTotals ? PARTIAL : "", totalCap, cValueSize, end ? "700" : f.valueWeight);
+    const totalLabelW = style !== "horizontalRanked" ? 0 : Math.max(0, ...panels.filter(drawable)
+        .map(pm => Math.max(...[endText(pm, pm.opening, false), endText(pm, pm.closing, true)]
+            .map((t, i) => t ? measureText(t, cValueSize, f.family, i ? "700" : f.valueWeight) : 0))));
+    const sharedGrid = gridValues(model.sharedDomain);
 
     let marks = 0;
     panels.forEach((pm, index) => {
         if (sharedNames && index % grid.columns === 0) {
-            drawSharedNames(gridEl, pm, headH + 4 + (showSub ? subLineH + 2 : 0), rowH, gutter, f, p);
+            drawSharedNames(gridEl, bridgeOf(pm), headH + 4 + (showSub ? subLineH + 2 : 0), rowH, gutter, f, p);
         }
         const label = labelText(pm);
         const summary = pm.status === "ok" ? `${format(pm.opening)} to ${format(pm.closing)}${ctx.partialTotals ? PARTIAL : ""}, ${signed(format, pm.net)}` : statusText(ctx, pm);
@@ -245,31 +346,34 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         } else {
             title.attr("disabled", "").attr("aria-disabled", "true").datum(titleDatum);
         }
+        // The sign carries direction; high contrast adds no glyph.
         head.append("span").classed("wf-sm-net", true)
             .style("font-size", `${f.titleSize}px`).style("line-height", `${lineH}px`)
             .style("color", pm.status === "ok" ? fg(p, pm.net > 0 ? p.positive : pm.net < 0 ? p.negative : p.muted) : fg(p, p.muted))
-            .text((p.hc && pm.status === "ok" && pm.net !== 0 ? (pm.net > 0 ? "▲ " : "▼ ") : "") + netText(pm));
+            .text(netText(pm));
         if (showSub) {
             const sub = section.append("div").classed("wf-sm-sub", true).style("font-size", `${subSize}px`).style("line-height", `${subLineH}px`).style("color", fg(p, p.muted));
             sub.append("span").text(subText(pm));
-            if (ctx.settings.independentScales && pm.status === "ok") {
+            if (independent(pm) && pm.status === "ok") {
                 sub.append("span").classed("wf-sm-own-scale", true).style("color", fg(p, p.text)).text(ctx.text.independentMarker);
             }
         }
-        if (pm.status !== "ok") {
+        if (!drawable(pm)) {
             section.append("div").classed("wf-sm-state", true)
                 .style("min-height", `${grid.plotHeight}px`).style("color", fg(p, p.muted)).style("border-color", fg(p, p.track))
-                .text(statusText(ctx, pm));
+                .text(pm.status === "ok" ? ctx.text.tooSmall : statusText(ctx, pm));
             return;
         }
-        const domain = ctx.settings.independentScales ? pm.domain : model.sharedDomain;
+        const own = independent(pm);
+        const domain = own ? pm.domain : model.sharedDomain;
+        const gridAt = own ? [] : sharedGrid;
         const names = namesFit && showStepNamesIn(index);
         if (style === "horizontalRanked") {
-            marks += drawHorizontal(ctx, section, pm, grid.panelWidth, rowH, sharedNames ? 0 : Math.ceil(cLabelW), totalLabelW, domain);
+            marks += drawHorizontal(ctx, section, pm, bridgeOf(pm), grid.panelWidth, rowH, sharedNames ? 0 : Math.ceil(cLabelW), totalLabelW, totalCap, domain, gridAt);
         } else if (style === "baselineBars") {
-            marks += drawBaseline(ctx, section, pm, grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems);
+            marks += drawBaseline(ctx, section, pm, grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt);
         } else {
-            marks += drawVertical(ctx, section, pm, grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems);
+            marks += drawVertical(ctx, section, pm, bridgeOf(pm), grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt);
         }
         const feet: string[] = [];
         if (style === "baselineBars" && pm.hiddenLevels > 0) feet.push(ctx.text.hiddenLevels(pm.hiddenLevels));
@@ -293,6 +397,7 @@ function statusText(ctx: SmRenderContext, pm: PanelModel): string {
         case "noOpening": return ctx.text.noOpening;
         case "inconsistentOpening": return ctx.text.inconsistentOpening;
         case "otherIncomplete": return ctx.text.otherIncomplete;
+        case "otherIncompatible": return ctx.text.otherIncompatible;
         case "overflow": return ctx.text.overflow;
         default: return "";
     }
@@ -316,78 +421,142 @@ function markGroup(ctx: SmRenderContext, parent: G | Svg, datum: SmMarkDatum, hi
     return g;
 }
 
-function drawNames(svg: Svg, labels: string[], centers: number[], y: number, step: number, lines: number, ctx: SmRenderContext): void {
-    const f = ctx.fonts, p = ctx.palette;
-    const lineH = Math.ceil(f.axisSize * 1.25);
-    labels.forEach((text, i) => {
-        const parts = lines > 1 ? wrapTwo(text, step - 2, f.axisSize, f.family) : [ellipsize(text, step - 2, f.axisSize, f.family, "400")];
-        const t = svg.append("text").classed("wf-sm-name", true)
-            .attr("x", centers[i]).attr("y", y).attr("text-anchor", "middle")
-            .attr("font-size", `${f.axisSize}px`).attr("fill", fg(p, p.muted));
-        parts.forEach((part, k) => t.append("tspan").attr("x", centers[i]).attr("dy", k === 0 ? `${f.axisSize}` : `${lineH}`).text(part));
-        t.append("title").text(text);
+/** A bar: LED blocks (the single chart's Quantised Bars) when it is at least three blocks long, solid
+ *  below that so hairline steps stay visible. The `.wf-sm-bar` element carries the bar's extent and its
+ *  fill/stroke; LED blocks inherit them. */
+function drawBar(ctx: SmRenderContext, g: G, orient: "v" | "h", x: number, y: number, w: number, h: number, fill: string, rx: number): d3Selection.Selection<SVGElement, unknown, null, undefined> {
+    const span = orient === "v" ? h : w;
+    if (!ctx.quantised || span < MIN_LED_SPAN) {
+        return g.append("rect").classed("wf-sm-bar", true).attr("x", x).attr("y", y).attr("width", w).attr("height", h)
+            .attr("rx", rx).attr("fill", fill) as unknown as d3Selection.Selection<SVGElement, unknown, null, undefined>;
+    }
+    const bar = g.append("g").classed("wf-sm-bar wf-sm-quantised", true)
+        .attr("x", x).attr("y", y).attr("width", w).attr("height", h).attr("fill", fill);
+    const n = Math.max(1, Math.floor((span + SEG_GAP) / (SEG + SEG_GAP)));
+    const segLen = (span - (n - 1) * SEG_GAP) / n;
+    for (let k = 0; k < n; k++) {
+        const off = k * (segLen + SEG_GAP);
+        const led = bar.append("rect").classed("wf-sm-led", true).attr("rx", Math.min(2, rx + 1)).attr("ry", Math.min(2, rx + 1));
+        if (orient === "v") led.attr("x", x).attr("y", y + off).attr("width", w).attr("height", segLen);
+        else led.attr("x", x + off).attr("y", y).attr("width", segLen).attr("height", h);
+    }
+    return bar as unknown as d3Selection.Selection<SVGElement, unknown, null, undefined>;
+}
+
+function drawGridlines(ctx: SmRenderContext, svg: Svg, values: number[], orient: "v" | "h", pos: (v: number) => number, from: number, to: number): void {
+    const p = ctx.palette;
+    if (!p.gridline && !p.hc) return;
+    if (p.hc && !p.gridline) return;
+    values.forEach(v => {
+        const c = pos(v);
+        const line = svg.append("line").classed("wf-sm-gridline", true).attr("data-value", String(v))
+            .attr("stroke", p.hc ? p.hcFg : (p.gridline as string)).attr("stroke-width", p.gridlineWidth)
+            .attr("stroke-dasharray", p.hc ? "1 3" : null).style("pointer-events", "none");
+        if (orient === "v") line.attr("x1", from).attr("x2", to).attr("y1", c).attr("y2", c);
+        else line.attr("x1", c).attr("x2", c).attr("y1", from).attr("y2", to);
     });
 }
 
+function drawNames(svg: Svg, labels: string[][], centers: number[], y: number, step: number, lines: number, ctx: SmRenderContext, titles: string[]): void {
+    const f = ctx.fonts, p = ctx.palette;
+    const lineH = Math.ceil(f.axisSize * 1.25);
+    labels.forEach((parts, i) => {
+        const t = svg.append("text").classed("wf-sm-name", true)
+            .attr("x", centers[i]).attr("y", y).attr("text-anchor", "middle")
+            .attr("font-size", `${f.axisSize}px`).attr("fill", fg(p, p.muted));
+        parts.slice(0, Math.max(1, lines)).forEach((part, k) => t.append("tspan").attr("x", centers[i]).attr("dy", k === 0 ? `${f.axisSize}` : `${lineH}`).text(part));
+        t.append("title").text(titles[i]);
+    });
+}
+
+function nameParts(text: string, step: number, lines: number, ctx: SmRenderContext): string[] {
+    const f = ctx.fonts;
+    return lines > 1 ? wrapTwo(text, step - 2, f.axisSize, f.family) : [ellipsize(text, step - 2, f.axisSize, f.family, "400")];
+}
+
 /** Style B: the vertical bridge in a panel box. */
-function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, width: number, plotH: number, namesH: number, nameLines: number, domain: [number, number], slots: number): number {
+function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items: BridgeStep[], width: number, plotH: number, namesH: number, nameLines: number,
+    domain: [number, number], slots: number, gridAt: number[]): number {
     const p = ctx.palette, f = ctx.fonts, format = ctx.format;
     const svg = plotSvg(section, width, plotH + namesH);
     const top = f.valueSize + 6, bottom = plotH - (domain[0] < 0 ? f.valueSize + 6 : 2);
     const y = (v: number) => project(v, domain[0], domain[1], bottom, top);
-    const items = pm.bridge;
     const step = width / Math.max(slots, items.length);
     const barW = Math.max(2, step * ctx.barWidthRatio);
     const x = (i: number) => i * step + (step - barW) / 2;
+    drawGridlines(ctx, svg, gridAt, "v", y, 0, width);
     if (domain[0] < 0 && domain[1] > 0) {
         svg.append("line").classed("wf-sm-zero", true).attr("x1", 0).attr("x2", width).attr("y1", y(0)).attr("y2", y(0))
             .attr("stroke", fg(p, p.track)).attr("stroke-width", 1);
     }
-    for (let i = 0; i < items.length - 1; i++) {
-        const ly = y(items[i].cumEnd);
-        svg.append("line").classed("wf-sm-connector", true)
-            .attr("x1", x(i) + barW).attr("x2", x(i + 1)).attr("y1", ly).attr("y2", ly)
-            .attr("stroke", fg(p, p.connector)).attr("stroke-width", 1.5).attr("opacity", p.hc ? 1 : 0.55);
+    if (ctx.showConnectors) {
+        for (let i = 0; i < items.length - 1; i++) {
+            const ly = y(items[i].cumEnd);
+            svg.append("line").classed("wf-sm-connector", true)
+                .attr("x1", x(i) + barW).attr("x2", x(i + 1)).attr("y1", ly).attr("y2", ly)
+                .attr("stroke", fg(p, p.connector)).attr("stroke-width", 1.5).attr("opacity", p.hc ? 1 : 0.55);
+        }
     }
-    const stepLabels = items.map(b => b.kind === "end" ? format(b.value) + (ctx.partialTotals ? PARTIAL : "")
-        : b.kind === "start" ? format(b.value) : signed(format, b.value));
-    // Driver labels show all-or-none (a partial set reads as a pattern); anchors are judged on their own.
-    const stepLabelsFit = stepLabels.every((t, i) => items[i].kind === "start" || items[i].kind === "end"
-        || measureText(t, f.valueSize, f.family, f.valueWeight) <= step - 2);
-    items.forEach((b, i) => {
+    const suffix = (b: BridgeStep) => b.kind === "end" && ctx.partialTotals ? PARTIAL : "";
+    const isTotal = (b: BridgeStep) => b.kind === "start" || b.kind === "end";
+    // Driver labels show all-or-none (a partial set reads as a pattern), each inside its own slot.
+    const driverTexts = items.map(b => isTotal(b) ? null : signed(format, b.value));
+    const stepLabelsFit = items.every((b, i) => isTotal(b) || measureText(driverTexts[i] as string, f.valueSize, f.family, f.valueWeight) <= step - 2);
+    const geo = items.map(b => {
         const y0 = y(b.cumStart), y1 = y(b.cumEnd);
-        const yt = Math.min(y0, y1), h = Math.max(b.kind === "zero" ? 0 : 1, Math.abs(y1 - y0));
+        return { yt: Math.min(y0, y1), h: Math.max(b.kind === "zero" ? 0 : 1, Math.abs(y1 - y0)) };
+    });
+    items.forEach((b, i) => {
+        const { yt, h } = geo[i];
         const g = markGroup(ctx, svg, { panel: pm, step: b }, [i * step, 0, step, plotH]);
         if (b.kind === "zero") {
-            g.append("line").classed("wf-sm-bar wf-sm-flat", true).attr("x1", x(i)).attr("x2", x(i) + barW).attr("y1", y1).attr("y2", y1)
+            g.append("line").classed("wf-sm-bar wf-sm-flat", true).attr("x1", x(i)).attr("x2", x(i) + barW).attr("y1", yt).attr("y2", yt)
                 .attr("stroke", fg(p, p.muted)).attr("stroke-width", 2);
         } else {
-            g.append("rect").classed("wf-sm-bar", true).attr("x", x(i)).attr("y", yt).attr("width", barW).attr("height", h)
-                .attr("rx", Math.min(2, barW / 4)).attr("fill", stepFill(p, b));
+            const bar = drawBar(ctx, g, "v", x(i), yt, barW, h, stepFill(p, b), Math.min(2, barW / 4));
+            if (b.partial && !isTotal(b)) bar.classed("wf-sm-partial", true).attr("stroke", fg(p, p.text)).attr("stroke-width", 1).attr("stroke-dasharray", "3 2");
         }
-        const isTotal = b.kind === "start" || b.kind === "end";
-        const labelW = measureText(stepLabels[i], f.valueSize, f.family, f.valueWeight);
-        // A total may borrow a little of its neighbours' room only when they draw no labels of their own.
-        if (isTotal ? labelW <= (stepLabelsFit ? step - 2 : step + Math.min(step, 12)) : stepLabelsFit) {
-            // Below the bar unless that would cross into the step-name rows; then above it.
+        // Totals: inside their own slot, abbreviated when needed; a wider label may borrow its neighbour's
+        // room only when lifted clear of the neighbour's bar. Drivers: all-or-none inside the slot.
+        let text: string | null = null;
+        let lift = 0;
+        if (isTotal(b)) {
+            text = fitValue(ctx, b.value, false, suffix(b), step - 2, f.valueSize, b.kind === "end" ? "700" : f.valueWeight);
+            if (!text && !stepLabelsFit) {
+                const full = format(b.value) + suffix(b);
+                const w = measureText(full, f.valueSize, f.family, b.kind === "end" ? "700" : f.valueWeight);
+                if (w <= step + Math.min(step, 12)) {
+                    const n = i === 0 ? 1 : i === items.length - 1 ? i - 1 : -1;
+                    if (n >= 0) { lift = Math.min(yt, geo[n].yt); text = full; }
+                }
+            }
+        } else if (stepLabelsFit) {
+            text = driverTexts[i];
+        }
+        if (text) {
+            const labelW = measureText(text, f.valueSize, f.family, b.kind === "end" ? "700" : f.valueWeight);
             const fitsBelow = yt + h + f.valueSize + 2 <= plotH;
-            const above = b.cumEnd >= b.cumStart || isTotal && b.cumEnd >= 0 || !fitsBelow;
+            const above = lift > 0 || b.cumEnd >= b.cumStart || isTotal(b) && b.cumEnd >= 0 || !fitsBelow;
+            const ly = above ? (lift > 0 ? lift : yt) - 4 : yt + h + f.valueSize + 2;
+            if (above && ly < f.valueSize) return;   // no room above the neighbour: drop, never overlap
             const [lx, anchor] = keepInside(x(i) + barW / 2, labelW, width);
             g.append("text").classed("wf-sm-value", true)
-                .attr("x", lx).attr("y", above ? Math.max(f.valueSize, yt - 4) : yt + h + f.valueSize + 2)
+                .attr("x", lx).attr("y", ly)
                 .attr("text-anchor", anchor).attr("font-size", `${f.valueSize}px`)
                 .style("font-weight", b.kind === "end" ? "700" : f.valueWeight).style("font-feature-settings", "\"tnum\"")
-                .attr("fill", fg(p, b.kind === "end" ? p.text : p.muted)).text(stepLabels[i]);
+                .attr("fill", stepInk(p, b)).text(text);
         }
     });
-    if (namesH) drawNames(svg, items.map(b => b.label), items.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx);
+    if (namesH) {
+        drawNames(svg, items.map(b => nameParts(b.label, step, nameLines, ctx)), items.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, items.map(b => b.label));
+    }
     return items.length;
 }
 
 /** Style C: the horizontal bridge in a panel box (panels arrive ranked by net change). */
-function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, width: number, rowH: number, labelW: number, totalLabelW: number, domain: [number, number]): number {
+function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, items: BridgeStep[], width: number, rowH: number, labelW: number,
+    totalLabelW: number, totalCap: number, domain: [number, number], gridAt: number[]): number {
     const p = ctx.palette, f = ctx.fonts, format = ctx.format;
-    const items = pm.bridge;
     const height = items.length * rowH;
     const svg = plotSvg(section, width, height);
     const pad = totalLabelW + 6;
@@ -395,14 +564,18 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, widt
     const x = (v: number) => project(v, domain[0], domain[1], left, right);
     const barH = Math.max(3, rowH * ctx.barWidthRatio);
     const yOf = (i: number) => i * rowH + (rowH - barH) / 2;
+    drawGridlines(ctx, svg, gridAt, "h", x, 0, height);
     svg.append("line").classed("wf-sm-axis", true).attr("x1", x(0)).attr("x2", x(0)).attr("y1", 0).attr("y2", height)
         .attr("stroke", fg(p, p.track)).attr("stroke-width", 1);
-    for (let i = 0; i < items.length - 1; i++) {
-        const lx = x(items[i].cumEnd);
-        svg.append("line").classed("wf-sm-connector", true)
-            .attr("x1", lx).attr("x2", lx).attr("y1", yOf(i) + barH).attr("y2", yOf(i + 1))
-            .attr("stroke", fg(p, p.connector)).attr("stroke-width", 1.5).attr("opacity", p.hc ? 1 : 0.55);
+    if (ctx.showConnectors) {
+        for (let i = 0; i < items.length - 1; i++) {
+            const lx = x(items[i].cumEnd);
+            svg.append("line").classed("wf-sm-connector", true)
+                .attr("x1", lx).attr("x2", lx).attr("y1", yOf(i) + barH).attr("y2", yOf(i + 1))
+                .attr("stroke", fg(p, p.connector)).attr("stroke-width", 1.5).attr("opacity", p.hc ? 1 : 0.55);
+        }
     }
+    const valueSize = Math.min(f.valueSize, rowH - 2);
     items.forEach((b, i) => {
         const x0 = x(b.cumStart), x1 = x(b.cumEnd);
         const xl = Math.min(x0, x1), w = Math.abs(x1 - x0);
@@ -417,31 +590,34 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, widt
             g.append("line").classed("wf-sm-bar wf-sm-flat", true).attr("x1", x1).attr("x2", x1).attr("y1", yOf(i)).attr("y2", yOf(i) + barH)
                 .attr("stroke", fg(p, p.muted)).attr("stroke-width", 2);
         } else {
-            g.append("rect").classed("wf-sm-bar", true).attr("x", xl).attr("y", yOf(i)).attr("width", Math.max(1, w)).attr("height", barH)
-                .attr("rx", Math.min(2, barH / 4)).attr("fill", stepFill(p, b));
+            const bar = drawBar(ctx, g, "h", xl, yOf(i), Math.max(1, w), barH, stepFill(p, b), Math.min(2, barH / 4));
+            if (b.partial && b.kind !== "start" && b.kind !== "end") bar.classed("wf-sm-partial", true).attr("stroke", fg(p, p.text)).attr("stroke-width", 1).attr("stroke-dasharray", "3 2");
         }
         if (b.kind === "start" || b.kind === "end") {
-            const leftSide = b.cumEnd < 0;
-            g.append("text").classed("wf-sm-value", true)
-                .attr("x", leftSide ? Math.min(x0, x1) - 4 : Math.max(x0, x1) + 4).attr("y", i * rowH + rowH / 2)
-                .attr("text-anchor", leftSide ? "end" : "start").attr("dominant-baseline", "central")
-                .attr("font-size", `${Math.min(f.valueSize, rowH - 2)}px`).style("font-weight", b.kind === "end" ? "700" : f.valueWeight)
-                .style("font-feature-settings", "\"tnum\"").attr("fill", fg(p, b.kind === "end" ? p.text : p.muted))
-                .text(format(b.value) + (b.kind === "end" && ctx.partialTotals ? PARTIAL : ""));
+            const end = b.kind === "end";
+            const text = fitValue(ctx, b.value, false, end && ctx.partialTotals ? PARTIAL : "", Math.min(totalCap, Math.max(totalLabelW, 0)), valueSize, end ? "700" : f.valueWeight);
+            if (text) {
+                const leftSide = b.cumEnd < 0;
+                g.append("text").classed("wf-sm-value", true)
+                    .attr("x", leftSide ? Math.min(x0, x1) - 4 : Math.max(x0, x1) + 4).attr("y", i * rowH + rowH / 2)
+                    .attr("text-anchor", leftSide ? "end" : "start").attr("dominant-baseline", "central")
+                    .attr("font-size", `${valueSize}px`).style("font-weight", end ? "700" : f.valueWeight)
+                    .style("font-feature-settings", "\"tnum\"").attr("fill", stepInk(p, b)).text(text);
+            }
         } else {
             // Signed step value beside the bar (right of it, else left of it, else dropped): carries the
             // direction in words, which high contrast's single ink cannot carry in colour.
             const label = signed(format, b.value);
             const size = Math.min(f.axisSize, rowH - 2);
-            const w = measureText(label, size, f.family);
+            const lw = measureText(label, size, f.family);
             const hi = Math.max(x0, x1), lo = Math.min(x0, x1);
-            const side = hi + 4 + w <= width ? "right" : lo - 4 - w >= labelW ? "left" : null;
+            const side = hi + 4 + lw <= width ? "right" : lo - 4 - lw >= labelW ? "left" : null;
             if (side) {
                 g.append("text").classed("wf-sm-value wf-sm-step-value", true)
                     .attr("x", side === "right" ? hi + 4 : lo - 4).attr("y", i * rowH + rowH / 2)
                     .attr("text-anchor", side === "right" ? "start" : "end").attr("dominant-baseline", "central")
                     .attr("font-size", `${size}px`).style("font-feature-settings", "\"tnum\"")
-                    .attr("fill", fg(p, p.muted)).text(label);
+                    .attr("fill", stepInk(p, b)).text(label);
             }
         }
     });
@@ -449,10 +625,10 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, widt
 }
 
 /** Style C shared step names: one column per grid row when every panel's steps align. */
-function drawSharedNames(gridEl: Div, pm: PanelModel, offset: number, rowH: number, width: number, f: SmFonts, p: SmPalette): void {
+function drawSharedNames(gridEl: Div, items: BridgeStep[], offset: number, rowH: number, width: number, f: SmFonts, p: SmPalette): void {
     const cell = gridEl.append("div").classed("wf-sm-names", true).attr("aria-hidden", "true");
-    const svg = cell.append("svg").attr("width", width).attr("height", offset + pm.bridge.length * rowH);
-    pm.bridge.forEach((b, i) => {
+    const svg = cell.append("svg").attr("width", width).attr("height", offset + items.length * rowH);
+    items.forEach((b, i) => {
         const t = svg.append("text").classed("wf-sm-name", true).attr("x", width - 4).attr("y", offset + i * rowH + rowH / 2)
             .attr("text-anchor", "end").attr("dominant-baseline", "central").attr("font-size", `${f.axisSize}px`)
             .attr("fill", fg(p, p.muted)).text(ellipsize(b.label, width - 6, f.axisSize, f.family, "400"));
@@ -460,8 +636,11 @@ function drawSharedNames(gridEl: Div, pm: PanelModel, offset: number, rowH: numb
     });
 }
 
-/** Style A: reconstructed levels as zero-based bars against the opening baseline. */
-function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width: number, plotH: number, namesH: number, nameLines: number, domain: [number, number], slots: number): number {
+/** Style A: reconstructed levels as zero-based bars against the opening baseline (approved drawing:
+ *  earlier levels neutral, the closing bar in its direction colour from the opening, the opening as a
+ *  line). High contrast: closing solid, levels outlined, below-opening levels hatched. */
+function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width: number, plotH: number, namesH: number, nameLines: number,
+    domain: [number, number], slots: number, gridAt: number[]): number {
     const p = ctx.palette, f = ctx.fonts, format = ctx.format;
     const svg = plotSvg(section, width, plotH + namesH);
     const top = f.valueSize + 6, bottom = plotH - (domain[0] < 0 ? f.valueSize + 6 : 2);
@@ -471,11 +650,22 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
     const barW = Math.max(2, step * ctx.barWidthRatio);
     const x = (i: number) => i * step + (step - barW) / 2;
     const zeroY = y(0);
+    drawGridlines(ctx, svg, gridAt, "v", y, 0, width);
     if (domain[0] < 0 && domain[1] > 0) {
         svg.append("line").classed("wf-sm-zero", true).attr("x1", 0).attr("x2", width).attr("y1", zeroY).attr("y2", zeroY)
             .attr("stroke", fg(p, p.track)).attr("stroke-width", 1);
     }
+    let hatch: string | null = null;
+    if (p.hc && shown.some(l => l.level !== null && l.level < pm.opening)) {
+        hatch = `wf-sm-hatch-${++hatchSeq}`;
+        const pattern = svg.append("defs").append("pattern").attr("id", hatch).attr("patternUnits", "userSpaceOnUse")
+            .attr("width", 6).attr("height", 6).attr("patternTransform", "rotate(45)");
+        pattern.append("rect").attr("width", 6).attr("height", 6).attr("fill", p.hcBg);
+        pattern.append("line").attr("x1", 0).attr("y1", 0).attr("x2", 0).attr("y2", 6).attr("stroke", p.hcFg).attr("stroke-width", 2);
+    }
     const lastDrawn = shown.reduce((last, l, i) => l.level !== null ? i : last, -1);
+    // The last drawn bar IS the closing only when no level is hidden behind the bounded prefix.
+    const closingIndex = pm.hiddenLevels === 0 ? lastDrawn : -1;
     shown.forEach((l, i) => {
         const g = markGroup(ctx, svg, { panel: pm, level: l }, [i * step, 0, step, plotH]);
         if (l.level === null) {
@@ -484,26 +674,36 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
                 .attr("stroke", fg(p, p.muted)).attr("stroke-width", 1.5).attr("stroke-dasharray", "3 2");
             return;
         }
-        const above = l.level >= pm.opening;
-        const base = p.hc ? p.hcFg : (above ? p.positive : p.negative);
-        const fill = p.hc ? (l.partial ? p.hcBg : p.hcFg) : (i === lastDrawn ? base : p.soften(base));
+        const closing = i === closingIndex;
+        const direction = l.level > pm.opening ? p.positive : l.level < pm.opening ? p.negative : p.total;
+        const fill = p.hc ? (closing ? p.hcFg : l.level < pm.opening && hatch ? `url(#${hatch})` : p.hcBg)
+            : (closing ? direction : p.soften(p.muted));
         const y0 = zeroY, y1 = y(l.level);
-        const rect = g.append("rect").classed("wf-sm-bar", true).attr("x", x(i)).attr("y", Math.min(y0, y1)).attr("width", barW)
-            .attr("height", Math.max(1, Math.abs(y1 - y0))).attr("rx", Math.min(2, barW / 4)).attr("fill", fill);
-        if (l.partial) rect.classed("wf-sm-partial", true).attr("stroke", p.hc ? p.hcFg : base).attr("stroke-width", 1.5).attr("stroke-dasharray", p.hc ? null : "3 2");
+        const bar = drawBar(ctx, g, "v", x(i), Math.min(y0, y1), barW, Math.max(1, Math.abs(y1 - y0)), fill, Math.min(2, barW / 4));
+        if (p.hc && !closing) bar.attr("stroke", p.hcFg).attr("stroke-width", 1.5);
+        if (l.partial) bar.classed("wf-sm-partial", true).attr("stroke", p.hc ? p.hcFg : direction).attr("stroke-width", 1.5).attr("stroke-dasharray", "3 2");
         if (i === lastDrawn) {
-            const text = format(l.level) + (ctx.partialTotals ? PARTIAL : "");
-            const [lx, anchor] = keepInside(x(i) + barW / 2, measureText(text, f.valueSize, f.family, "700"), width);
-            g.append("text").classed("wf-sm-value", true).attr("x", lx)
-                .attr("y", l.level >= 0 ? Math.min(y0, y1) - 4 : Math.max(y0, y1) + f.valueSize + 2)
-                .attr("text-anchor", anchor).attr("font-size", `${f.valueSize}px`).style("font-weight", "700")
-                .style("font-feature-settings", "\"tnum\"").attr("fill", fg(p, p.text)).text(text);
+            const text = fitValue(ctx, l.level, false, ctx.partialTotals ? PARTIAL : "", width, f.valueSize, "700");
+            if (text) {
+                const [lx, anchor] = keepInside(x(i) + barW / 2, measureText(text, f.valueSize, f.family, "700"), width);
+                g.append("text").classed("wf-sm-value", true).attr("x", lx)
+                    .attr("y", l.level >= 0 ? Math.max(f.valueSize, Math.min(y0, y1) - 4) : Math.max(y0, y1) + f.valueSize + 2)
+                    .attr("text-anchor", anchor).attr("font-size", `${f.valueSize}px`).style("font-weight", "700")
+                    .style("font-feature-settings", "\"tnum\"").attr("fill", fg(p, p.text)).text(text);
+            }
         }
     });
     const by = y(pm.opening);
     svg.append("line").classed("wf-sm-baseline", true).attr("x1", 0).attr("x2", width).attr("y1", by).attr("y2", by)
         .attr("stroke", fg(p, p.baseline)).attr("stroke-width", 1.5).attr("stroke-dasharray", p.hc ? "6 3" : null)
         .style("pointer-events", "none");
-    if (namesH) drawNames(svg, shown.map(l => l.label), shown.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx);
+    if (namesH) {
+        // The closing bar is captioned "<driver>" over "= <closing name>", so its value never reads as
+        // the last driver's own value.
+        const parts = shown.map((l, i) => i === closingIndex
+            ? [ellipsize(l.label, step - 2, f.axisSize, f.family, "400"), ellipsize(ctx.text.closingCaption(ctx.endLabel), step - 2, f.axisSize, f.family, "400")]
+            : nameParts(l.label, step, nameLines, ctx));
+        drawNames(svg, parts, shown.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, shown.map(l => l.label));
+    }
     return shown.length;
 }
