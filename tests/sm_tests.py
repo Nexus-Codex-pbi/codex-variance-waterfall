@@ -241,7 +241,7 @@ def g3(browser, g):
             g.check(f'{style} zero is a usable step', [b['kind'] for b in p['bridge']] == ['start', 'zero', 'positive', 'positive', 'end'],
                     [b['kind'] for b in p['bridge']])
             g.check(f'{style} numeric text policy: "7" is 7 (closing literal 112)', p['closing'] == 112, p['closing'])
-            g.check(f'{style} notice', '7 rows omitted - no numeric value; totals are partial' in c.text())
+            g.check(f'{style} notice', '7 rows omitted: no numeric value, so totals are partial.' in c.text())
             g.check(f'{style} levels: 7 gaps', sum(1 for lv in p['levels'] if lv['level'] is None) == 7)
             g.check(f'{style} later levels flagged partial', all(lv['partial'] for lv in p['levels'][1:]))
         finally:
@@ -1417,6 +1417,34 @@ def v1(browser, g):
                 c.close()
 
 
+def v2(browser, g):
+    """Fix round 4 V2: the rows-omitted notice is a sentence like the other notices (colon, comma, full stop), in
+    its singular and plural forms, in every style. The single chart's own category notice is legacy and keeps its
+    wording (checked so the change cannot bleed into it)."""
+    A = [row('Jan', 'A', 10, 50), row('Feb', 'A', 10, 60)]
+    cases = [
+        ('one', A + [row('Jan', 'B', 10, 1), row('Feb', 'B', 10, None)], '1 row omitted: no numeric value, so totals are partial.'),
+        ('two', A + [row('Jan', 'B', 10, None), row('Feb', 'B', 10, None), row('Mar', 'B', 10, 3)],
+         '2 rows omitted: no numeric value, so totals are partial.'),
+    ]
+    for label, rows_, want in cases:
+        for style in STYLES:
+            c = Case(browser, rows_, sm(style=style))
+            try:
+                notes = c.js("() => Array.from(document.querySelectorAll('.wf-sm-note')).map(e => e.textContent)")
+                g.check(f'{style} {label}: notice is the sentence "{want}"', want in notes and not any(' - ' in n for n in notes), notes)
+            finally:
+                c.close()
+    plain = [{'category': 'a', 'start': 100, 'variance': 5}, {'category': 'b', 'start': 100, 'variance': None},
+             {'category': 'c', 'start': 100, 'variance': 7}]
+    c = Case(browser, plain, {})
+    try:
+        t = c.js("() => document.body.textContent")
+        g.check('single chart: legacy notice wording unchanged', '1 category omitted - no numeric value; totals are partial' in t, t[:200])
+    finally:
+        c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1818,7 +1846,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('R3 omitted rows behind drawn totals', r3), ('R6 negative zero', r6),
           ('R5 one partial form', r5), ('R8 alike panel names', r8),
           ('R7 key yields to the grid', r7), ('R4 Escape order', r4),
-          ('V1 strings from resources', v1)]
+          ('V1 strings from resources', v1), ('V2 omitted-rows sentence', v2)]
 
 
 def main():

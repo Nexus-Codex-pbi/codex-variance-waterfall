@@ -2137,8 +2137,8 @@ export class Visual implements IVisual {
         }
         if (model.unusableRows > 0) {
             const n = model.unusableRows;
-            notices.push(n === 1 ? this.smText("SM_Note_Omitted_One", "1 row omitted - no numeric value; totals are partial")
-                : this.smFill("SM_Note_Omitted", "{0} rows omitted - no numeric value; totals are partial", n));
+            notices.push(n === 1 ? this.smText("SM_Note_Omitted_One", "1 row omitted: no numeric value, so totals are partial.")
+                : this.smFill("SM_Note_Omitted", "{0} rows omitted: no numeric value, so totals are partial.", n));
         }
 
         const allow = this.host.allowInteractions !== false;
