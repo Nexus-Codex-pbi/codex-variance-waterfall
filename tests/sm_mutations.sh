@@ -120,11 +120,13 @@ run S35-narrow-names-never-turn X5 src/multiplesRenderers.ts \
 run S36-one-names-row-budgeted N1 src/multiplesRenderers.ts \
   'const nameRows = new Set(Array.from(lastChartInColumn.values()).map(i => Math.floor(i / grid.columns))).size;' 'const nameRows = 1;'
 run S37-total-label-shortened-to-coarser-number N2 src/multiplesRenderers.ts \
-  'return measureText(text, size, ctx.fonts.family, weight) <= maxW ? text : null;' 'return measureText(text, size, ctx.fonts.family, weight) <= maxW ? text : text.replace(/[.,][0-9]+/, "");'
+  'if (measureText(text, size, ctx.fonts.family, weight) <= maxW) return text;' 'if (measureText(text, size, ctx.fonts.family, weight) <= maxW) return text; else if (text === number) return text.replace(/[.,][0-9]+/, "");'
 run S38-hidden-steps-keep-last-level-as-closing N3 src/multiplesRenderers.ts \
   'const closingSlot = style === "baselineBars" && panels.some(pm => pm.status === "ok" && (pm.hiddenLevels > 0' 'const closingSlot = style === "baselineBars" && panels.some(pm => pm.status === "ok" && (pm.hiddenLevels < 0'
 run S39-baseline-blank-mark-back-on-the-axis N4 src/multiplesRenderers.ts \
   'drawGapMark(ctx, g, "v", y(run), x(i), barW, { min: 0, max: width });' 'drawGapMark(ctx, g, "v", zeroY, x(i), barW, { min: 0, max: width });'
+run S40-partial-suffix-pushes-the-number-out N5 src/multiplesRenderers.ts \
+  'for (const text of suffix ? [number + suffix, number] : [number]) {' 'for (const text of [number + suffix]) {'
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS_EXIT $fail"

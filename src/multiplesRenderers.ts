@@ -212,10 +212,14 @@ function signed(format: (v: number) => string, v: number): string {
 
 /** A total's value label in the header's own format (ctx.format, the form the panel's endpoint sub-line uses)
  *  when it fits maxW, else null: the label is dropped, never shortened to a coarser number ("2K" under a header
- *  reading "1.5K" for 1,547). The header and the tooltip keep the value. */
+ *  reading "1.5K" for 1,547). The header and the tooltip keep the value. A suffix (" (partial)") gives way
+ *  first: the number without it, since the header's marker and the panel note already say so. */
 function fitValue(ctx: SmRenderContext, v: number, isSigned: boolean, suffix: string, maxW: number, size: number, weight: string): string | null {
-    const text = (isSigned && v > 0 ? "+" : "") + ctx.format(v) + suffix;
-    return measureText(text, size, ctx.fonts.family, weight) <= maxW ? text : null;
+    const number = (isSigned && v > 0 ? "+" : "") + ctx.format(v);
+    for (const text of suffix ? [number + suffix, number] : [number]) {
+        if (measureText(text, size, ctx.fonts.family, weight) <= maxW) return text;
+    }
+    return null;
 }
 
 /** Fitted labels for the opening and closing bars. An abbreviation must not print two different

@@ -1864,6 +1864,43 @@ def n4(browser, g):
                 c.close()
 
 
+def other_rows():
+    """Eight panels, four drivers; with maxPanels 6 the last three are summed into Other, and Hobart lacks FX, so
+    Other's totals are partial (coverage)."""
+    names = ['Sydney', 'Melbourne', 'Brisbane', 'Perth', 'Adelaide', 'Canberra', 'Darwin', 'Hobart']
+    out = []
+    for k, pn in enumerate(names):
+        for j, d in enumerate(GUIDE_DRIVERS):
+            if pn == 'Hobart' and d == 'FX':
+                continue
+            out.append(row(d, pn, 4200 - k * 380, (37 * (k + 1) * (j + 2)) % 290 - 120))
+    return out
+
+
+N5_JS = """() => { const p = Array.from(document.querySelectorAll('.wf-sm-panel')).find(s => /^Other/.test(s.querySelector('.wf-sm-title').textContent));
+  if (!p) return null;
+  const sub = ((p.querySelector('.wf-sm-sub span') || {}).textContent || '');
+  const end = Array.from(p.querySelectorAll('.wf-sm-mark')).find(m => m.__data__.step && m.__data__.step.kind === 'end');
+  const v = end && end.querySelector('.wf-sm-value');
+  return { title: p.querySelector('.wf-sm-title').textContent, sub, label: v ? v.textContent : null }; }"""
+
+
+def n5(browser, g):
+    """Fix round 6 N5: the " (partial)" suffix could push a summed Other's closing label out entirely (in the
+    Vertical bridge at every size the guide rendered). The number is kept: when the number with its suffix does
+    not fit, the suffix is dropped first (the header's "(partial)" and the panel note already say so)."""
+    for style in ('verticalBridge', 'horizontalRanked'):
+        c = Case(browser, other_rows(), sm(style=style, maxPanels=6, columns=3, panelOverflow='sumOther'), size=(1024, 560))
+        try:
+            t = c.js(N5_JS)
+            close = t and t['sub'].replace(' (partial)', '').split(' \u2192 ')[-1]
+            g.check(f'{style} 1024x560: Other is summed with partial totals', t and t['title'].startswith('Other') and t['sub'].endswith('(partial)'), t)
+            g.check(f'{style} 1024x560: Other keeps its closing number ({close})',
+                    t and t['label'] in (close, close + ' (partial)'), t)
+        finally:
+            c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -2273,7 +2310,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('N1 grid fits its box', n1),
           ('N2 total labels as precise as the header', n2),
           ('N3 Style A hidden steps keep the closing true', n3),
-          ('N4 Style A blank slot mark', n4)]
+          ('N4 Style A blank slot mark', n4),
+          ('N5 Other keeps its closing number', n5)]
 
 
 def main():
