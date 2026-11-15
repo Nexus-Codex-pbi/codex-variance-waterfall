@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Can the Small multiples tests fail? Each line below injects ONE plausible defect into the product source
+# and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
+# on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
+# exactly once, or a group that still passes is a FAILURE of this script. Each file is restored with
+# `git checkout -- <file>`; src must be clean before and after.
+#   bash tests/sm_mutations.sh        exit 0 = every mutation caught, 1 = a mutation survived, 2 = setup error
+set -u
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/.." && pwd)"
+cd "$REPO"
+export VW_OUT="${VW_OUT:-/tmp/vw-multiples-harness/sm-mutations}"
+mkdir -p "$VW_OUT"
+[ -z "$(git status --porcelain -- src)" ] || { echo "SM_MUTATIONS: REFUSE src is not clean"; exit 2; }
+fail=0
+build() { node "$HERE/build.cjs" > "$VW_OUT/build.log" 2>&1 || { tail -5 "$VW_OUT/build.log"; return 1; }; }
+mutate() {  # file anchor replacement
+  local n; n=$(grep -cF -- "$2" "$1")
+  if [ "$n" != "1" ]; then echo "  anchor matched $n times in $1 (need exactly 1): $2"; return 1; fi
+  python3 - "$1" "$2" "$3" <<'PY'
+import sys
+p, a, r = sys.argv[1:4]
+s = open(p).read()
+assert s.count(a) == 1
+open(p, 'w').write(s.replace(a, r))
+PY
+}
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9"
+build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
+out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
+echo "$out" | grep -E "^GROUP|^SM_TESTS"
+[ $rc -eq 0 ] || { echo "SM_MUTATIONS: CONTROL FAILED (exit $rc): the groups must pass on clean source"; exit 2; }
+run() {  # name group file anchor replacement
+  local name="$1" group="$2" file="$3"
+  if ! mutate "$file" "$4" "$5"; then echo "MUTATION $name: NOT INJECTED"; fail=1; return; fi
+  if ! build; then git checkout -- "$file"; echo "MUTATION $name: BUILD ERROR"; fail=1; return; fi
+  out=$(python3 "$HERE/sm_tests.py" --groups "$group"); rc=$?
+  git checkout -- "$file"
+  local line; line=$(echo "$out" | grep -E "^GROUP" | head -1)
+  case $rc in
+    1) echo "MUTATION $name: CAUGHT by $group ($line)"
+       echo "$out" | grep -E "^  FAIL" | head -1 | cut -c1-200 ;;
+    0) echo "MUTATION $name: SURVIVED $group ($line)"; fail=1 ;;
+    *) echo "MUTATION $name: HARNESS ERROR (exit $rc)"; echo "$out" | tail -3; fail=1 ;;
+  esac
+  [ -z "$(git status --porcelain -- src)" ] || { echo "MUTATION $name: src not clean after revert"; fail=1; }
+}
+run S1-no-compensation G6 src/multiples.ts \
+  'const value = sum + c;' 'const value = sum;'
+run S2-typed-key G12 src/multiples.ts \
+  'if (typeof value === "number") return `n:${' 'if (typeof value === "number") return `s:${'
+run S3-locale-order S9 src/multiples.ts \
+  'return a < b ? -1 : a > b ? 1 : 0;' 'return a.localeCompare(b);'
+run S4-panel-dropped-from-id G8 src/visual.ts \
+  ': builder.withCategory(catCol, row).withCategory(panelCol, row).createSelectionId();' ': builder.withCategory(catCol, row).createSelectionId();'
+run S5-sumother-no-slot G10 src/multiples.ts \
+  'const keep = Math.max(0, settings.maxPanels - 1);' 'const keep = Math.max(0, settings.maxPanels);'
+run S6-escape-always-consumed G15 src/visual.ts \
+  '// Escape is consumed ONLY when it dismisses local state (the keyboard tooltip).' 'if (e.key === "Escape") e.preventDefault();'
+run S7-shared-domain-ignored G7 src/multiplesRenderers.ts \
+  'const domain = ctx.settings.independentScales ? pm.domain : model.sharedDomain;' 'const domain = pm.domain;'
+run S8-sm-segment-notice-removed G11 src/visual.ts \
+  'notices.push(this.smText("Segment_Notice_Panels",' 'void (this.smText("Segment_Notice_Panels",'
+build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
+[ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
+echo "SM_MUTATIONS_EXIT $fail"
+exit $fail
