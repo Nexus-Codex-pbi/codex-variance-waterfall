@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (forty-three) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (forty-four) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once, or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -133,6 +133,8 @@ run S42-cut-flat-names-never-turn N8 src/multiplesRenderers.ts \
   'const turnWhole = flatCut && longestTurned <= f.axisSize * ROT_NAME_BUDGET' 'const turnWhole = false && flatCut && longestTurned <= f.axisSize * ROT_NAME_BUDGET'
 run S43-scrolling-rows-left-at-the-minimum-height N9 src/multiplesRenderers.ts \
   'grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, Math.min(MAX_PLOT_H, fill)) });' 'grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, Math.min(MIN_PLOT_H, fill)) });'
+run S44-bridge-rows-reserve-a-hidden-steps-footer N8 src/multiplesRenderers.ts \
+  '((style === "baselineBars" && pm.hiddenLevels > 0) || pm.otherCoverage)' '(pm.hiddenLevels > 0 || pm.otherCoverage)'
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS_EXIT $fail"

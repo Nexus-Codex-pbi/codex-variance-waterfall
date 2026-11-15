@@ -377,7 +377,8 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     });
     // Panel footers: hidden levels (A) and an Other whose summed panels lack a step. Blank rows are stated
     // once, by the grid notice with their count, plus the "(partial)" marks: never again per panel.
-    const footNeeded = panels.some(pm => drawable(pm) && (pm.hiddenLevels > 0 || pm.otherCoverage));
+    // (Only Bars against baseline draws a hidden-steps footer, so only it reserves the lines for one.)
+    const footNeeded = panels.some(pm => drawable(pm) && ((style === "baselineBars" && pm.hiddenLevels > 0) || pm.otherCoverage));
     const rowChrome = headH + 4 + (subRow ? subLineH + 2 : 0) + (footNeeded ? subLineH * 2 : 0);
     // Turning costs name height: it is taken only when the grid still fits with it (or did not fit flat either).
     const fitsWith = (nH: number): boolean => {

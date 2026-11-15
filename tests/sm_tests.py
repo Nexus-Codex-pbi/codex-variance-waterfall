@@ -1979,6 +1979,19 @@ def n8(browser, g):
                 g.check(f'{style} 480x360: every name fits flat here, so they stay flat', names and not any(n['turned'] for n in names), names[:3])
         finally:
             c.close()
+        if style == 'verticalBridge':
+            # Max Categories in the Vertical bridge draws no footer (only Bars against baseline states hidden steps):
+            # its rows must not reserve footer lines, which left an empty band and kept "Forec..." flat.
+            objs = dict(sm(style=style), sortSettings={'maxCategories': 3})
+            c = Case(browser, guide_rows(('North', 'Volume')), objs, size=(480, 360))
+            try:
+                names = [n for pm in c.js(N8_JS) for n in pm['names']]
+                band = c.js("""() => document.querySelector('.wf-sm-scroll').getBoundingClientRect().bottom
+                  - document.querySelector('.wf-sm-grid').getBoundingClientRect().bottom""")
+                g.check(f'{style} 480x360 Max Categories: no name ellipsized', names and not any('\u2026' in n['text'] for n in names), names[:3])
+                g.check(f'{style} 480x360 Max Categories: no empty band under the grid ({band:.0f} px <= 24)', band <= 24, band)
+            finally:
+                c.close()
         c = Case(browser, guide_rows(('North', 'Volume')), sm(style=style, columns=2), size=(1024, 560))
         try:
             names = [n for pm in c.js(N8_JS) for n in pm['names']]
