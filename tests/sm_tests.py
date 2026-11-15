@@ -1942,6 +1942,40 @@ def n9(browser, g):
             c.close()
 
 
+N8_JS = """() => Array.from(document.querySelectorAll('.wf-sm-panel')).map(s => ({
+    title: s.querySelector('.wf-sm-title').textContent,
+    names: Array.from(s.querySelectorAll('.wf-sm-name')).map(t => ({
+      text: Array.from(t.childNodes).filter(n => n.nodeType === 3 || n.nodeName === 'tspan').map(n => n.textContent).join(' '),
+      full: (t.querySelector('title') || {}).textContent || '', turned: t.classList.contains('wf-sm-name-rot') })) }))"""
+
+
+def n8(browser, g):
+    """Fix round 6 N8: at 480x360 in a two-column grid the flat opening name read "Forec..." while turned names
+    would show it whole. The X5 rule now also turns names when a flat name (the opening and closing included)
+    would be ellipsized and every name fits whole turned; names that fit flat stay flat."""
+    for style in ('verticalBridge', 'baselineBars'):
+        c = Case(browser, guide_rows(('North', 'Volume')), sm(style=style, columns=2), size=(480, 360))
+        try:
+            t = c.js(N8_JS)
+            names = [n for pm in t for n in pm['names']]
+            g.check(f'{style} 480x360: step names are drawn', len(names) > 0, t)
+            cut = [n for n in names if '\u2026' in n['text']]
+            g.check(f'{style} 480x360: no name ellipsized (the opening "Forecast" whole)', not cut, cut)
+            if style == 'verticalBridge':
+                g.check(f'{style} 480x360: the names are turned (flat, "Forecast" did not fit)', names and all(n['turned'] for n in names), names[:3])
+            else:
+                g.check(f'{style} 480x360: every name fits flat here, so they stay flat', names and not any(n['turned'] for n in names), names[:3])
+        finally:
+            c.close()
+        c = Case(browser, guide_rows(('North', 'Volume')), sm(style=style, columns=2), size=(1024, 560))
+        try:
+            names = [n for pm in c.js(N8_JS) for n in pm['names']]
+            g.check(f'{style} 1024x560: names that fit flat stay flat and whole',
+                    names and not any(n['turned'] for n in names) and not any('\u2026' in n['text'] for n in names), names[:3])
+        finally:
+            c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -2353,7 +2387,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('N3 Style A hidden steps keep the closing true', n3),
           ('N4 Style A blank slot mark', n4),
           ('N5 Other keeps its closing number', n5),
-          ('N9 small cards scroll by whole panels', n9)]
+          ('N9 small cards scroll by whole panels', n9),
+          ('N8 names turn rather than ellipsize', n8)]
 
 
 def main():

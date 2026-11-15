@@ -361,14 +361,38 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // A name column narrower than ~3.5 characters reads as fragments ("Vol u..."): the names turn -90 degrees
     // instead, one line each, ellipsized to a length budget, down to a column one and a half lines wide.
     // Narrower than that no name is drawn and the key says where they are (each mark's tooltip names its step).
-    const flatNames = style === "horizontalRanked" || bandStep >= Math.max(24, f.axisSize * 3.5);
-    const rotNames = !flatNames && bandStep >= Math.ceil(f.axisSize * ROT_NAME_MIN_SLOT);
-    const longestName = !rotNames ? 0 : Math.max(0, ...panels.map(pm => {
+    // Columns wide enough for flat names still turn them when a flat name (the opening and closing included) would
+    // be ellipsized and every name fits whole turned ("Forec..." read worse than a turned "Forecast").
+    const longestTurned = Math.max(0, ...panels.map(pm => {
         const labels = stepLabelSet(pm);
         const caption = style === "baselineBars" && !ownClosing(pm) && labels.length
             ? [`${labels[labels.length - 1]} ${ctx.text.closingCaption(ctx.endLabel)}`] : [];
         return Math.max(0, ...labels.concat(caption).map(t => measureText(t, f.axisSize, f.family)));
     }));
+    const flatCut = style !== "horizontalRanked" && panels.some(pm => {
+        const labels = stepLabelSet(pm);
+        const caption = style === "baselineBars" && !ownClosing(pm) && labels.length ? [ctx.text.closingCaption(ctx.endLabel)] : [];
+        return labels.some(t => nameParts(t, bandStep, nameLines, ctx).join(" ") !== t.split(/\s+/).filter(Boolean).join(" "))
+            || caption.some(t => measureText(t, f.axisSize, f.family) > bandStep - 2);
+    });
+    // Panel footers: hidden levels (A) and an Other whose summed panels lack a step. Blank rows are stated
+    // once, by the grid notice with their count, plus the "(partial)" marks: never again per panel.
+    const footNeeded = panels.some(pm => drawable(pm) && (pm.hiddenLevels > 0 || pm.otherCoverage));
+    const rowChrome = headH + 4 + (subRow ? subLineH + 2 : 0) + (footNeeded ? subLineH * 2 : 0);
+    // Turning costs name height: it is taken only when the grid still fits with it (or did not fit flat either).
+    const fitsWith = (nH: number): boolean => {
+        const g0 = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, rowChrome + (aligned ? 0 : nH));
+        if (!aligned) return !g0.scrolls;
+        const last = new Map<number, number>();
+        panels.forEach((pm, i) => { if (drawable(pm)) last.set(i % g0.columns, i); });
+        const nr = new Set(Array.from(last.values()).map(i => Math.floor(i / g0.columns))).size;
+        return Math.floor((availH - GAP * (g0.rows - 1) - g0.rows * rowChrome - nr * nH) / g0.rows) >= MIN_PLOT_H;
+    };
+    const turnWhole = flatCut && longestTurned <= f.axisSize * ROT_NAME_BUDGET
+        && (fitsWith(Math.ceil(longestTurned) + 6) || !fitsWith(nameLines * axisLineH + 4));
+    const flatNames = style === "horizontalRanked" || (bandStep >= Math.max(24, f.axisSize * 3.5) && !turnWhole);
+    const rotNames = !flatNames && bandStep >= Math.ceil(f.axisSize * ROT_NAME_MIN_SLOT);
+    const longestName = rotNames ? longestTurned : 0;
     const rot = rotNames ? Math.ceil(Math.min(f.axisSize * ROT_NAME_BUDGET, longestName)) : 0;
     const namesFit = flatNames || rotNames;
     const namesH = rotNames ? rot + 6 : namesFit ? nameLines * axisLineH + 4 : 0;
@@ -379,10 +403,6 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         k.append("p").classed("wf-sm-key-names", true).style("color", fg(p, p.muted)).text(ctx.text.namesInTooltip);
         availH = Math.max(1, Math.floor(availH - ((k.node() as HTMLDivElement).getBoundingClientRect().height - before)));
     }
-    // Panel footers: hidden levels (A) and an Other whose summed panels lack a step. Blank rows are stated
-    // once, by the grid notice with their count, plus the "(partial)" marks: never again per panel.
-    const footNeeded = panels.some(pm => drawable(pm) && (pm.hiddenLevels > 0 || pm.otherCoverage));
-    const rowChrome = headH + 4 + (subRow ? subLineH + 2 : 0) + (footNeeded ? subLineH * 2 : 0);
     const namesEveryRow = style !== "horizontalRanked" && namesFit && !aligned;
     grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H,
         rowChrome + (namesEveryRow ? namesH : 0));
