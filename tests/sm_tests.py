@@ -1825,6 +1825,45 @@ def n3(browser, g):
             c.close()
 
 
+N4_JS = """() => { const sec = Array.from(document.querySelectorAll('.wf-sm-panel')).find(s => s.querySelector('.wf-sm-title').textContent === 'North');
+  const marks = Array.from(sec.querySelectorAll('svg.wf-sm-plot .wf-sm-mark'));
+  const gm = marks.find(m => m.__data__.level && m.__data__.level.level === null);
+  const r = gm && gm.querySelector('rect.wf-sm-gap'), dash = gm && gm.querySelector('.wf-sm-gap-dash');
+  const bar = m => m.querySelector('.wf-sm-bar');
+  const prev = marks.slice(0, marks.indexOf(gm)).reverse().find(m => bar(m));
+  const a = n => +r.getAttribute(n);
+  return { line: !!(gm && gm.querySelector('line.wf-sm-gap')), rect: r ? { x: a('x'), y: a('y'), w: a('width'), h: a('height'), fill: r.getAttribute('fill'),
+      stroke: r.getAttribute('stroke'), dash: r.getAttribute('stroke-dasharray') } : null,
+    dash: dash ? { text: dash.textContent, y: +dash.getAttribute('y') } : null,
+    barW: prev ? +bar(prev).getAttribute('width') : null, prevTop: prev ? +bar(prev).getAttribute('y') : null,
+    ink: (marks.find(m => bar(m)) && bar(marks.find(m => bar(m))).getAttribute('stroke')) || null,
+    baseline: (() => { const b = sec.querySelector('.wf-sm-baseline'); return b ? +b.getAttribute('y1') : null; })() }; }"""
+
+
+def n4(browser, g):
+    """Fix round 6 N4: Bars against baseline still drew a blank driver as the old faint 1.5 px dashed line at the
+    axis while the Vertical and Horizontal looks got the dashed box (X2/X3). It now draws the same mark: a hollow
+    dashed outline the bar's width and 6-12 px tall at the running level (the previous drawn level; the opening
+    when the blank is first), an en dash above it."""
+    for theme in ('light', 'dark', 'hc'):
+        for blank, where in (('Volume', 'middle'), ('Price', 'first'), ('FX', 'last')):
+            c = Case(browser, guide_rows(('North', blank)), sm(style='baselineBars', columns=2), theme=theme)
+            try:
+                t = c.js(N4_JS)
+                r = t['rect']
+                g.check(f'{theme} blank {where}: a hollow dashed outline, not a line', r and not t['line'] and r['fill'] == 'none' and r['dash'], t)
+                if not r:
+                    continue
+                g.check(f'{theme} blank {where}: the bar\'s width and 6-12 px tall', (t['barW'] is None or abs(r['w'] - t['barW']) <= 0.5) and 6 <= r['h'] <= 12, (r, t['barW']))
+                level = t['prevTop'] if where != 'first' else t['baseline']
+                g.check(f'{theme} blank {where}: centred on the running level ({level})', level is not None and abs(r['y'] + r['h'] / 2 - level) <= 0.5, (r, level))
+                g.check(f'{theme} blank {where}: an en dash above it', t['dash'] and t['dash']['text'] == '\u2013' and t['dash']['y'] < r['y'], t['dash'])
+                if theme == 'hc':
+                    g.check(f'hc blank {where}: high-contrast ink on the outline', r['stroke'] == t['ink'], (r['stroke'], t['ink']))
+            finally:
+                c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -2233,7 +2272,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('X5 names at narrow widths', x5),
           ('N1 grid fits its box', n1),
           ('N2 total labels as precise as the header', n2),
-          ('N3 Style A hidden steps keep the closing true', n3)]
+          ('N3 Style A hidden steps keep the closing true', n3),
+          ('N4 Style A blank slot mark', n4)]
 
 
 def main():

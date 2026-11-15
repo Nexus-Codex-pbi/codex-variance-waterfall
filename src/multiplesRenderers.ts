@@ -826,9 +826,11 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
     shown.forEach((l, i) => {
         const g = markGroup(ctx, svg, { panel: pm, level: l }, [i * step, 0, step, plotH]);
         if (l.level === null) {
-            // The step's own reading was unusable: a gap with a short dashed tick, never a zero bar.
-            g.append("line").classed("wf-sm-gap", true).attr("x1", x(i)).attr("x2", x(i) + barW).attr("y1", zeroY).attr("y2", zeroY)
-                .attr("stroke", fg(p, p.muted)).attr("stroke-width", 1.5).attr("stroke-dasharray", "3 2");
+            // The step's own reading was unusable: the bridges' blank mark (a hollow dashed outline, an en dash
+            // above it) at the running level, i.e. the last drawn level before it (the opening when it is first).
+            let run = pm.opening;
+            for (let k = 0; k < i; k++) { const lv = shown[k].level; if (lv !== null) run = lv; }
+            drawGapMark(ctx, g, "v", y(run), x(i), barW, { min: 0, max: width });
             return;
         }
         const closing = i === closingIndex;
