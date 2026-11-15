@@ -1300,7 +1300,7 @@ def c3(browser, g):
         g.check('incompatible step orders: Other is a state, not a bridge', other['isOther'] and other['status'] == 'otherIncompatible' and not other['bridge'], other['status'])
         t = c.text()
         g.check('state says why', 'list their steps in different orders' in t, t[:240])
-        g.check('disclosure count kept', '2 panels summed into Other' in t)
+        g.check('disclosure count kept, not called summed (R2 wording)', '2 panels over the limit could not be summed (see Other).' in t and 'summed into Other' not in t)
         g.check('no Other bars drawn', not [m for m in c.marks() if m['isOther']])
     finally:
         c.close()
