@@ -152,10 +152,20 @@ export class Visual implements IVisual {
      *  calling formatMeasure directly. */
     private smFmtCache = new Map<string, string>();
     private smFmt(v: number, units: string, decimals: number): string {
+        // -0 is formatted as 0: String(-0) is "0", so the two shared one cache entry and whichever came
+        // first decided both ("-0.0%" for a true zero). Normalised, they are one input with one output.
+        if (v === 0) v = 0;
         const key = `${this.modelFormat}\u0000${this.hostLocale}\u0000${units}|${decimals}|${v}`;
         let out = this.smFmtCache.get(key);
         if (out === undefined) {
             out = this.formatMeasure(v, units, decimals, this.smModelNumber);
+            // A negative that rounds to zero prints as zero ("0.0%", not "-0.0%"), decided by comparing the
+            // magnitude's string with zero's, so no locale digit test is involved. A model format with its
+            // own negative section keeps the shared formatter's rendering: the customer's format decides.
+            if (v < 0 && numericSections(this.modelFormat || "0").length === 1) {
+                const zero = this.smFmt(0, units, decimals);
+                if (this.formatMeasure(-v, units, decimals, this.smModelNumber) === zero) out = zero;
+            }
             if (this.smFmtCache.size > 50000) this.smFmtCache.clear();
             this.smFmtCache.set(key, out);
         }

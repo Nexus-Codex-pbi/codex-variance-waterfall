@@ -8,7 +8,7 @@ const VW_HARNESS_SENTINEL = "VW_HARNESS_SENTINEL_9c31";
     const TAGS = {
         '@@undef': undefined, '@@Inf': Infinity, '@@-Inf': -Infinity, '@@NaN': NaN,
         '@@MAX': Number.MAX_VALUE, '@@-MAX': -Number.MAX_VALUE, '@@MIN': Number.MIN_VALUE,
-        '@@false': false, '@@true': true,
+        '@@false': false, '@@true': true, '@@-0': -0,
     };
     // JSON cannot carry undefined / Infinity / NaN / booleans-as-measure-values: decode tagged strings.
     const decode = value => (typeof value === 'string' && Object.prototype.hasOwnProperty.call(TAGS, value)) ? TAGS[value] : value;

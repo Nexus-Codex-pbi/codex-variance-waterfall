@@ -1102,6 +1102,40 @@ def r3(browser, g):
                 c.close()
 
 
+def r6(browser, g):
+    """Fix round 3 R6: negative zero. -0 and 0 must not share a cache entry's sign (a true 0 printed "-0.0%"),
+    and a negative that rounds to zero prints as zero under a single-section format; a nonzero keeps its sign
+    and a sectioned format keeps the shared formatter's rendering."""
+    fmts = {'formats': {'variance': '0.0%', 'start': '0.0%'}}
+    objs = dict(sm(), labelSettings={'decimalPlaces': 1})
+    for order in (('A', '@@-0', 'B', 0), ('A', 0, 'B', '@@-0')):
+        rows = [row('x', order[0], 0.5, order[1]), row('x', order[2], 0.5, order[3])]
+        c = Case(browser, rows, objs, extra=fmts)
+        try:
+            drawn = c.js("""() => Array.from(document.querySelectorAll('section.wf-sm-panel')).map(s =>
+                [s.querySelector('.wf-sm-net').textContent, s.querySelector('.wf-sm-sub').textContent, s.getAttribute('aria-label')])""")
+            txt = json.dumps(drawn, ensure_ascii=False)
+            g.check(f'panels {order}: no "-0" anywhere in header or summary', drawn and '-0' not in txt and '−0' not in txt, txt)
+        finally:
+            c.close()
+    c = Case(browser, [row('x', 'A', 0.5, 0.001), row('x', 'B', 0.5, 0.002)], objs, extra=fmts)
+    try:
+        res = c.js("""() => { const v = VW.instances.host.visual; v.smFmtCache.clear();
+            const negFirst = [v.smFmt(-0, 'auto', 1), v.smFmt(0, 'auto', 1)]; v.smFmtCache.clear();
+            const posFirst = [v.smFmt(0, 'auto', 1), v.smFmt(-0, 'auto', 1)];
+            const tiny = v.smFmt(-0.0001, 'auto', 1), real = v.smFmt(-0.002, 'auto', 1);
+            const saved = v.modelFormat; v.modelFormat = '0.0%;(0.0%)'; v.smFmtCache.clear();
+            const sectioned = [v.smFmt(-0.0001, 'auto', 1), v.formatMeasure(-0.0001, 'auto', 1)];
+            v.modelFormat = saved; v.smFmtCache.clear();
+            return {negFirst, posFirst, tiny, real, sectioned}; }""")
+        g.check('-0 then 0 and 0 then -0 both print "0.0%"', res['negFirst'] == ['0.0%', '0.0%'] and res['posFirst'] == ['0.0%', '0.0%'], res)
+        g.check('-0.0001 at 0.0% prints "0.0%" (rounds to zero, no minus)', res['tiny'] == '0.0%', res['tiny'])
+        g.check('-0.002 at 0.0% keeps its sign "-0.2%"', res['real'] == '-0.2%', res['real'])
+        g.check('sectioned format: the shared formatter decides', res['sectioned'][0] == res['sectioned'][1], res['sectioned'])
+    finally:
+        c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1500,7 +1534,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('D8 opening label room', d8), ('F1 own-scale disclosure', f1), ('F2 small remainder kept', f2), ('F3 panel summary partial', f3), ('F4 precision-state oracle', f4),
           ('F5 cached number formatter', f5), ('R1 tooltip and aria values', r1),
           ('R2 summed notice follows Other', r2),
-          ('R3 omitted rows behind drawn totals', r3)]
+          ('R3 omitted rows behind drawn totals', r3), ('R6 negative zero', r6)]
 
 
 def main():
