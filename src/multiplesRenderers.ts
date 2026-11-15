@@ -178,7 +178,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
 
     // Provisional grid to learn the panel width, then the real one with the measured chrome.
     const lineH = Math.ceil(f.titleSize * 1.3);
-    const subSize = Math.max(9, f.titleSize - 2);
+    const subSize = Math.max(11, f.titleSize - 1);  // 11px floor for functional text (impeccable)
     const subLineH = Math.ceil(subSize * 1.35);
     const axisLineH = Math.ceil(f.axisSize * 1.25);
     let grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, lineH * 2 + subLineH);
