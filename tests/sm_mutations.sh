@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (thirty-three) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (forty-one) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once, or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -25,7 +25,7 @@ assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -127,6 +127,8 @@ run S39-baseline-blank-mark-back-on-the-axis N4 src/multiplesRenderers.ts \
   'drawGapMark(ctx, g, "v", y(run), x(i), barW, { min: 0, max: width });' 'drawGapMark(ctx, g, "v", zeroY, x(i), barW, { min: 0, max: width });'
 run S40-partial-suffix-pushes-the-number-out N5 src/multiplesRenderers.ts \
   'for (const text of suffix ? [number + suffix, number] : [number]) {' 'for (const text of [number + suffix]) {'
+run S41-scrolling-box-not-cut-to-whole-rows N9 src/multiplesRenderers.ts \
+  'if (whole.length) scroller.style("flex", "0 0 auto").style("height", `${Math.floor(Math.max(...whole))}px`);' 'if (whole.length) scroller.style("flex", "0 0 auto");'
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS_EXIT $fail"

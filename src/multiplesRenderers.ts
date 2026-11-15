@@ -82,6 +82,8 @@ export interface SmRenderContext {
         selectPanel: (label: string) => string;
         /** Key line when the step columns are too narrow for any name (the names stay in the marks' tooltips). */
         namesInTooltip: string;
+        /** Cue under a grid that scrolls (the panels do not fit the card at their minimum height). */
+        scrollCue: string;
         /** Header sub-line "{opening} → {closing}". */
         range: (opening: string, closing: string) => string;
         /** Group summary "{open} to {close}, {net}" (with "partial totals" when the panel rule says so). */
@@ -113,6 +115,12 @@ const MAX_PLOT_H = 360;
 const MAX_ROW_H = 36;
 /** The key collapses to one line when it would take more than this share of the card's height. */
 const KEY_MAX_SHARE = 0.25;
+/** Header: the narrowest title the net may leave beside it before it moves to its own line, and the smallest
+ *  font the net is scaled to when a line of its own is still too narrow. */
+const MIN_TITLE_W = 48;
+/** A scrolling grid on a card too short for one row at MIN_PLOT_H: the plot height its rows may shrink to. */
+const MIN_SCROLL_PLOT_H = 24;
+const MIN_NET_SIZE = 9;
 /** Turned step names: the narrowest column (in name lines) that still takes one, and the longest name (in
  *  font sizes) before it is ellipsized. */
 const ROT_NAME_MIN_SLOT = 1.5;
@@ -312,7 +320,12 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const subLineH = Math.ceil(subSize * 1.35);
     const axisLineH = Math.ceil(f.axisSize * 1.25);
     let grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, lineH * 2 + subLineH);
-    const titleW = grid.panelWidth - netW - 8;
+    // The net sits beside the title while that leaves the title MIN_TITLE_W; otherwise it takes its own line under
+    // the title (a nowrap net wider than the panel squeezed the title to nothing and left the panel), its font
+    // scaled down to the panel width when even a line of its own is too narrow (never truncated: it is a number).
+    const netStack = grid.panelWidth - netW - 8 < MIN_TITLE_W;
+    const netSize = netStack && netW > grid.panelWidth ? Math.max(MIN_NET_SIZE, Math.floor(f.titleSize * grid.panelWidth / netW)) : f.titleSize;
+    const titleW = netStack ? grid.panelWidth : grid.panelWidth - netW - 8;
     const titleLines = panels.some(pm => measureText(labelText(pm), f.titleSize, f.family, "600") > titleW) ? 2 : 1;
     const isPartial = (pm: PanelModel) => panelPartial(pm, ctx.partialTotals);
     // The header carries the panel's single visible partial marker, at the end of the endpoint sub-line.
@@ -323,7 +336,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // fit: the row stays, carrying only the marker and/or the tag (empty elsewhere so the plots line up).
     const tagOnly = !showSub && panels.some(pm => pm.status === "ok" && (independent(pm) || isPartial(pm)));
     const subRow = showSub || tagOnly;
-    const headH = titleLines * lineH;
+    const headH = titleLines * lineH + (netStack ? lineH : 0);
 
     // Step-name rows (A and B draw names under the bars; C draws them beside the rows). With aligned
     // steps the names are drawn once per column, under the LAST panel in it that draws a chart.
@@ -382,8 +395,21 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         const free = Math.floor((availH - GAP * (grid.rows - 1) - grid.rows * rowChrome - nameRows * namesH) / grid.rows);
         grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_PLOT_H, Math.min(MAX_PLOT_H, free)), scrolls: free < MIN_PLOT_H });
     }
+    // The grid is attempted whole while every row fits at the minimum plot height. Below that it scrolls by whole
+    // panel rows (see the end of this function), so a row must read alone: aligned names go on every row.
+    const namesAllRows = style !== "horizontalRanked" && namesFit && aligned && grid.scrolls;
+    if (grid.scrolls) availH = Math.max(1, availH - (subLineH + 4));
+    if (namesAllRows) {
+        grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, rowChrome + namesH);
+    }
+    // A scrolling grid pays its cue line (above), and its first row must fit whole: on a card too short for one row
+    // at the minimum plot height the plots shrink to the room left (not below MIN_SCROLL_PLOT_H).
+    if (grid.scrolls && style !== "horizontalRanked") {
+        const oneRow = availH - rowChrome - (namesEveryRow || namesAllRows ? namesH : 0);
+        if (oneRow < grid.plotHeight) grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, oneRow) });
+    }
     const showStepNamesIn = (index: number): boolean => style === "horizontalRanked" ? true
-        : !aligned || lastChartInColumn.get(index % grid.columns) === index;
+        : !aligned || namesAllRows || lastChartInColumn.get(index % grid.columns) === index;
 
     // Style C: one row pitch for every panel, sharing the leftover height up to MAX_ROW_H.
     const cRows = Math.max(1, ...panels.map(pm => bridgeOf(pm).length));
@@ -436,8 +462,9 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
             title.attr("disabled", "").attr("aria-disabled", "true").datum(titleDatum);
         }
         // The sign carries direction; high contrast adds no glyph.
+        head.classed("wf-sm-head-stack", netStack);
         head.append("span").classed("wf-sm-net", true)
-            .style("font-size", `${f.titleSize}px`).style("line-height", `${lineH}px`)
+            .style("font-size", `${netSize}px`).style("line-height", `${lineH}px`)
             .style("color", pm.status === "ok" ? fg(p, pm.net > 0 ? p.positive : pm.net < 0 ? p.negative : p.muted) : fg(p, p.muted))
             .text(netText(pm));
         if (subRow) {
@@ -473,6 +500,24 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
             feet.forEach(t => foot.append("p").text(t));
         }
     });
+
+    // A grid taller than its box (the panels do not fit at the minimum plot height) shows whole panel rows: the box
+    // ends at the last row that fits whole, scrolling snaps to row tops, and a cue under the box says there is more.
+    const sc = scroller.node() as HTMLDivElement;
+    if (sc.scrollHeight > sc.clientHeight + 0.5) {
+        (key ? root.insert("p", ".wf-sm-key") : root.append("p")).classed("wf-sm-scroll-cue", true)
+            .style("font-size", `${subSize}px`).style("color", fg(p, p.muted)).text(ctx.text.scrollCue);
+        scroller.classed("wf-sm-snap", true);
+        const top = (gridEl.node() as HTMLDivElement).getBoundingClientRect().top;
+        const rowEnds = new Map<number, number>();
+        Array.from((gridEl.node() as HTMLDivElement).children).forEach(el => {
+            const r = el.getBoundingClientRect(), k = Math.round(r.top - top);
+            rowEnds.set(k, Math.max(rowEnds.get(k) || 0, r.bottom - top));
+        });
+        const room = sc.clientHeight;
+        const whole = Array.from(rowEnds.values()).filter(b => b <= room + 0.5);
+        if (whole.length) scroller.style("flex", "0 0 auto").style("height", `${Math.floor(Math.max(...whole))}px`);
+    }
 
     // Roving focus: one tab stop per panel plot.
     gridEl.selectAll<SVGSVGElement, unknown>("svg.wf-sm-plot").each((_, i, nodes) => {

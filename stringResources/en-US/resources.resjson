@@ -63,5 +63,6 @@
     "SM_Tip_Opening": "Opening",
     "SM_Tip_Closing": "Closing",
     "SM_Panel_PartialCoverage": "Not every summed panel has every step, so totals are partial.",
-    "SM_Names_InTooltip": "Step names are in each bar's tooltip."
+    "SM_Names_InTooltip": "Step names are in each bar's tooltip.",
+    "SM_Scroll_Cue": "Scroll to see every panel."
 }

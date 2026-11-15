@@ -1901,6 +1901,47 @@ def n5(browser, g):
             c.close()
 
 
+N9_JS = """() => { const sc = document.querySelector('.wf-sm-scroll'), v = sc.getBoundingClientRect();
+  const cue = document.querySelector('.wf-sm-scroll-cue');
+  const ps = Array.from(sc.querySelectorAll('.wf-sm-panel')).map(p => { const r = p.getBoundingClientRect();
+    const names = Array.from(p.querySelectorAll('.wf-sm-name'));
+    return { title: p.querySelector('.wf-sm-title').textContent, top: r.top - v.top, bottom: r.bottom - v.top,
+      names: names.length, namesIn: names.filter(n => n.getBoundingClientRect().bottom <= v.bottom + 0.5).length }; });
+  return { scrolls: sc.scrollHeight > sc.clientHeight + 0.5, view: v.height, snap: getComputedStyle(sc).scrollSnapType,
+    cue: cue ? cue.textContent : null, cueBottom: cue ? cue.getBoundingClientRect().bottom : null,
+    card: document.querySelector('.wf-sm').getBoundingClientRect().bottom, panels: ps }; }"""
+
+
+def n9(browser, g):
+    """Fix round 6 N9: at 300x200 the second panel row was cut mid-panel under the key line with no cue. The grid is
+    attempted whole while every row fits at the minimum plot height; below that the box ends at the last whole
+    panel row, scrolling snaps to row tops, a cue under the box says "Scroll to see every panel." (resources), and
+    with aligned steps every row carries its names (a row scrolled into view reads alone)."""
+    res = json.loads(RES_PATH.read_text())
+    for style in STYLES:
+        c = Case(browser, allpos_rows(), sm(style=style), size=(300, 200))
+        try:
+            t = c.js(N9_JS)
+            g.check(f'{style} 300x200: the grid scrolls (4 panels do not fit)', t['scrolls'], t)
+            cut = [p['title'] for p in t['panels'] if p['top'] < t['view'] - 0.5 and p['bottom'] > t['view'] + 0.5]
+            g.check(f'{style} 300x200: whole panels only, none cut by the box ({t["view"]:.0f} px)', not cut, (cut, t['panels']))
+            g.check(f'{style} 300x200: the cue from resources, inside the card',
+                    t['cue'] == res['SM_Scroll_Cue'] and t['cueBottom'] is not None and t['cueBottom'] <= t['card'] + 0.5, (t['cue'], t['cueBottom'], t['card']))
+            g.check(f'{style} 300x200: scrolling snaps to panel rows', 'y' in (t['snap'] or '') and 'mandatory' in (t['snap'] or ''), t['snap'])
+            if style != 'horizontalRanked':
+                shown = [p for p in t['panels'] if p['bottom'] <= t['view'] + 0.5]
+                g.check(f'{style} 300x200: every whole panel in view shows its step names in view',
+                        shown and all(p['names'] > 0 and p['namesIn'] == p['names'] for p in shown), shown)
+        finally:
+            c.close()
+        c = Case(browser, allpos_rows(), sm(style=style), size=(1024, 560))
+        try:
+            t = c.js(N9_JS)
+            g.check(f'{style} 1024x560: a grid that fits has no cue and no snap', not t['scrolls'] and t['cue'] is None and 'mandatory' not in (t['snap'] or ''), t)
+        finally:
+            c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -2311,7 +2352,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('N2 total labels as precise as the header', n2),
           ('N3 Style A hidden steps keep the closing true', n3),
           ('N4 Style A blank slot mark', n4),
-          ('N5 Other keeps its closing number', n5)]
+          ('N5 Other keeps its closing number', n5),
+          ('N9 small cards scroll by whole panels', n9)]
 
 
 def main():

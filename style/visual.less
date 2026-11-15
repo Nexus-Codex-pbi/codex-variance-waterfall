@@ -97,6 +97,21 @@
         overflow-y: auto;
     }
 
+    // A grid that does not fit scrolls by whole panel rows (the box is cut to whole rows by the renderer).
+    .wf-sm-snap {
+        scroll-snap-type: y mandatory;
+
+        .wf-sm-panel {
+            scroll-snap-align: start;
+        }
+    }
+
+    .wf-sm-scroll-cue {
+        flex: 0 0 auto;
+        margin: 4px 0 0;
+        line-height: 1.35;
+    }
+
     .wf-sm-grid {
         display: grid;
         align-items: start;
@@ -112,6 +127,12 @@
         justify-content: space-between;
         gap: 8px;
         overflow: hidden;
+
+        // The net on its own line under the title (too wide to sit beside it).
+        &.wf-sm-head-stack {
+            flex-direction: column;
+            gap: 0;
+        }
     }
 
     .wf-sm-title {

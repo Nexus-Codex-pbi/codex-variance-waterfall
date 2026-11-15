@@ -2162,6 +2162,7 @@ export class Visual implements IVisual {
                 : this.smFill("SM_Hidden_Steps", "{0} more steps not drawn; the header shows the full change.", n),
             partialCoverage: this.smText("SM_Panel_PartialCoverage", "Not every summed panel has every step, so totals are partial."),
             namesInTooltip: this.smText("SM_Names_InTooltip", "Step names are in each bar's tooltip."),
+            scrollCue: this.smText("SM_Scroll_Cue", "Scroll to see every panel."),
             independentMarker: this.smText("SM_Own_Scale", "own scale"),
             blank,
             otherPanel,

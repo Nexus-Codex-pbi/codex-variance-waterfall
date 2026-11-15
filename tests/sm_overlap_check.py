@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Small multiples layout sanity, every fixtures_sm.json case x light/dark x narrow/wide + HC wide:
+"""Small multiples layout sanity, every fixtures_sm.json case x light/dark x narrow/wide + HC wide, plus 300x200 in
+light/dark/HC:
 no two visible text boxes overlap, no text leaves its panel or the card horizontally, no notice is
 truncated, no value label crosses another mark's bar, no NaN/Infinity in geometry or text, the grid never
 scrolls sideways, and every started update ended in exactly one terminal rendering event. Text inside the
@@ -20,6 +21,8 @@ import render  # noqa: E402
 
 # Mirrors src/multiplesRenderers.ts MIN_PLOT_H: plots at this height are the stated scrolling fallback.
 MIN_PLOT_H = 64
+# N9: the small card size added to the layout suite (the guide's 300x200 probe).
+SMALL = (300, 200)
 
 JS = r"""(MIN_PLOT_H) => {
   const root = document.querySelector('.wf-sm');
@@ -102,6 +105,19 @@ JS = r"""(MIN_PLOT_H) => {
       const hidden = Array.from(scroller.querySelectorAll('.wf-sm-name')).filter(n => n.getBoundingClientRect().bottom > vb);
       if (hidden.length) problems.push('N1 ' + hidden.length + ' step names below the visible box');
     }
+    // N9: a grid that scrolls shows whole panels (no panel cut by the box's bottom edge at the top of the scroll)
+    // whenever one whole panel fits, and always carries a visible cue that there is more.
+    if (tall) {
+      const vb = view.bottom + 0.5;
+      const ps = Array.from(scroller.querySelectorAll('.wf-sm-panel')).map(p => p.getBoundingClientRect());
+      const oneFits = ps.some(r => r.height <= view.height + 0.5);
+      // A first-row panel taller than the box is cut unavoidably (the cue covers it); any later row must not be.
+      const cut = ps.filter(r => r.top > view.top + 0.5 && r.top < view.bottom - 0.5 && r.bottom > vb).length;
+      if (oneFits && cut) problems.push('N9 ' + cut + ' panel(s) cut by the bottom of the scrolling grid');
+      const cue = root.querySelector('.wf-sm-scroll-cue');
+      const cr = cue && cue.getBoundingClientRect();
+      if (!cue || !cue.textContent.trim() || !visible(cue) || cr.height <= 0 || cr.bottom > card.bottom + 0.5) problems.push('N9 the grid scrolls with no visible cue');
+    }
     if (!isC && scroller.querySelector('svg.wf-sm-plot .wf-sm-name')) {
       const cols = new Map();
       plots.forEach(s => { const pnl = s.closest('.wf-sm-panel'), r = pnl.getBoundingClientRect(), k = Math.round(r.left);
@@ -125,10 +141,13 @@ def main():
         with sync_playwright() as runner:
             browser = runner.chromium.launch(executable_path=render.CHROME, headless=True, args=['--no-sandbox'])
             only = sys.argv[1:]   # optional case-name substrings (a targeted re-run); none = the whole suite
-            for name, fx, theme, vp in render.case_matrix(fixtures):
+            # N9: the shared matrix (light/dark x narrow/wide + HC wide) plus a small card, 300x200, in every theme.
+            cases = [(n, fx, th, render.VIEWPORTS[vp]) for n, fx, th, vp in render.case_matrix(fixtures)]
+            cases += [(f'{fx}__{th}__small', fx, th, SMALL) for fx in fixtures for th in ('light', 'dark', 'hc')]
+            for name, fx, theme, size in cases:
                 if only and not any(o in name for o in only):
                     continue
-                width, height = render.VIEWPORTS[vp]
+                width, height = size
                 config = render.mount_config(fixtures[fx], theme, width, height)
                 ctx, page, errors = render.make_page(browser, width, height, bundle)
                 try:
