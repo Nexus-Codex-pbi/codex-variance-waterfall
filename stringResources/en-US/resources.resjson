@@ -38,5 +38,9 @@
     "SM_Tip_Truncated": "more rows exist than this visual received",
     "SM_Tip_Covered": "{0} of {1} summed panels have this step",
     "SM_Key_Baseline_HC": "Bars show the running level after each driver; the dashed line is the opening. The solid bar is the closing; hatched bars are below the opening.",
-    "SM_Note_Shared_Except": "Shared scale: bar lengths are comparable across panels, except panels marked \"{0}\"."
+    "SM_Note_Shared_Except": "Shared scale: bar lengths are comparable across panels, except panels marked \"{0}\".",
+    "SM_Note_Summed": "{0} panels summed into Other (additive values).",
+    "SM_Note_Summed_One": "1 panel summed into Other (additive values).",
+    "SM_Note_NotSummed": "{0} panels over the limit could not be summed (see Other).",
+    "SM_Note_NotSummed_One": "1 panel over the limit could not be summed (see Other)."
 }

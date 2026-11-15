@@ -2105,7 +2105,16 @@ export class Visual implements IVisual {
             if (edit) notices.push(this.smText("SM_Hint_Overflow", "Raise Max panels in the format pane, or sum the rest into Other when the values add up."));
         }
         if (model.summedPanels > 0) {
-            notices.push(`${model.summedPanels} panels summed into Other (additive values).`);
+            // "Summed" only when Other is drawn as a sum; a "Not summed" or too-large Other must not be
+            // contradicted by the notice above it.
+            const n = model.summedPanels;
+            const summed = model.panels.some(p => p.isOther && p.status === "ok");
+            notices.push((summed
+                ? (n === 1 ? this.smText("SM_Note_Summed_One", "1 panel summed into Other (additive values).")
+                    : this.smText("SM_Note_Summed", "{0} panels summed into Other (additive values)."))
+                : (n === 1 ? this.smText("SM_Note_NotSummed_One", "1 panel over the limit could not be summed (see Other).")
+                    : this.smText("SM_Note_NotSummed", "{0} panels over the limit could not be summed (see Other).")))
+                .replace("{0}", String(n)));
         }
         if (model.unusableRows > 0) {
             const n = model.unusableRows;

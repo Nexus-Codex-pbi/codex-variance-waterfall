@@ -1044,6 +1044,34 @@ def r1(browser, g):
             c.close()
 
 
+def r2(browser, g):
+    """Fix round 3 R2: the notice says "summed into Other" only when Other is drawn as a sum. Three hidden-panel
+    states that leave Other unsummed (step orders differ, no opening, total too large) say "could not be summed";
+    the summed complement keeps the old sentence."""
+    keep = [row('Jan', 'A', 10, 50), row('Feb', 'A', 10, 60)]   # the largest net: A stays drawn in every style
+    cases = [
+        ('summed', keep + [row('Jan', 'B', 10, 1), row('Feb', 'B', 10, 2), row('Jan', 'C', 20, 3), row('Feb', 'C', 20, 4)],
+         '2 panels summed into Other (additive values).', None),
+        ('step orders differ', keep + [row('Jan', 'B', 10, 1), row('Feb', 'B', 10, 2), row('Feb', 'C', 20, 3), row('Jan', 'C', 20, 4)],
+         '2 panels over the limit could not be summed (see Other).', 'otherIncompatible'),
+        ('no opening', keep + [row('Jan', 'B', 10, 1), row('Feb', 'B', 10, 2), row('Jan', 'C', None, 3), row('Feb', 'C', None, 4)],
+         '2 panels over the limit could not be summed (see Other).', 'otherIncomplete'),
+        ('too large', keep + [row('Jan', 'B', 1e308, 1), row('Feb', 'B', 1e308, 2), row('Jan', 'C', 1e308, 3), row('Feb', 'C', 1e308, 4)],
+         '2 panels over the limit could not be summed (see Other).', 'overflow'),
+    ]
+    for label, rows, want, status in cases:
+        for style in STYLES:
+            c = Case(browser, rows, sm(maxPanels=2, panelOverflow='sumOther', style=style))
+            try:
+                other = [p for p in c.model()['panels'] if p.get('isOther')]
+                notes = c.js("() => Array.from(document.querySelectorAll('.wf-sm-note')).map(e => e.textContent)")
+                ok_state = other and (other[0]['status'] == status if status else other[0]['status'] == 'ok')
+                g.check(f'{style} {label}: notice "{want}"', ok_state and want in notes
+                        and (status is None or not any('summed into Other' in n for n in notes)), (other and other[0]['status'], notes))
+            finally:
+                c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -1440,7 +1468,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('D1 quantised bars', d1), ('D2 Style A key', d2), ('D3 HC Style A', d3), ('D4 word wrap', d4),
           ('D9 endpoint labels stay distinct', d9), ('D5 fill the window', d5), ('D6 shared-scale gridlines', d6), ('D7 names and tiny spans', d7),
           ('D8 opening label room', d8), ('F1 own-scale disclosure', f1), ('F2 small remainder kept', f2), ('F3 panel summary partial', f3), ('F4 precision-state oracle', f4),
-          ('F5 cached number formatter', f5), ('R1 tooltip and aria values', r1)]
+          ('F5 cached number formatter', f5), ('R1 tooltip and aria values', r1),
+          ('R2 summed notice follows Other', r2)]
 
 
 def main():
