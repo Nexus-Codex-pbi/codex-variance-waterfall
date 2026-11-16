@@ -332,10 +332,40 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const PARTIAL = ctx.text.partialMark;
     const subText = (pm: PanelModel) => pm.status === "ok" ? ctx.text.range(format(pm.opening), format(pm.closing)) + (isPartial(pm) ? PARTIAL : "") : "";
     const showSub = panels.every(pm => measureText(subText(pm) + (independent(pm) ? `  ${ctx.text.independentMarker}` : ""), subSize, f.family) <= grid.panelWidth);
-    // A panel on its own scale, or with partial totals, says so even when the endpoint sub-line does not
-    // fit: the row stays, carrying only the marker and/or the tag (empty elsewhere so the plots line up).
-    const tagOnly = !showSub && panels.some(pm => pm.status === "ok" && (independent(pm) || isPartial(pm)));
-    const subRow = showSub || tagOnly;
+    // When one panel's sub-line does not fit on one line, the range wraps for the WHOLE grid (it is never dropped:
+    // a panel whose bars carry no total labels would show its opening and closing nowhere): the range on line one
+    // and the own-scale tag on line two, or the range split after its arrow ("{opening} →" / "{closing}"), the tag
+    // after it. Every panel gets the same number of lines so the plots line up.
+    const subTokens = (pm: PanelModel): string[] => {
+        if (pm.status !== "ok") return [];
+        const marker = "\u0000";
+        const [head, tail = ""] = ctx.text.range(format(pm.opening), marker).split(marker);
+        return [head, format(pm.closing) + tail + (isPartial(pm) ? PARTIAL : "")];
+    };
+    const subW = (t: string) => measureText(t, subSize, f.family);
+    // The width the panels are drawn at: Horizontal ranked with aligned names narrows them by the shared name
+    // gutter after the fact (the same arithmetic as that gutter, below); every other grid keeps this width.
+    const gutter0 = style === "horizontalRanked" && model.aligned && grid.columns > 1
+        ? Math.ceil(Math.min(grid.panelWidth * 0.38, 6 + Math.max(0, ...panels.map(pm => Math.max(0, ...bridgeOf(pm).map(b => measureText(b.label, f.axisSize, f.family))))))) + GAP
+        : 0;
+    const subPanelW = Math.max(1, (availW - gutter0 - GAP * (grid.columns - 1)) / grid.columns);
+    const subLayout = (pm: PanelModel): string[][] => {
+        const toks = subTokens(pm), tag = independent(pm) && pm.status === "ok" ? ctx.text.independentMarker : "";
+        if (!toks.length) return [];
+        const range = toks.join(""), W = subPanelW;
+        if (subW(range) + (tag ? 8 + subW(tag) : 0) <= W) return [[range, tag]];
+        const lines: string[][] = subW(range) <= W ? [[range, ""]] : [[toks[0].trimEnd(), ""], [toks[1], ""]];
+        const last = lines[lines.length - 1];
+        if (tag) {
+            if (subW(last[0]) + 8 + subW(tag) <= W) last[1] = tag; else lines.push(["", tag]);
+        }
+        return lines;
+    };
+    // A single token wider than the panel (a 22-digit number) wraps inside itself: count its lines too.
+    const lineCount = (ls: string[][]) => ls.reduce((n, [t, tag]) => n + Math.max(1, Math.ceil(subW(t) / subPanelW), Math.ceil(subW(tag) / subPanelW)), 0);
+    const subLines = showSub ? 1 : Math.max(1, ...panels.map(pm => lineCount(subLayout(pm))));
+    const subRow = showSub || panels.some(pm => pm.status === "ok");
+    const subH = subLineH * subLines;
     const headH = titleLines * lineH + (netStack ? lineH : 0);
 
     // Step-name rows (A and B draw names under the bars; C draws them beside the rows). With aligned
@@ -379,7 +409,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // once, by the grid notice with their count, plus the "(partial)" marks: never again per panel.
     // (Only Bars against baseline draws a hidden-steps footer, so only it reserves the lines for one.)
     const footNeeded = panels.some(pm => drawable(pm) && ((style === "baselineBars" && pm.hiddenLevels > 0) || pm.otherCoverage));
-    const rowChrome = headH + 4 + (subRow ? subLineH + 2 : 0) + (footNeeded ? subLineH * 2 : 0);
+    const rowChrome = headH + 4 + (subRow ? subH + 2 : 0) + (footNeeded ? subLineH * 2 : 0);
     // Turning costs name height: it is taken only when the grid still fits with it (or did not fit flat either).
     const fitsWith = (nH: number): boolean => {
         const g0 = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, rowChrome + (aligned ? 0 : nH));
@@ -465,7 +495,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     let marks = 0;
     panels.forEach((pm, index) => {
         if (sharedNames && index % grid.columns === 0) {
-            drawSharedNames(gridEl, bridgeOf(pm), headH + 4 + (subRow ? subLineH + 2 : 0), rowH, gutter, f, p);
+            drawSharedNames(gridEl, bridgeOf(pm), headH + 4 + (subRow ? subH + 2 : 0), rowH, gutter, f, p);
         }
         const label = labelText(pm);
         // The group summary states partial totals once, at the end (same rule as the header marker).
@@ -491,13 +521,21 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
             .style("font-size", `${netSize}px`).style("line-height", `${lineH}px`)
             .style("color", pm.status === "ok" ? fg(p, pm.net > 0 ? p.positive : pm.net < 0 ? p.negative : p.muted) : fg(p, p.muted))
             .text(netText(pm));
-        if (subRow) {
+        if (subRow && showSub) {
             const sub = section.append("div").classed("wf-sm-sub", true).style("font-size", `${subSize}px`).style("line-height", `${subLineH}px`)
                 .style("height", `${subLineH}px`).style("color", fg(p, p.muted));
-            sub.append("span").text(showSub ? subText(pm) : isPartial(pm) ? PARTIAL.trim() : "");
+            sub.append("span").text(subText(pm));
             if (independent(pm) && pm.status === "ok") {
                 sub.append("span").classed("wf-sm-own-scale", true).style("color", fg(p, p.text)).text(ctx.text.independentMarker);
             }
+        } else if (subRow) {
+            const sub = section.append("div").classed("wf-sm-sub wf-sm-sub-wrap", true).style("font-size", `${subSize}px`).style("line-height", `${subLineH}px`)
+                .style("height", `${subH}px`).style("color", fg(p, p.muted));
+            subLayout(pm).forEach(([text, tag]) => {
+                const line = sub.append("div").classed("wf-sm-sub-line", true);
+                line.append("span").text(text);
+                if (tag) line.append("span").classed("wf-sm-own-scale", true).style("color", fg(p, p.text)).text(tag);
+            });
         }
         if (!drawable(pm)) {
             section.append("div").classed("wf-sm-state", true)

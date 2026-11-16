@@ -172,6 +172,22 @@
         margin-bottom: 2px;
     }
 
+    .wf-sm-sub-wrap {
+        display: block;
+    }
+
+    .wf-sm-sub-line {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+
+        // a single number wider than the panel wraps inside itself (its lines are counted in the row height)
+        span {
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+    }
+
     .wf-sm-foot p,
     .wf-sm-state {
         margin: 2px 0 0;

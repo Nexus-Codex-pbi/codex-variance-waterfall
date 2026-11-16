@@ -1178,13 +1178,16 @@ def r5(browser, g):
                 g.check(f'{style} {cause}: complete panel Q ' + ('unmarked' if cause == 'blank measure' else 'marked by the host rule'), want_q, Q['summary'])
             finally:
                 c.close()
-    # Endpoints that do not fit: the sub-line row keeps the single marker on its own.
+    # Endpoints that do not fit on one line: the sub-line wraps for the grid (fix round 7 E1 replaced the earlier
+    # rule, which dropped the range from every panel and kept the marker alone); the single marker stays at its end.
     wide = [row('a', 'P', 123456789.25, 5.5), row('b', 'P', 123456789.25, None), row('a', 'Q', 223456789.25, 1.25)]
     c = Case(browser, wide, dict(sm(columns=2), labelSettings={'displayUnits': 'none', 'decimalPlaces': 2}), size=(300, 420))
     try:
         got = {x['key']: x for x in c.js(R5_JS)}
-        g.check('endpoints do not fit: P sub-line row shows "(partial)" alone; Q row empty',
-                got['s:P']['sub'] == '(partial)' and got['s:Q']['sub'] == '', (got['s:P']['sub'], got['s:Q']['sub']))
+        P, Q = got['s:P']['sub'] or '', got['s:Q']['sub'] or ''
+        g.check('endpoints do not fit: P and Q keep both endpoints (wrapped), one marker, at the end of P',
+                '123,456,789.25' in P and P.endswith(' (partial)') and P.count('partial') == 1
+                and '223,456,789.25' in Q and 'partial' not in Q, (P, Q))
     finally:
         c.close()
 
