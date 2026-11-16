@@ -3009,6 +3009,42 @@ def l1(browser, g):
             and all(p['footClamp'] in (None, '2') for p in d['panels']), d)
 
 
+L2_JS = """() => { const sc = document.querySelector('.wf-sm-scroll'), grid = document.querySelector('.wf-sm-grid');
+  const s = sc.getBoundingClientRect(), gr = grid.getBoundingClientRect();
+  const plot = document.querySelector('svg.wf-sm-plot'); const rows = document.querySelectorAll('.wf-sm-plot .wf-sm-bar').length;
+  return { box: s.height, band: s.bottom - gr.bottom, plot: plot ? plot.getBoundingClientRect().height : null,
+    scrolls: sc.scrollHeight > sc.clientHeight + 0.5, rows }; }"""
+LONE_MAX_PLOT_H, LONE_MAX_ROW_H = 720, 72
+
+
+def lone_case(browser, style, size, theme='light'):
+    rows, objects, _ = fx('sm-vertical', style=style)
+    return Case(browser, [r for r in rows if r['panel'] == 'North'], objects, theme=theme, size=size)
+
+
+def l2(browser, g):
+    """L2 a lone panel uses the height: with one panel the plot (Vertical bridge, Bars against baseline) grows to the
+    box, up to 720 px, and Horizontal ranked's row pitch grows up to 72 px; the band under the panel is under 1 px
+    unless that cap is reached. Two or more panels keep today's 360 px / 36 px caps (the legacy and new-mode controls
+    prove their pixels unchanged)."""
+    for style in STYLES:
+        for size in ((1024, 560), (1024, 900), (480, 360), (300, 200), (1600, 1400)):
+            for theme in ('light', 'dark', 'hc'):
+                c = lone_case(browser, style, size, theme)
+                try:
+                    d = c.js(L2_JS)
+                    if style == 'horizontalRanked':
+                        pitch = c.js("() => { const b = Array.from(document.querySelectorAll('.wf-sm-plot .wf-sm-bar')).map(e => e.getBoundingClientRect().top); return b.length > 1 ? b[1] - b[0] : null; }")
+                        capped = pitch is not None and pitch >= LONE_MAX_ROW_H - 0.5
+                    else:
+                        capped = d['plot'] is not None and d['plot'] >= LONE_MAX_PLOT_H - 0.5
+                        g.check(f'{style} {size[0]}x{size[1]} {theme}: plot {d["plot"]} <= {LONE_MAX_PLOT_H}', d['plot'] <= LONE_MAX_PLOT_H + 0.5, d)
+                    g.check(f'{style} {size[0]}x{size[1]} {theme}: no empty band under the lone panel (band {d["band"]:.1f}, capped {capped})',
+                            not d['scrolls'] and (d['band'] < 1 or capped), d)
+                finally:
+                    c.close()
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -3043,7 +3079,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('P3 padding clamped to 0..64', p3), ('P4 padding yields before the content starves', p4),
           ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6),
           ('K1 keep report colours', k1), ('B1 show background', b1),
-          ('L1 compact rows fit their box', l1)]
+          ('L1 compact rows fit their box', l1),
+          ('L2 a lone panel uses the height', l2)]
 
 
 def main():
