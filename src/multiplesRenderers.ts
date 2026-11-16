@@ -609,7 +609,8 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
             });
         }
         if (!drawable(pm) && compact) {
-            section.classed("wf-sm-compact", true);
+            // (not classed wf-sm-compact: that marks a drawable panel shown as its header; a status panel has no
+            // opening and closing to show)
             if (pm.status !== "ok") {
                 const msg = statusText(ctx, pm);
                 const slot = subRow ? section.select(".wf-sm-sub") : section.append("div").classed("wf-sm-sub", true)
