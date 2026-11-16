@@ -558,8 +558,17 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         if (style === "baselineBars" && pm.hiddenLevels > 0) feet.push(ctx.text.hiddenLevels(pm.hiddenLevels));
         if (pm.otherCoverage) feet.push(ctx.text.partialCoverage);
         if (feet.length) {
-            const foot = section.append("div").classed("wf-sm-foot", true).style("font-size", `${subSize}px`).style("color", fg(p, p.muted));
-            feet.forEach(t => foot.append("p").text(t));
+            // The footer keeps the two lines the row budgets for it (a third line made a scrolling row taller than
+            // its box, never seen whole): clamped, its whole text kept as the hover title and accessible text.
+            const note = feet.join(" ");
+            const foot = section.append("div").classed("wf-sm-foot", true).style("font-size", `${subSize}px`).style("color", fg(p, p.muted))
+                .attr("title", note);
+            foot.append("p").style("margin", "0").style("line-height", `${subLineH}px`).style("display", "-webkit-box")
+                .style("-webkit-box-orient", "vertical").style("overflow", "hidden").style("-webkit-line-clamp", "2").text(note);
+        } else if (footNeeded && grid.scrolls) {
+            // A scrolling grid shows whole rows: every panel keeps the footer's budgeted room so every row has the
+            // height the box was sized for (a row with a footer was 30 px taller than the box, never seen whole).
+            section.append("div").classed("wf-sm-foot-space", true).attr("aria-hidden", "true").style("height", `${subLineH * 2}px`);
         }
     });
 

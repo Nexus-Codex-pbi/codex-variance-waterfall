@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (forty-six) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (forty-eight) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once, or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -25,7 +25,7 @@ assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E5"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E5"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -137,6 +137,10 @@ run S44-bridge-rows-reserve-a-hidden-steps-footer N8 src/multiplesRenderers.ts \
   '((style === "baselineBars" && pm.hiddenLevels > 0) || pm.otherCoverage)' '(pm.hiddenLevels > 0 || pm.otherCoverage)'
 run S45-sub-line-dropped-when-it-does-not-fit E1 src/multiplesRenderers.ts \
   'const subRow = showSub || panels.some(pm => pm.status === "ok");' 'const subRow = showSub;'
+run S46-panel-footer-not-clamped E2 src/multiplesRenderers.ts \
+  '.style("overflow", "hidden").style("-webkit-line-clamp", "2").text(note);' '.text(note);'
+run S47-scrolling-rows-without-footer-room E2 src/multiplesRenderers.ts \
+  '} else if (footNeeded && grid.scrolls) {' '} else if (false) {'
 run S50-blank-dash-dropped-without-room-above E5 src/multiplesRenderers.ts \
   'const y = top - f.valueSize >= room.min ? top : under <= room.max ? under : null;' 'const y = top - f.valueSize >= room.min ? top : null;'
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
