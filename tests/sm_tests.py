@@ -2711,6 +2711,120 @@ def d8(browser, g):
                 c.close()
 
 
+# ─── Keep report colours (K1) and Show Background (B1), suite roll 261116-fxb ───────────────────────────────────────
+# K1: Codex Theme > Keep report colours. A conditional-formatting rule result and a static swatch arrive on the same
+# field, so the forced-mode guard (forcedInk / forcedChrome) cannot exempt a rule; with the toggle on every guarded
+# site paints an explicitly set colour (hex or CSS name) as set in Dark, Neon and Light. Untouched defaults still
+# follow the mode; high contrast and Automatic are unchanged.
+K_COLOURS = {'Green': 'rgb(0, 128, 0)', 'Orange': 'rgb(255, 165, 0)', 'Red': 'rgb(255, 0, 0)',
+             '#008000': 'rgb(0, 128, 0)', '#FFA500': 'rgb(255, 165, 0)', '#D13438': 'rgb(209, 52, 56)'}
+K_MODES = {'dark': {'mode': 'dark'}, 'neon': {'mode': 'dark', 'neon': True}, 'light': {'mode': 'light'}}
+# A selector starting with '+' picks the first match whose text starts with '+' (a positive driver's value label).
+K_INK_JS = """([sel, prop]) => { const plus = sel[0] === '+';
+  const e = plus ? Array.from(document.querySelectorAll(sel.slice(1))).find(x => x.textContent.startsWith('+')) : document.querySelector(sel);
+  return e ? getComputedStyle(e)[prop] : null; }"""
+K_TITLE = {'titleSettings': {'showTitle': True, 'titleText': 'Margin bridge'}}
+
+
+def k_sites():
+    """(site, mode, selector, computed property, objects carrying colour c). Every forcedInk / forcedChrome call site
+    in src/visual.ts, in the mode that paints it (the title and the value-label resolver serve both modes)."""
+    def col(obj, prop):
+        return lambda c: {obj: {prop: {'solid': {'color': c}}}}
+    outside = {'labelSettings': {'valuePosition': 'outside'}}
+    return [
+        ('title', 'single', '.wf-title', 'fill', col('titleSettings', 'titleColor')),
+        ('value label (outside)', 'single', '.chart-area .bar-label', 'fill',
+         lambda c: deep(outside, col('labelSettings', 'valueFontColor')(c))),
+        ('axis label', 'single', '.chart-area .y-tick', 'fill', col('axisSettings', 'axisLabelColor')),
+        ('connector', 'single', '.chart-area .connector', 'stroke', col('waterfallSettings', 'connectorColor')),
+        ('gridline', 'single', '.chart-area .grid-line', 'stroke', col('axisSettings', 'gridlineColor')),
+        ('axis line', 'single', '.chart-area .axis-line', 'stroke', col('axisSettings', 'axisLineColor')),
+        ('title', 'sm-vertical', '.wf-title', 'fill', col('titleSettings', 'titleColor')),
+        ('driver value label', 'sm-vertical', '+.wf-sm-value', 'fill', col('labelSettings', 'valueFontColor')),
+        ('step value label', 'sm-horizontal', '+.wf-sm-step-value', 'fill', col('labelSettings', 'valueFontColor')),
+        ('connector', 'sm-vertical', '.wf-sm-connector', 'stroke', col('waterfallSettings', 'connectorColor')),
+        ('gridline', 'sm-vertical', '.wf-sm-gridline', 'stroke', col('axisSettings', 'gridlineColor')),
+    ]
+
+
+def deep(a, b):
+    return render.deep_merge(a, b)
+
+
+def k_case(browser, mode, objs, theme='light', size=WIDE):
+    if mode == 'single':
+        f = LEGACY['vertical']
+        rows, objects = f['rows'], json.loads(json.dumps(f.get('objects', {})))
+    else:
+        rows, objects, _ = fx('sm-vertical' if mode == 'sm' else mode)
+    return Case(browser, rows, deep(deep(objects, K_TITLE), objs), theme=theme, size=size)
+
+
+def k1(browser, g):
+    """K1 Keep report colours: with the toggle on, every guarded site paints the set colour (6 colours: names and hex)
+    in Dark, Neon and Light; untouched defaults are identical on and off; Automatic and high contrast unchanged."""
+    for site, mode, sel, prop, colour in k_sites():
+        bad, n = [], 0
+        for mname, codex in K_MODES.items():
+            for c, want in K_COLOURS.items():
+                cs = k_case(browser, mode, deep(colour(c), {'codexTheme': dict(codex, keepReportColours=True)}))
+                try:
+                    got = cs.js(K_INK_JS, [sel, prop])
+                finally:
+                    cs.close()
+                n += 1
+                if got != want:
+                    bad.append(f'{mname} {c}: {got}')
+        g.check(f'{"single" if mode == "single" else "sm"} {site}: {n} renders (3 modes x 6 colours, toggle on) paint the set colour', not bad, bad[:6])
+        # untouched default: identical DOM with the toggle on and off, in every forced mode
+        for mname, codex in K_MODES.items():
+            doms = []
+            for keep in (False, True):
+                cs = k_case(browser, mode, {'codexTheme': dict(codex, keepReportColours=keep)})
+                try:
+                    doms.append(cs.js('vwSerialize()'))
+                finally:
+                    cs.close()
+            g.check(f'{mode} {site} {mname}: untouched default identical with the toggle on and off', doms[0] == doms[1])
+    # Automatic (toggle saved on) and high contrast (forced mode + toggle on): identical to the toggle off
+    for mode in ('single', 'sm'):
+        objs = deep(k_sites()[0][4]('Red'), deep(k_sites()[3][4]('#D13438'), k_sites()[1][4]('Orange')))
+        for theme, codex in (('light', {'mode': 'auto'}), ('dark', {'mode': 'auto'}), ('hc', {'mode': 'dark'}), ('hc', {'mode': 'light'})):
+            doms = []
+            for keep in (False, True):
+                cs = k_case(browser, mode, deep(objs, {'codexTheme': dict(codex, keepReportColours=keep)}), theme=theme)
+                try:
+                    doms.append(cs.js('vwSerialize()'))
+                finally:
+                    cs.close()
+            g.check(f'{mode} {theme} {codex["mode"]}: set colours, toggle on == toggle off', doms[0] == doms[1])
+    # the owner's case: the value colour Green / Orange / Red under forced Dark, step value labels in panels
+    owner = []
+    for c in ('Green', 'Orange', 'Red'):
+        cs = k_case(browser, 'sm', deep(k_sites()[7][4](c), {'codexTheme': {'mode': 'dark', 'keepReportColours': True}}))
+        try:
+            owner.append(cs.js(K_INK_JS, ['+.wf-sm-value', 'fill']))
+        finally:
+            cs.close()
+    g.check('owner case: Green / Orange / Red on forced Dark', owner == ['rgb(0, 128, 0)', 'rgb(255, 165, 0)', 'rgb(255, 0, 0)'], owner)
+    # the pane: the slice shows only while a mode is forced, after Surface Transparency
+    for codex, want in (({'mode': 'auto'}, None), ({'mode': 'dark'}, 'Keep report colours'), ({'mode': 'light'}, 'Keep report colours')):
+        cs = k_case(browser, 'single', {'codexTheme': codex})
+        try:
+            names = cs.js(K_PANE_JS, 'codexTheme')
+        finally:
+            cs.close()
+        shown = 'Keep report colours' in (names or [])
+        ok = (not shown) if want is None else (shown and names.index(want) == names.index('Surface Transparency') + 1)
+        g.check(f'pane, mode {codex["mode"]}: Keep report colours {"hidden" if want is None else "after Surface Transparency"}', ok, names)
+
+
+K_PANE_JS = """(obj) => { const m = VW.instances.host.visual.getFormattingModel(); const out = [];
+  (m.cards || []).filter(c => c.uid === obj + '-card').forEach(c => (c.groups || []).forEach(gr => (gr.slices || []).forEach(s => out.push(s.displayName))));
+  return out; }"""
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -2743,7 +2857,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('E5 baseline blank mark keeps its dash', e5),
           ('P1 no padding saved changes nothing', p1), ('P2 padding insets the content', p2),
           ('P3 padding clamped to 0..64', p3), ('P4 padding yields before the content starves', p4),
-          ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6)]
+          ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6),
+          ('K1 keep report colours', k1)]
 
 
 def main():
