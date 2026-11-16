@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (seventy-nine) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (eighty-six) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once, or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -25,7 +25,7 @@ assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 K1 B1 L1 L2"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 K1 B1 L1 L2 PA1"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -209,6 +209,21 @@ run S78-lone-keeps-the-header-slack L2 src/multiplesRenderers.ts \
   'const headSlack = lone ? 0 : 4;' 'const headSlack = 4;'
 run S79-lone-plot-uncapped L2 src/multiplesRenderers.ts \
   'const LONE_MAX_PLOT_H = 720;' 'const LONE_MAX_PLOT_H = 100000;'
+# Padding measured from inside the strokes (follow-up 3, amendment PA1)
+run S80-edges-ignore-the-signature PA1 src/visual.ts \
+  '(this.cornerSignature?.elements || []).forEach(el => {' '([] as HTMLElement[]).forEach(el => {'
+run S81-title-inset-from-the-host-edge PA1 src/visual.ts \
+  'const tl = smMode && pad.edge ? pad.edge.left + pad.left : 8' 'const tl = smMode && pad.edge ? pad.left : 8'
+run S82-title-left-under-a-top-stroke PA1 src/visual.ts \
+  'if (shift) { this.titleEl.attr("y", titleFontSize + 4 + shift); titleShift = shift; }' 'void shift;'
+run S83-layer-stays-at-the-border PA1 src/visual.ts \
+  '? { left: pad.edge.left, top: Math.max(titleH + titleShift, pad.edge.top), right: pad.edge.right, bottom: pad.edge.bottom }' '? { left: bw, top: titleH, right: bw, bottom: bw }'
+run S84-title-overhang-kept PA1 src/visual.ts \
+  'if (over || under) this.titleEl.attr("x", x - over + under);' 'void under;'
+run S85-accent-bar-not-counted PA1 src/visual.ts \
+  'if (!bt && !bb && !bl && !br && !kids.length) add(l, t, rr, b);' 'void kids;'
+run S86-pane-shows-edge-measured-defaults-not P6 src/visual.ts \
+  'if (!shown.savedSides[side]) cp[side].value = shown.shown ? shown.shown[side] : shown.defaults[side];' 'if (!shown.savedSides[side]) cp[side].value = shown.defaults[side];'
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS_EXIT $fail"

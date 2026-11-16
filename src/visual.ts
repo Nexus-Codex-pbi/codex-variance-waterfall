@@ -74,6 +74,12 @@ const PAD_SIDES: PadSide[] = ["top", "right", "bottom", "left"];
 interface ContentPadding {
     top: number; right: number; bottom: number; left: number;
     saved: boolean; savedSides: Record<PadSide, boolean>; defaults: Record<PadSide, number>;
+    /** Small multiples (padding amendment PA1): what the pane shows for an unsaved side, measured from the inside of
+     *  the border and corner-signature strokes (its default minus the strokes' reach past the layer's edge). */
+    shown?: Record<PadSide, number>;
+    /** Small multiples with a saved padding: the strokes' inner edge per side, from the host's edge (padding is
+     *  measured from here). Null when no padding is saved (the layer keeps today's place and padding). */
+    edge?: Record<PadSide, number> | null;
 }
 /** Today's spacing, measured (the defaults of an unsaved side): the single chart lays out in the whole viewport
  *  (its title, notices and axis room are content, inside any padding); Small multiples' panel layer has always
@@ -799,9 +805,19 @@ export class Visual implements IVisual {
         const bw = rb ? rb.width : 0;
         const titleBand = this.formattingSettings.titleSettings;
         const titleBandH = !!titleBand.showTitle.value && !!titleBand.titleText.value ? (titleBand.titleFontSize.value || 14) + 12 : 0;
+        // Small multiples (padding amendment PA1): a saved padding is measured from the inside of the border and
+        // corner-signature strokes, so at 0 the content touches a stroke and is never under it. The layer sits at the
+        // border's inside (bw) today; `extra` is how far a stroke reaches past that (the signature's 4 px brackets,
+        // a 7 px glass tube; top: past the title band, or from the top edge when no title is shown).
+        const smEdge = smMode ? this.strokeEdges(fullWidth, fullHeight, bw) : null;
+        const smExtra: Record<PadSide, number> = smEdge
+            ? { top: Math.max(0, smEdge.top - titleBandH), right: smEdge.right - bw, bottom: smEdge.bottom - bw, left: smEdge.left - bw }
+            : { top: 0, right: 0, bottom: 0, left: 0 };
         const pad = smMode
-            ? this.contentPadding(dataView, true, Math.max(0, fullWidth - 2 * bw), Math.max(0, fullHeight - titleBandH - bw))
+            ? this.contentPadding(dataView, true, Math.max(0, fullWidth - 2 * bw - smExtra.left - smExtra.right),
+                Math.max(0, fullHeight - titleBandH - bw - smExtra.top - smExtra.bottom), smExtra)
             : this.contentPadding(dataView, false, fullWidth, fullHeight);
+        if (smMode) pad.edge = pad.saved && smEdge ? smEdge : null;
         this.lastPadding = pad;
         const width = smMode ? fullWidth : Math.max(0, fullWidth - pad.left - pad.right);
         const height = smMode ? fullHeight : Math.max(0, fullHeight - pad.top - pad.bottom);
@@ -814,13 +830,15 @@ export class Visual implements IVisual {
         const showTitle = !!titleFmt.showTitle.value && !!titleFmt.titleText.value;
         const titleFontSize = titleFmt.titleFontSize.value || 14;
         const titleH = showTitle ? titleFontSize + 12 : 0;
+        let titleShift = 0;
         if (showTitle) {
             const tAlign = textAlignFor(String((titleFmt as any).titleAlign?.value || "left"));
             // Small multiples with a saved padding: the title lines up with the padded panel grid (its 8 px inset
             // is the layer's default left/right padding, so a padding equal to the default draws it where it was).
             // Top/bottom stay the grid's: Top is the gap under the title band, as the layer's 6 px always was.
-            const tl = smMode && pad.saved ? pad.left : 8, tr = smMode && pad.saved ? pad.right : 8;
-            const x = tAlign === "center" ? (smMode && pad.saved ? (tl + width - tr) / 2 : width / 2) : tAlign === "right" ? width - tr : tl;
+            // PA1: with a saved padding the title's inset is measured from the inside of the strokes too.
+            const tl = smMode && pad.edge ? pad.edge.left + pad.left : 8, tr = smMode && pad.edge ? pad.edge.right + pad.right : 8;
+            const x = tAlign === "center" ? (smMode && pad.edge ? (tl + width - tr) / 2 : width / 2) : tAlign === "right" ? width - tr : tl;
             const anchor = tAlign === "center" ? "middle" : tAlign === "right" ? "end" : "start";
             // Adaptive default (D-16 sentinel): untouched shared-Title navy
             // swaps to the dark text token on dark surfaces. #819 rule 3: a
@@ -841,6 +859,18 @@ export class Visual implements IVisual {
                 .text(String(titleFmt.titleText.value))
                 .style("display", null);
             this.fitText(this.titleEl.node() as SVGTextElement, Math.max(0, width - tl - tr));
+            // PA1: a top stroke (a border of 8 px, the glass tube) can reach the title's glyphs: move the title (and
+            // its band) down until its box clears the stroke.
+            // Its box can also run a fraction of a pixel past its anchor (glyph advance rounding, 0.21 px measured at
+            // the right edge): pull it inside the side strokes by that much.
+            if (smMode && pad.edge) {
+                const box = (this.titleEl.node() as SVGTextElement).getBBox();
+                const shift = Math.max(0, Math.ceil(pad.edge.top - box.y));
+                if (shift) { this.titleEl.attr("y", titleFontSize + 4 + shift); titleShift = shift; }
+                const over = Math.ceil(Math.max(0, box.x + box.width - (width - pad.edge.right)));
+                const under = Math.ceil(Math.max(0, pad.edge.left - box.x));
+                if (over || under) this.titleEl.attr("x", x - over + under);
+            }
         } else {
             this.titleEl.style("display", "none");
         }
@@ -848,7 +878,12 @@ export class Visual implements IVisual {
         // ─── Small multiples (card #1137): dispatched BEFORE the single-chart
         // path, which it never re-enters. Without a bound Panel field and with
         // the mode off this returns false and removes nothing but its own layer.
-        if (this.dispatchSmallMultiples(options, dataView, width, height, titleH, bw)) {
+        // The Small multiples layer's box: today's (inside the border, under the title band), or with a saved
+        // padding the strokes' inner edge (PA1), under the title band wherever that is lower.
+        const smBox = smMode && pad.edge
+            ? { left: pad.edge.left, top: Math.max(titleH + titleShift, pad.edge.top), right: pad.edge.right, bottom: pad.edge.bottom }
+            : { left: bw, top: titleH, right: bw, bottom: bw };
+        if (this.dispatchSmallMultiples(options, dataView, width, height, smBox)) {
             this.eventService.renderingFinished(options);
             return;
         }
@@ -1989,7 +2024,7 @@ export class Visual implements IVisual {
      * the caller fires the one renderingFinished, and an exception reaches update()'s catch.
      */
     private dispatchSmallMultiples(options: VisualUpdateOptions, dataView: DataView | undefined,
-        width: number, height: number, titleH: number, inset: number): boolean {
+        width: number, height: number, box: Record<PadSide, number>): boolean {
         const sm = this.formattingSettings.smallMultiplesCard;
         // A persisted non-boolean (e.g. "bogus") is truthy; only a real `true` turns the mode on.
         const enabled = sm.enabled.value === true;
@@ -1999,7 +2034,7 @@ export class Visual implements IVisual {
             this.removeSmRoot();
             return false;
         }
-        const root = this.ensureSmRoot(width, height, titleH, inset);
+        const root = this.ensureSmRoot(width, height, box);
         this.smModel = null;
         this.smIds.clear();
         this.smCatCol = null;
@@ -2033,11 +2068,11 @@ export class Visual implements IVisual {
             return true;
         }
         this.renderSmallMultiples(root, options, catCol, panelCol, startCol, varianceCol,
-            Math.max(0, width - 2 * inset), Math.max(0, height - titleH - inset));
+            Math.max(0, width - box.left - box.right), Math.max(0, height - box.top - box.bottom));
         return true;
     }
 
-    private ensureSmRoot(width: number, height: number, titleH: number, inset: number): HTMLDivElement {
+    private ensureSmRoot(width: number, height: number, box: Record<PadSide, number>): HTMLDivElement {
         if (!this.smRoot) {
             const root = document.createElement("div");
             root.className = "wf-sm";
@@ -2049,14 +2084,14 @@ export class Visual implements IVisual {
         // The marks a shown tooltip describes are about to go: dismiss it with them.
         this.smHideTip();
         while (root.firstChild) root.removeChild(root.firstChild);
-        root.style.left = `${inset}px`;
-        root.style.top = `${titleH}px`;
+        root.style.left = `${box.left}px`;
+        root.style.top = `${box.top}px`;
         // Content padding: a saved padding replaces the layer's own (style/visual.less .wf-sm: 6px 8px 8px, the
         // defaults); none saved leaves the stylesheet's, so the layer's DOM is the pre-padding DOM.
         const pad = this.lastPadding;
         root.style.padding = pad.saved ? `${pad.top}px ${pad.right}px ${pad.bottom}px ${pad.left}px` : "";
-        root.style.width = `${Math.max(0, width - 2 * inset)}px`;
-        root.style.height = `${Math.max(0, height - titleH - inset)}px`;
+        root.style.width = `${Math.max(0, width - box.left - box.right)}px`;
+        root.style.height = `${Math.max(0, height - box.top - box.bottom)}px`;
         return root;
     }
 
@@ -2550,6 +2585,39 @@ export class Visual implements IVisual {
         return this.formattingSettings.smallMultiplesCard.enabled.value === true || categories.some(c => !!c.source?.roles?.["panel"]);
     }
 
+    /** PA1: the inner edge of the border and corner-signature strokes per side, in px from the host's edge. The
+     *  signature is measured as drawn (its style, thickness and mirror come from the shared card): a stroke counts
+     *  for the side it runs along (a box touching that edge, longer along it than across), its depth from that
+     *  edge. Read only; nothing is written to the DOM. */
+    private strokeEdges(W: number, H: number, bw: number): Record<PadSide, number> {
+        const e: Record<PadSide, number> = { top: bw, right: bw, bottom: bw, left: bw };
+        const host = this.target.getBoundingClientRect();
+        const add = (l: number, t: number, r: number, b: number): void => {
+            const w = r - l, h = b - t;
+            if (w <= 0 || h <= 0) return;
+            if (t <= 0.5 && w >= h) e.top = Math.max(e.top, Math.ceil(b));
+            if (b >= H - 0.5 && w >= h) e.bottom = Math.max(e.bottom, Math.ceil(H - t));
+            if (l <= 0.5 && h >= w) e.left = Math.max(e.left, Math.ceil(r));
+            if (r >= W - 0.5 && h >= w) e.right = Math.max(e.right, Math.ceil(W - l));
+        };
+        (this.cornerSignature?.elements || []).forEach(el => {
+            const cs = getComputedStyle(el);
+            if (cs.display === "none" || cs.visibility === "hidden") return;
+            const r = el.getBoundingClientRect();
+            const l = r.left - host.left, t = r.top - host.top, rr = r.right - host.left, b = r.bottom - host.top;
+            const bt = parseFloat(cs.borderTopWidth) || 0, bb = parseFloat(cs.borderBottomWidth) || 0;
+            const bl = parseFloat(cs.borderLeftWidth) || 0, br = parseFloat(cs.borderRightWidth) || 0;
+            if (bt) add(l, t, rr, t + bt);
+            if (bb) add(l, b - bb, rr, b);
+            if (bl) add(l, t, l + bl, b);
+            if (br) add(rr - br, t, rr, b);
+            const kids = Array.from(el.children) as HTMLElement[];
+            kids.forEach(k => { const q = k.getBoundingClientRect(); add(q.left - host.left, q.top - host.top, q.right - host.left, q.bottom - host.top); });
+            if (!bt && !bb && !bl && !br && !kids.length) add(l, t, rr, b);   // Accent Bar: the element is the stroke
+        });
+        return e;
+    }
+
     /**
      * Content padding per side. A side with no saved value takes the spacing its mode has always had
      * (PAD_DEFAULT_*), so a report from before the card draws exactly as it did. A saved value is rounded
@@ -2559,7 +2627,8 @@ export class Visual implements IVisual {
      * axis's padding yields first, both sides scaled down toward 0 until the box reaches that size; the
      * content's own states (compact, scrolling, "Resize") are judged after, in the box that results.
      */
-    private contentPadding(dataView: DataView | undefined, sm: boolean, roomW: number, roomH: number): ContentPadding {
+    private contentPadding(dataView: DataView | undefined, sm: boolean, roomW: number, roomH: number,
+        extra: Record<PadSide, number> = { top: 0, right: 0, bottom: 0, left: 0 }): ContentPadding {
         const saved = (dataView?.metadata?.objects?.["contentPadding"] || {}) as Record<string, unknown>;
         const defaults = sm ? PAD_DEFAULT_SM : PAD_DEFAULT_SINGLE;
         const savedSides = { top: false, right: false, bottom: false, left: false };
@@ -2572,7 +2641,11 @@ export class Visual implements IVisual {
         const pad: ContentPadding = { top: side("top"), right: side("right"), bottom: side("bottom"), left: side("left"),
             saved: false, savedSides, defaults };
         pad.saved = PAD_SIDES.some(name => savedSides[name]);
+        // PA1 (Small multiples): an unsaved side keeps today's place, measured from the inside of the strokes.
+        pad.shown = { top: 0, right: 0, bottom: 0, left: 0 };
+        PAD_SIDES.forEach(name => { pad.shown![name] = Math.max(0, defaults[name] - extra[name]); });
         if (!pad.saved) return pad;
+        PAD_SIDES.forEach(name => { if (!savedSides[name]) pad[name] = pad.shown![name]; });
         const yieldAxis = (room: number, min: number, a: number, b: number): [number, number] => {
             const allowed = Math.max(0, room - Math.min(room, min));
             if (a + b <= allowed) return [a, b];
@@ -2646,7 +2719,7 @@ export class Visual implements IVisual {
         const fallback: Record<string, string> = { top: "Top", right: "Right", bottom: "Bottom", left: "Left" };
         PAD_SIDES.forEach(side => {
             cp[side].displayName = this.smText(names[side], fallback[side]);
-            if (!shown.savedSides[side]) cp[side].value = shown.defaults[side];
+            if (!shown.savedSides[side]) cp[side].value = shown.shown ? shown.shown[side] : shown.defaults[side];
         });
         return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
     }

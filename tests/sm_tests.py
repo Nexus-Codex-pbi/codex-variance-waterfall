@@ -2180,7 +2180,9 @@ def inside(marks, box, tol=0.5):
 def p1(browser, g):
     """Content padding P1: with no padding saved, nothing changes. The single chart has no padded layer (its DOM is
     the pre-padding DOM; the legacy control proves byte-identity) and Small multiples' layer keeps the stylesheet's
-    6px 8px 8px (no inline padding). A padding equal to today's spacing, saved, draws the same layout."""
+    6px 8px 8px (no inline padding). Saving the padding the pane shows draws the same layout (PA1: Small multiples
+    measures it from the inside of the strokes, so with the default 4 px corner brackets the pane shows 6/4/4/4 under
+    a title, and saving 6/8/8/8 would move the content 4 px; before PA1 this case saved 6/8/8/8)."""
     c = pad_case(browser, 'single', None)
     try:
         d = c.js(PAD_JS)
@@ -2202,12 +2204,15 @@ def p1(browser, g):
             d = c.js(PAD_JS)
             g.check(f'sm {align} title, absent: stylesheet padding 6/8/8/8, none inline', d['smPadding'] == [6, 8, 8, 8] and d['smInline'] == '', d)
             base = d['marks']
+            m = c.js(PANE_PAD_JS)
+            shown = [m['sides'][k][1] for k in ('top', 'right', 'bottom', 'left')]
+            g.check(f'sm {align} title, absent: pane shows 6/4/4/4 (measured from inside the 4 px brackets)', shown == [6, 4, 4, 4], shown)
         finally:
             c.close()
-        c = pad_case(browser, 'sm', pad(6, 8, 8, 8), extra_objs=title)
+        c = pad_case(browser, 'sm', pad(*shown), extra_objs=title)
         try:
             d = c.js(PAD_JS)
-            g.check(f'sm {align} title, saved 6/8/8/8: same layout as absent (title included)', len(base) > 5 and d['marks'] == base,
+            g.check(f'sm {align} title, saved {shown}: same layout as absent (title included)', len(base) > 5 and d['marks'] == base,
                     (d['marks'][:2], base[:2]))
         finally:
             c.close()
@@ -2248,8 +2253,9 @@ def p2(browser, g):
 
 def p3(browser, g):
     """Content padding P3: saved values are rounded and clamped to 0..64; a value that is not a finite number counts
-    as not saved (that side takes its mode's spacing)."""
-    for mode, dflt in (('single', 0), ('sm', 8)):
+    as not saved (that side takes its mode's spacing: Small multiples 8 px from the inside of the border, which is
+    4 px inside the default corner brackets' 4 px stroke, so the layer's padding is 4; PA1. Before PA1: 8)."""
+    for mode, dflt in (('single', 0), ('sm', 4)):
         for raw, want in ((100, 64), (-5, 0), (12.6, 13), ('bogus', dflt), (None, dflt)):
             padding = {'top': 0, 'right': 0, 'bottom': 0, 'left': raw}
             c = pad_case(browser, mode, padding)
@@ -2303,9 +2309,10 @@ def p5(browser, g):
 
 def p6(browser, g):
     """Content padding P6: the pane shows the padding in force, named from resources: unsaved sides show their mode's
-    spacing (single 0, Small multiples 6/8/8/8); saved sides show the saved value."""
-    for mode, padding, want in (('single', None, [0, 0, 0, 0]), ('sm', None, [6, 8, 8, 8]),
-                                ('single', {'left': 20}, [0, 0, 0, 20]), ('sm', {'top': 2}, [2, 8, 8, 8])):
+    spacing (single 0; Small multiples today's 6/8/8/8 measured from the inside of the strokes, PA1: the default
+    4 px corner brackets make it 2/4/4/4 with no title; before PA1 6/8/8/8); saved sides show the saved value."""
+    for mode, padding, want in (('single', None, [0, 0, 0, 0]), ('sm', None, [2, 4, 4, 4]),
+                                ('single', {'left': 20}, [0, 0, 0, 20]), ('sm', {'top': 2}, [2, 4, 4, 4])):
         c = pad_case(browser, mode, padding)
         try:
             m = c.js(PANE_PAD_JS)
