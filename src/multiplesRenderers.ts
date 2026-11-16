@@ -491,6 +491,13 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         .map(pm => Math.max(...[endText(pm, pm.opening, false), endText(pm, pm.closing, true)]
             .map((t, i) => t ? measureText(t, cValueSize, f.family, i ? "700" : f.valueWeight) : 0))));
     const sharedGrid = gridValues(model.sharedDomain);
+    // One label mode for the whole grid (fix round 7 E4): the most detailed that every drawn panel shows whole.
+    const domainOf = (pm: PanelModel): [number, number] => independent(pm) ? pm.domain : model.sharedDomain;
+    const labelMode: LabelMode = style === "horizontalRanked"
+        ? labelModeFor(panels.filter(drawable), pm => horizontalLabelsFit(ctx, pm, bridgeOf(pm), grid.panelWidth, rowH, sharedNames ? 0 : Math.ceil(cLabelW), totalLabelW, totalCap, domainOf(pm)))
+        : style === "baselineBars"
+            ? { drivers: false, totals: panels.filter(drawable).every(pm => baselineLabelFits(ctx, pm, grid.panelWidth, ownClosing(pm))) }
+            : labelModeFor(panels.filter(drawable), (pm, on) => verticalLabels(ctx, pm, bridgeOf(pm), grid.panelWidth, grid.plotHeight, domainOf(pm), maxItems, on));
 
     let marks = 0;
     panels.forEach((pm, index) => {
@@ -548,11 +555,11 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         const gridAt = own ? [] : sharedGrid;
         const names = namesFit && showStepNamesIn(index);
         if (style === "horizontalRanked") {
-            marks += drawHorizontal(ctx, section, pm, bridgeOf(pm), grid.panelWidth, rowH, sharedNames ? 0 : Math.ceil(cLabelW), totalLabelW, totalCap, domain, gridAt);
+            marks += drawHorizontal(ctx, section, pm, bridgeOf(pm), grid.panelWidth, rowH, sharedNames ? 0 : Math.ceil(cLabelW), totalLabelW, totalCap, domain, gridAt, labelMode);
         } else if (style === "baselineBars") {
-            marks += drawBaseline(ctx, section, pm, grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt, ownClosing(pm), rot);
+            marks += drawBaseline(ctx, section, pm, grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt, ownClosing(pm), rot, labelMode);
         } else {
-            marks += drawVertical(ctx, section, pm, bridgeOf(pm), grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt, rot);
+            marks += drawVertical(ctx, section, pm, bridgeOf(pm), grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt, rot, labelMode);
         }
         const feet: string[] = [];
         if (style === "baselineBars" && pm.hiddenLevels > 0) feet.push(ctx.text.hiddenLevels(pm.hiddenLevels));
@@ -726,10 +733,86 @@ function drawGapMark(ctx: SmRenderContext, g: G, orient: "v" | "h", level: numbe
 }
 
 /** Style B: the vertical bridge in a panel box. */
+/** Which value labels a grid draws: chosen ONCE per grid (labelModeFor), never per panel or per row. */
+interface LabelMode { drivers: boolean; totals: boolean }
+
+/** The grid's label mode: the most detailed every drawn panel can show whole (driver and total labels, else
+ *  drivers only, else totals only, else none). `fits(pm, drivers)` says whether the panel's drivers all place
+ *  and whether its totals all place with driver labels on (`drivers` true) or off (a total may then borrow room). */
+function labelModeFor<T>(panels: T[], fits: (pm: T, drivers: boolean) => { drivers: boolean; totals: boolean }): LabelMode {
+    const on = panels.map(pm => fits(pm, true)), off = panels.map(pm => fits(pm, false));
+    if (on.every(r => r.drivers && r.totals)) return { drivers: true, totals: true };
+    if (on.every(r => r.drivers)) return { drivers: true, totals: false };
+    return { drivers: false, totals: off.every(r => r.totals) };
+}
+
+interface ValueLabel { i: number; text: string; x: number; y: number; anchor: string; weight: string; total: boolean }
+
+/** Style B value labels for one panel, placed (or dropped) exactly as drawVertical draws them, with driver labels
+ *  on or off. `drivers` reports that every driver label fits its slot and has room; `totals` that every total does. */
+function verticalLabels(ctx: SmRenderContext, pm: PanelModel, items: BridgeStep[], width: number, plotH: number,
+    domain: [number, number], slots: number, driversOn: boolean): { labels: ValueLabel[]; drivers: boolean; totals: boolean } {
+    const f = ctx.fonts, format = ctx.format;
+    const top = f.valueSize + 6, bottom = plotH - (domain[0] < 0 ? f.valueSize + 6 : 2);
+    const y = (v: number) => project(v, domain[0], domain[1], bottom, top);
+    const step = width / Math.max(slots, items.length);
+    const barW = Math.max(2, step * ctx.barWidthRatio);
+    const x = (i: number) => i * step + (step - barW) / 2;
+    const PARTIAL = ctx.text.partialMark;
+    const suffix = (b: BridgeStep) => b.kind === "end" && panelPartial(pm, ctx.partialTotals) ? PARTIAL : "";
+    const isTotal = (b: BridgeStep) => b.kind === "start" || b.kind === "end";
+    const driverTexts = items.map(b => isTotal(b) || b.kind === "gap" ? null : signed(format, b.value));
+    const stepLabelsFit = items.every((b, i) => driverTexts[i] === null || measureText(driverTexts[i] as string, f.valueSize, f.family, f.valueWeight) <= step - 2);
+    const geo = items.map(b => {
+        const y0 = y(b.cumStart), y1 = y(b.cumEnd);
+        return { yt: Math.min(y0, y1), h: Math.max(b.kind === "zero" ? 0 : 1, Math.abs(y1 - y0)) };
+    });
+    const totals = fitTotals(items, b => fitValue(ctx, b.value, false, suffix(b), step - 2, f.valueSize, b.kind === "end" ? "700" : f.valueWeight), PARTIAL);
+    const labels: ValueLabel[] = [];
+    let drivers = stepLabelsFit, totalsOk = true;
+    items.forEach((b, i) => {
+        if (b.kind === "gap") return;
+        const { yt, h } = geo[i];
+        // Totals: inside their own slot, abbreviated when needed; a wider label may borrow its neighbour's
+        // room only when lifted clear of the neighbour's bar, and only with driver labels off.
+        let text: string | null = null;
+        let lift = 0;
+        if (isTotal(b)) {
+            text = totals.get(b) ?? null;
+            if (!text && !driversOn) {
+                const full = format(b.value) + suffix(b);
+                const w = measureText(full, f.valueSize, f.family, b.kind === "end" ? "700" : f.valueWeight);
+                if (w <= step + Math.min(step, 12)) {
+                    const n = i === 0 ? 1 : i === items.length - 1 ? i - 1 : -1;
+                    if (n >= 0) { lift = Math.min(yt, geo[n].yt); text = full; }
+                }
+            }
+        } else {
+            text = stepLabelsFit ? driverTexts[i] : null;
+        }
+        let placed = false;
+        if (text) {
+            const weight = b.kind === "end" ? "700" : f.valueWeight;
+            const labelW = measureText(text, f.valueSize, f.family, weight);
+            const fitsBelow = yt + h + f.valueSize + 2 <= plotH;
+            const above = lift > 0 || b.cumEnd >= b.cumStart || isTotal(b) && b.cumEnd >= 0 || !fitsBelow;
+            const ly = above ? (lift > 0 ? lift : yt) - 4 : yt + h + f.valueSize + 2;
+            if (!(above && ly < f.valueSize)) {   // no room above the neighbour: drop, never overlap
+                const [lx, anchor] = keepInside(x(i) + barW / 2, labelW, width);
+                labels.push({ i, text, x: lx, y: ly, anchor, weight, total: isTotal(b) });
+                placed = true;
+            }
+        }
+        if (isTotal(b)) totalsOk = totalsOk && placed; else drivers = drivers && placed;
+    });
+    return { labels, drivers, totals: totalsOk };
+}
+
 function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items: BridgeStep[], width: number, plotH: number, namesH: number, nameLines: number,
-    domain: [number, number], slots: number, gridAt: number[], rot: number): number {
-    const p = ctx.palette, f = ctx.fonts, format = ctx.format;
+    domain: [number, number], slots: number, gridAt: number[], rot: number, mode: LabelMode): number {
+    const p = ctx.palette;
     const svg = plotSvg(section, width, plotH + namesH);
+    const f = ctx.fonts;
     const top = f.valueSize + 6, bottom = plotH - (domain[0] < 0 ? f.valueSize + 6 : 2);
     const y = (v: number) => project(v, domain[0], domain[1], bottom, top);
     const step = width / Math.max(slots, items.length);
@@ -755,17 +838,14 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
                 .attr("stroke", fg(p, p.connector)).attr("stroke-width", 1.5).attr("opacity", p.hc ? 1 : 0.55);
         });
     }
-    const PARTIAL = ctx.text.partialMark;
-    const suffix = (b: BridgeStep) => b.kind === "end" && panelPartial(pm, ctx.partialTotals) ? PARTIAL : "";
     const isTotal = (b: BridgeStep) => b.kind === "start" || b.kind === "end";
-    // Driver labels show all-or-none (a partial set reads as a pattern), each inside its own slot.
-    const driverTexts = items.map(b => isTotal(b) || b.kind === "gap" ? null : signed(format, b.value));
-    const stepLabelsFit = items.every((b, i) => driverTexts[i] === null || measureText(driverTexts[i] as string, f.valueSize, f.family, f.valueWeight) <= step - 2);
     const geo = items.map(b => {
         const y0 = y(b.cumStart), y1 = y(b.cumEnd);
         return { yt: Math.min(y0, y1), h: Math.max(b.kind === "zero" ? 0 : 1, Math.abs(y1 - y0)) };
     });
-    const totals = fitTotals(items, b => fitValue(ctx, b.value, false, suffix(b), step - 2, f.valueSize, b.kind === "end" ? "700" : f.valueWeight), PARTIAL);
+    // The grid's label mode decides which labels draw; each is placed by verticalLabels (the mode's pre-pass).
+    const placed = new Map(verticalLabels(ctx, pm, items, width, plotH, domain, slots, mode.drivers).labels
+        .filter(l => l.total ? mode.totals : mode.drivers).map(l => [l.i, l]));
     items.forEach((b, i) => {
         const { yt, h } = geo[i];
         const g = markGroup(ctx, svg, { panel: pm, step: b }, [i * step, 0, step, plotH]);
@@ -781,35 +861,13 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
             const bar = drawBar(ctx, g, "v", x(i), yt, barW, h, stepFill(p, b), Math.min(2, barW / 4));
             if (b.partial && !isTotal(b)) bar.classed("wf-sm-partial", true).attr("stroke", fg(p, p.text)).attr("stroke-width", 1).attr("stroke-dasharray", "3 2");
         }
-        // Totals: inside their own slot, abbreviated when needed; a wider label may borrow its neighbour's
-        // room only when lifted clear of the neighbour's bar. Drivers: all-or-none inside the slot.
-        let text: string | null = null;
-        let lift = 0;
-        if (isTotal(b)) {
-            text = totals.get(b) ?? null;
-            if (!text && !stepLabelsFit) {
-                const full = format(b.value) + suffix(b);
-                const w = measureText(full, f.valueSize, f.family, b.kind === "end" ? "700" : f.valueWeight);
-                if (w <= step + Math.min(step, 12)) {
-                    const n = i === 0 ? 1 : i === items.length - 1 ? i - 1 : -1;
-                    if (n >= 0) { lift = Math.min(yt, geo[n].yt); text = full; }
-                }
-            }
-        } else if (stepLabelsFit) {
-            text = driverTexts[i];
-        }
-        if (text) {
-            const labelW = measureText(text, f.valueSize, f.family, b.kind === "end" ? "700" : f.valueWeight);
-            const fitsBelow = yt + h + f.valueSize + 2 <= plotH;
-            const above = lift > 0 || b.cumEnd >= b.cumStart || isTotal(b) && b.cumEnd >= 0 || !fitsBelow;
-            const ly = above ? (lift > 0 ? lift : yt) - 4 : yt + h + f.valueSize + 2;
-            if (above && ly < f.valueSize) return;   // no room above the neighbour: drop, never overlap
-            const [lx, anchor] = keepInside(x(i) + barW / 2, labelW, width);
+        const l = placed.get(i);
+        if (l) {
             g.append("text").classed("wf-sm-value", true)
-                .attr("x", lx).attr("y", ly)
-                .attr("text-anchor", anchor).attr("font-size", `${f.valueSize}px`)
-                .style("font-weight", b.kind === "end" ? "700" : f.valueWeight).style("font-feature-settings", "\"tnum\"")
-                .attr("fill", stepInk(p, b)).text(text);
+                .attr("x", l.x).attr("y", l.y)
+                .attr("text-anchor", l.anchor).attr("font-size", `${f.valueSize}px`)
+                .style("font-weight", l.weight).style("font-feature-settings", "\"tnum\"")
+                .attr("fill", stepInk(p, b)).text(l.text);
         }
     });
     if (namesH) {
@@ -819,8 +877,36 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
 }
 
 /** Style C: the horizontal bridge in a panel box (panels arrive ranked by net change). */
+/** Style C: whether every total label and every driver label of a panel places (as drawHorizontal draws them). */
+function horizontalLabelsFit(ctx: SmRenderContext, pm: PanelModel, items: BridgeStep[], width: number, rowH: number, labelW: number,
+    totalLabelW: number, totalCap: number, domain: [number, number]): { drivers: boolean; totals: boolean } {
+    const f = ctx.fonts;
+    const pad = totalLabelW + 6;
+    const left = labelW + (domain[0] < 0 ? pad : 2), right = Math.max(left + 8, width - pad);
+    const x = (v: number) => project(v, domain[0], domain[1], left, right);
+    const valueSize = Math.min(f.valueSize, rowH - 2);
+    const PARTIAL = ctx.text.partialMark;
+    const totals = fitTotals(items, b => fitValue(ctx, b.value, false, b.kind === "end" && panelPartial(pm, ctx.partialTotals) ? PARTIAL : "",
+        Math.min(totalCap, Math.max(totalLabelW, 0)), valueSize, b.kind === "end" ? "700" : f.valueWeight), PARTIAL);
+    let drivers = true, totalsOk = true;
+    items.forEach(b => {
+        if (b.kind === "gap") return;
+        if (b.kind === "start" || b.kind === "end") { totalsOk = totalsOk && !!totals.get(b); return; }
+        drivers = drivers && driverSide(ctx, b, x, width, rowH, labelW) !== null;
+    });
+    return { drivers, totals: totalsOk };
+}
+
+/** Style C driver value side: right of the bar, else left of it, else none (dropped). */
+function driverSide(ctx: SmRenderContext, b: BridgeStep, x: (v: number) => number, width: number, rowH: number, labelW: number): "right" | "left" | null {
+    const f = ctx.fonts;
+    const lw = measureText(signed(ctx.format, b.value), Math.min(f.axisSize, rowH - 2), f.family);
+    const hi = Math.max(x(b.cumStart), x(b.cumEnd)), lo = Math.min(x(b.cumStart), x(b.cumEnd));
+    return hi + 4 + lw <= width ? "right" : lo - 4 - lw >= labelW ? "left" : null;
+}
+
 function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, items: BridgeStep[], width: number, rowH: number, labelW: number,
-    totalLabelW: number, totalCap: number, domain: [number, number], gridAt: number[]): number {
+    totalLabelW: number, totalCap: number, domain: [number, number], gridAt: number[], mode: LabelMode): number {
     const p = ctx.palette, f = ctx.fonts, format = ctx.format;
     const height = items.length * rowH;
     const svg = plotSvg(section, width, height);
@@ -873,7 +959,7 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, item
         }
         if (b.kind === "start" || b.kind === "end") {
             const end = b.kind === "end";
-            const text = totals.get(b) ?? null;
+            const text = mode.totals ? totals.get(b) ?? null : null;
             if (text) {
                 const leftSide = b.cumEnd < 0;
                 g.append("text").classed("wf-sm-value", true)
@@ -882,14 +968,14 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, item
                     .attr("font-size", `${valueSize}px`).style("font-weight", end ? "700" : f.valueWeight)
                     .style("font-feature-settings", "\"tnum\"").attr("fill", stepInk(p, b)).text(text);
             }
-        } else {
-            // Signed step value beside the bar (right of it, else left of it, else dropped): carries the
-            // direction in words, which high contrast's single ink cannot carry in colour.
+        } else if (mode.drivers) {
+            // Signed step value beside the bar (right of it, else left of it): carries the direction in words,
+            // which high contrast's single ink cannot carry in colour. The grid's mode has it on only when every
+            // panel's driver values place.
             const label = signed(format, b.value);
             const size = Math.min(f.axisSize, rowH - 2);
-            const lw = measureText(label, size, f.family);
             const hi = Math.max(x0, x1), lo = Math.min(x0, x1);
-            const side = hi + 4 + lw <= width ? "right" : lo - 4 - lw >= labelW ? "left" : null;
+            const side = driverSide(ctx, b, x, width, rowH, labelW);
             if (side) {
                 g.append("text").classed("wf-sm-value wf-sm-step-value", true)
                     .attr("x", side === "right" ? hi + 4 : lo - 4).attr("y", i * rowH + rowH / 2)
@@ -917,8 +1003,21 @@ function drawSharedNames(gridEl: Div, items: BridgeStep[], offset: number, rowH:
 /** Style A: reconstructed levels as zero-based bars against the opening baseline (approved drawing:
  *  earlier levels neutral, the closing bar in its direction colour from the opening, the opening as a
  *  line). High contrast: closing solid, levels outlined, below-opening levels hatched. */
+/** Style A: whether the panel's closing value label places (as drawBaseline draws it). */
+function baselineLabelFits(ctx: SmRenderContext, pm: PanelModel, width: number, ownClosing: boolean): boolean {
+    const shown = pm.levels.slice(0, pm.levels.length - pm.hiddenLevels);
+    const lastDrawn = shown.reduce((last, l, i) => l.level !== null ? i : last, -1);
+    const closingIndex = ownClosing ? -1 : pm.hiddenLevels === 0 ? lastDrawn : -1;
+    const f = ctx.fonts;
+    if (ownClosing) return fitValue(ctx, pm.closing, false, panelPartial(pm, ctx.partialTotals) ? ctx.text.partialMark : "", width, f.valueSize, "700") !== null;
+    if (lastDrawn < 0) return false;
+    const l = shown[lastDrawn];
+    const marked = lastDrawn === closingIndex ? panelPartial(pm, ctx.partialTotals) : ctx.partialTotals || l.partial;
+    return fitValue(ctx, l.level as number, false, marked ? ctx.text.partialMark : "", width, f.valueSize, "700") !== null;
+}
+
 function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width: number, plotH: number, namesH: number, nameLines: number,
-    domain: [number, number], slots: number, gridAt: number[], ownClosing: boolean, rot: number): number {
+    domain: [number, number], slots: number, gridAt: number[], ownClosing: boolean, rot: number, mode: LabelMode): number {
     const p = ctx.palette, f = ctx.fonts, format = ctx.format;
     const svg = plotSvg(section, width, plotH + namesH);
     const top = f.valueSize + 6, bottom = plotH - (domain[0] < 0 ? f.valueSize + 6 : 2);
@@ -963,7 +1062,7 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
         const bar = drawBar(ctx, g, "v", x(i), Math.min(y0, y1), barW, Math.max(1, Math.abs(y1 - y0)), fill, Math.min(2, barW / 4));
         if (p.hc && !closing) bar.attr("stroke", p.hcFg).attr("stroke-width", 1.5);
         if (l.partial) bar.classed("wf-sm-partial", true).attr("stroke", p.hc ? p.hcFg : direction).attr("stroke-width", 1.5).attr("stroke-dasharray", "3 2");
-        if (i === lastDrawn && !ownClosing) {
+        if (i === lastDrawn && !ownClosing && mode.totals) {
             const marked = closing ? panelPartial(pm, ctx.partialTotals) : ctx.partialTotals || l.partial;
             const text = fitValue(ctx, l.level, false, marked ? ctx.text.partialMark : "", width, f.valueSize, "700");
             if (text) {
@@ -983,7 +1082,7 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
         const direction = pm.closing > pm.opening ? p.positive : pm.closing < pm.opening ? p.negative : p.total;
         const y1 = y(pm.closing);
         drawBar(ctx, g, "v", x(i), Math.min(zeroY, y1), barW, Math.max(1, Math.abs(y1 - zeroY)), p.hc ? p.hcFg : direction, Math.min(2, barW / 4));
-        const text = fitValue(ctx, pm.closing, false, panelPartial(pm, ctx.partialTotals) ? ctx.text.partialMark : "", width, f.valueSize, "700");
+        const text = mode.totals ? fitValue(ctx, pm.closing, false, panelPartial(pm, ctx.partialTotals) ? ctx.text.partialMark : "", width, f.valueSize, "700") : null;
         if (text) {
             const [lx, anchor] = keepInside(x(i) + barW / 2, measureText(text, f.valueSize, f.family, "700"), width);
             g.append("text").classed("wf-sm-value", true).attr("x", lx)
