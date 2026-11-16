@@ -649,7 +649,7 @@ function nameParts(text: string, step: number, lines: number, ctx: SmRenderConte
  *  (across the bar's thickness, a few pixels along the value axis, so it never reads as a connector or a zero
  *  step), and an en dash where its value label would go when there is room. Connectors pass it unbroken. */
 function drawGapMark(ctx: SmRenderContext, g: G, orient: "v" | "h", level: number, from: number, thickness: number,
-    room: { min: number; max: number }): void {
+    room: { min: number; max: number }): void {   // room: the plot's extent along the value axis
     const p = ctx.palette, f = ctx.fonts;
     const len = Math.max(6, Math.min(12, Math.round(f.valueSize * 0.9)));
     const ink = fg(p, p.muted);
@@ -658,9 +658,11 @@ function drawGapMark(ctx: SmRenderContext, g: G, orient: "v" | "h", level: numbe
     const dash = "\u2013";
     if (orient === "v") {
         rect.attr("x", from).attr("y", level - len / 2).attr("width", Math.max(2, thickness)).attr("height", len);
-        const top = level - len / 2 - 4;
-        if (top - f.valueSize >= room.min) {
-            g.append("text").classed("wf-sm-gap-dash", true).attr("x", from + thickness / 2).attr("y", top)
+        // room is the plot's vertical extent: the dash sits above the mark, else under it, else is left out.
+        const top = level - len / 2 - 4, under = level + len / 2 + 2 + f.valueSize;
+        const y = top - f.valueSize >= room.min ? top : under <= room.max ? under : null;
+        if (y !== null) {
+            g.append("text").classed("wf-sm-gap-dash", true).attr("x", from + thickness / 2).attr("y", y)
                 .attr("text-anchor", "middle").attr("font-size", `${f.valueSize}px`).attr("fill", ink).text(dash);
         }
     } else {
@@ -722,7 +724,7 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
         const g = markGroup(ctx, svg, { panel: pm, step: b }, [i * step, 0, step, plotH]);
         if (b.kind === "gap") {
             // An unusable reading keeps its slot: its own "no value" mark at the running level.
-            drawGapMark(ctx, g, "v", yt, x(i), barW, { min: 0, max: width });
+            drawGapMark(ctx, g, "v", yt, x(i), barW, { min: 0, max: plotH });
             return;
         }
         if (b.kind === "zero") {
@@ -903,7 +905,7 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
             // above it) at the running level, i.e. the last drawn level before it (the opening when it is first).
             let run = pm.opening;
             for (let k = 0; k < i; k++) { const lv = shown[k].level; if (lv !== null) run = lv; }
-            drawGapMark(ctx, g, "v", y(run), x(i), barW, { min: 0, max: width });
+            drawGapMark(ctx, g, "v", y(run), x(i), barW, { min: 0, max: plotH });
             return;
         }
         const closing = i === closingIndex;
