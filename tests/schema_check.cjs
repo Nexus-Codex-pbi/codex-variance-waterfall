@@ -1,5 +1,6 @@
 // P2: capabilities.json against main. dataRoles 3 -> 4 (panel appended, first three deep-equal);
-// objects +1 (smallMultiples) with every pre-existing object deep-equal; the FIRST mapping's
+// objects +2 (smallMultiples, contentPadding: exactly these, contentPadding = four numeric sides) with every
+// pre-existing object deep-equal; the FIRST mapping's
 // `categorical` deep-equal to main's sole mapping's (legacy payload verbatim) and its conditions keep the
 // panel role at max 0; every other top-level key deep-equal; each mapping condition has at most one role
 // with min >= 1; ajv against the installed API schema. Usage: node tests/schema_check.cjs [baseRef=main]
@@ -38,7 +39,10 @@ const ob = Object.keys(before.objects), oa = Object.keys(after.objects);
 const added = oa.filter(k => !ob.includes(k));
 const removed = ob.filter(k => !oa.includes(k));
 const changed = ob.filter(k => oa.includes(k) && !same(before.objects[k], after.objects[k]));
-check('objects +1 smallMultiples', added.length === 1 && added[0] === 'smallMultiples', `${ob.length} -> ${oa.length}; added [${added}]`);
+check('objects +2 exactly contentPadding and smallMultiples', same([...added].sort(), ['contentPadding', 'smallMultiples']), `${ob.length} -> ${oa.length}; added [${added}]`);
+const cp = (after.objects.contentPadding || {}).properties || {};
+check('contentPadding is top/right/bottom/left, each numeric', same(Object.keys(cp), ['top', 'right', 'bottom', 'left'])
+    && Object.values(cp).every(v => same(v.type, { numeric: true })), JSON.stringify(cp));
 check('no object removed', removed.length === 0, `[${removed}]`);
 check('pre-existing objects deep-equal', changed.length === 0, `changed [${changed}]`);
 const top = [...new Set([...Object.keys(before), ...Object.keys(after)])]
