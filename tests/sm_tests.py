@@ -2216,15 +2216,23 @@ def c4(browser, g):
         try:
             out = c.js(LAYOUT_JS, MIN_PLOT_H)
             g.check(f'{style} 180x200 font 30: nothing clipped or overlapping', not out['problems'], out['problems'][:3])
-            aria = c.js("() => Array.from(document.querySelectorAll('.wf-sm-mark')).map(e => e.getAttribute('aria-label')).join(' | ')")
+            # A compact grid (fix round 7: the card is too short for a row) has no marks: the panel's accessible
+            # name carries the full closing value instead.
+            aria = c.js("() => Array.from(document.querySelectorAll('.wf-sm-mark, .wf-sm-compact')).map(e => e.getAttribute('aria-label')).join(' | ')")
             g.check(f'{style}: full closing value in the accessible name/tooltip', '123,456,789,012,346.000000' in aria, aria[:200])
-            if style == 'horizontalRanked':
-                track = c.js("""() => { const s = document.querySelector('svg.wf-sm-plot'); const bars = Array.from(s.querySelectorAll('.wf-sm-bar'));
-                    const xs = bars.map(b => [+b.getAttribute('x'), +b.getAttribute('x') + +b.getAttribute('width')]);
-                    return [Math.max(...xs.map(v => v[1])) - Math.min(...xs.map(v => v[0])), +s.getAttribute('width')]; }""")
-                g.check(f'{style}: the track keeps at least 40% of the panel ({track[0]:.0f}/{track[1]})', track[0] >= 0.4 * track[1], track)
         finally:
             c.close()
+        if style == 'horizontalRanked':
+            # 180x200 at font 30 is too short for a row since fix round 7 (compact, no track): the track is measured
+            # at the same width on a card tall enough to draw it.
+            c = Case(browser, rows, objs, size=(180, 600))
+            try:
+                track = c.js("""() => { const s = document.querySelector('svg.wf-sm-plot'); if (!s) return [0, 0]; const bars = Array.from(s.querySelectorAll('.wf-sm-bar'));
+                    const xs = bars.map(b => [+b.getAttribute('x'), +b.getAttribute('x') + +b.getAttribute('width')]);
+                    return [Math.max(...xs.map(v => v[1])) - Math.min(...xs.map(v => v[0])), +s.getAttribute('width')]; }""")
+                g.check(f'{style} 180x600: the track keeps at least 40% of the panel ({track[0]:.0f}/{track[1]})', track[1] > 0 and track[0] >= 0.4 * track[1], track)
+            finally:
+                c.close()
 
 
 def c5(browser, g):

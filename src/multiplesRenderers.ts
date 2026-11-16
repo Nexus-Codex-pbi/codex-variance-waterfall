@@ -84,6 +84,8 @@ export interface SmRenderContext {
         namesInTooltip: string;
         /** Cue under a grid that scrolls (the panels do not fit the card at their minimum height). */
         scrollCue: string;
+        /** Key line of a Bars against baseline grid too short to draw its bars (it shows headers only). */
+        compactKey: string;
         /** Header sub-line "{opening} → {closing}". */
         range: (opening: string, closing: string) => string;
         /** Group summary "{open} to {close}, {net}" (with "partial totals" when the panel rule says so). */
@@ -120,6 +122,10 @@ const KEY_MAX_SHARE = 0.25;
 const MIN_TITLE_W = 48;
 /** A scrolling grid on a card too short for one row at MIN_PLOT_H: the plot height its rows may shrink to. */
 const MIN_SCROLL_PLOT_H = 24;
+/** Bars against baseline needs this much plot to read its level bars: measured at 1024 px wide, a 36 px plot draws
+ *  13.7 px bars whose levels differ by under 1 px, a 24 px plot 3 to 4 px slivers; 56 px draws 28 to 30 px bars.
+ *  Below it the grid goes compact (headers with opening -> closing and net, no plot). */
+const MIN_BASELINE_PLOT_H = 40;
 const MIN_NET_SIZE = 9;
 /** Turned step names: the narrowest column (in name lines) that still takes one, and the longest name (in
  *  font sizes) before it is ellipsized. */
@@ -427,9 +433,10 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const rot = rotNames ? Math.ceil(Math.min(f.axisSize * ROT_NAME_BUDGET, longestName)) : 0;
     const namesFit = flatNames || rotNames;
     const namesH = rotNames ? rot + 6 : namesFit ? nameLines * axisLineH + 4 : 0;
+    let keyEl = key;
     if (!namesFit) {
         // The key line costs grid height: take it before the final grid is laid out.
-        const k = key || root.append("div").classed("wf-sm-key", true).style("font-size", `${subSize}px`);
+        const k = keyEl = key || root.append("div").classed("wf-sm-key", true).style("font-size", `${subSize}px`);
         const before = key ? (k.node() as HTMLDivElement).getBoundingClientRect().height : -4;
         k.append("p").classed("wf-sm-key-names", true).style("color", fg(p, p.muted)).text(ctx.text.namesInTooltip);
         availH = Math.max(1, Math.floor(availH - ((k.node() as HTMLDivElement).getBoundingClientRect().height - before)));
@@ -449,7 +456,8 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // The grid is attempted whole while every row fits at the minimum plot height. Below that it scrolls by whole
     // panel rows (see the end of this function), so a row must read alone: aligned names go on every row.
     const namesAllRows = style !== "horizontalRanked" && namesFit && aligned && grid.scrolls;
-    if (grid.scrolls) availH = Math.max(1, availH - (subLineH + 4));
+    const cueTaken = grid.scrolls;
+    if (cueTaken) availH = Math.max(1, availH - (subLineH + 4));
     if (namesAllRows) {
         grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, rowChrome + namesH);
     }
@@ -462,17 +470,37 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         const fill = Math.floor((availH - GAP * (shown - 1)) / shown) - perRow;
         grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, Math.min(MAX_PLOT_H, fill)) });
     }
+    // Style C: one row pitch for every panel, sharing the leftover height up to MAX_ROW_H. A scrolling grid's row
+    // keeps to its box (the pitch shrinks to the room, not below one text line), like B's plots above.
+    const cRows = Math.max(1, ...panels.map(pm => bridgeOf(pm).length));
+    const cFree = Math.floor((availH - GAP * (grid.rows - 1)) / grid.rows) - rowChrome;
+    const cRoom = grid.scrolls ? Math.min(Math.max(grid.plotHeight, cFree), availH - rowChrome) : Math.max(grid.plotHeight, cFree);
+    const rowH = Math.max(Math.ceil(f.axisSize * 1.3) + 2, Math.min(MAX_ROW_H, Math.floor(cRoom / cRows)));
+    // A grid goes compact (every panel keeps its header: name, net, opening -> closing, and its footer; no plot,
+    // no names; the key says why) when Bars against baseline is too short to read its levels, or when a card is
+    // too short to show even one row whole at the scrolling minimum (a row taller than its box is never seen whole).
+    const minRowH = style === "horizontalRanked"
+        ? rowChrome + cRows * rowH
+        : rowChrome + (namesEveryRow || namesAllRows ? namesH : 0) + grid.plotHeight;
+    const compact = (style === "baselineBars" && grid.plotHeight < MIN_BASELINE_PLOT_H) || minRowH > availH;
+    if (compact) {
+        if (cueTaken) availH += subLineH + 4;
+        const k = keyEl || root.append("div").classed("wf-sm-key", true).style("font-size", `${subSize}px`);
+        const before = keyEl ? (k.node() as HTMLDivElement).getBoundingClientRect().height : -4;
+        k.selectAll(".wf-sm-key-names").remove();   // no plot: no tooltips to point at
+        k.append("p").classed("wf-sm-key-compact", true).style("color", fg(p, p.muted)).text(ctx.text.compactKey);
+        availH = Math.max(1, Math.floor(availH - ((k.node() as HTMLDivElement).getBoundingClientRect().height - before)));
+        const rowsH = grid.rows * rowChrome + GAP * (grid.rows - 1);
+        if (rowsH > availH) availH = Math.max(1, availH - (subLineH + 4));   // still scrolls: the cue line again
+        grid = Object.assign({}, grid, { plotHeight: 0, scrolls: rowsH > availH });
+    }
     const showStepNamesIn = (index: number): boolean => style === "horizontalRanked" ? true
         : !aligned || namesAllRows || lastChartInColumn.get(index % grid.columns) === index;
 
-    // Style C: one row pitch for every panel, sharing the leftover height up to MAX_ROW_H.
-    const cRows = Math.max(1, ...panels.map(pm => bridgeOf(pm).length));
-    const cFree = Math.floor((availH - GAP * (grid.rows - 1)) / grid.rows) - rowChrome;
-    const rowH = Math.max(Math.ceil(f.axisSize * 1.3) + 2, Math.min(MAX_ROW_H, Math.floor(Math.max(grid.plotHeight, cFree) / cRows)));
     const cLabelW = style === "horizontalRanked"
         ? Math.min(grid.panelWidth * 0.38, 6 + Math.max(0, ...panels.map(pm => Math.max(0, ...bridgeOf(pm).map(b => measureText(b.label, f.axisSize, f.family))))))
         : 0;
-    const sharedNames = style === "horizontalRanked" && aligned && grid.columns > 1;
+    const sharedNames = style === "horizontalRanked" && aligned && grid.columns > 1 && !compact;
     const gutter = sharedNames ? Math.ceil(cLabelW) : 0;
     if (sharedNames) grid = computeGrid(availW - gutter - GAP, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, rowChrome);
 
@@ -551,10 +579,13 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
             return;
         }
         const own = independent(pm);
+        if (compact) section.classed("wf-sm-compact", true);
         const domain = own ? pm.domain : model.sharedDomain;
         const gridAt = own ? [] : sharedGrid;
         const names = namesFit && showStepNamesIn(index);
-        if (style === "horizontalRanked") {
+        if (compact) {
+            // compact grid: the header carries the panel (see the compact rule above)
+        } else if (style === "horizontalRanked") {
             marks += drawHorizontal(ctx, section, pm, bridgeOf(pm), grid.panelWidth, rowH, sharedNames ? 0 : Math.ceil(cLabelW), totalLabelW, totalCap, domain, gridAt, labelMode);
         } else if (style === "baselineBars") {
             marks += drawBaseline(ctx, section, pm, grid.panelWidth, grid.plotHeight, names ? namesH : 0, nameLines, domain, maxItems, gridAt, ownClosing(pm), rot, labelMode);
@@ -583,7 +614,8 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // ends at the last row that fits whole, scrolling snaps to row tops, and a cue under the box says there is more.
     const sc = scroller.node() as HTMLDivElement;
     if (sc.scrollHeight > sc.clientHeight + 0.5) {
-        (key ? root.insert("p", ".wf-sm-key") : root.append("p")).classed("wf-sm-scroll-cue", true)
+        // Under the box, above the key (which may have been added here for the names or the compact line).
+        (root.select(".wf-sm-key").empty() ? root.append("p") : root.insert("p", ".wf-sm-key")).classed("wf-sm-scroll-cue", true)
             .style("font-size", `${subSize}px`).style("color", fg(p, p.muted)).text(ctx.text.scrollCue);
         scroller.classed("wf-sm-snap", true);
         const top = (gridEl.node() as HTMLDivElement).getBoundingClientRect().top;

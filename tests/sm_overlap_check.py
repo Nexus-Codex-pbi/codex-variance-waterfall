@@ -29,7 +29,7 @@ ROUND7 = json.loads((Path(__file__).resolve().parent / 'fixtures_sm_round7.json'
 
 JS = r"""(MIN_PLOT_H) => {
   const root = document.querySelector('.wf-sm');
-  if (!root) return { problems: ['no .wf-sm rendered'], texts: 0, truncatedNames: 0 };
+  if (!root) return { problems: ['no .wf-sm rendered'], texts: 0, truncatedNames: 0, floorRows: 0 };
   const card = root.getBoundingClientRect();
   const problems = [];
   const scroller = root.querySelector('.wf-sm-scroll');
@@ -38,6 +38,7 @@ JS = r"""(MIN_PLOT_H) => {
   const leaves = Array.from(root.querySelectorAll('p, span, button, text')).filter(e => visible(e) && e.textContent.trim()
     && !(e.tagName === 'text' && e.closest('.wf-sm-names') && false));
   let truncatedNames = 0;
+  let floorRows = 0;
   const boxes = [];
   const view = scroller ? scroller.getBoundingClientRect() : null;
   const clip = (e, r) => {
@@ -140,7 +141,14 @@ JS = r"""(MIN_PLOT_H) => {
       const rowsH = new Map();
       Array.from(scroller.querySelectorAll('.wf-sm-panel')).forEach(pnl => { const r = pnl.getBoundingClientRect(), k = Math.round(r.top + scroller.scrollTop);
         rowsH.set(k, Math.max(rowsH.get(k) || 0, r.height)); });
-      const over = Array.from(rowsH.values()).filter(h => h > scroller.clientHeight + 0.5);
+      // A compact row (headers only, no plot) taller than its box is below the floor: no state shows less. It is
+      // counted, not a problem; any row with a plot taller than its box is (it should have gone compact).
+      const rowsP = new Map();
+      Array.from(scroller.querySelectorAll('.wf-sm-panel')).forEach(pnl => { const r = pnl.getBoundingClientRect(), k = Math.round(r.top + scroller.scrollTop);
+        if (pnl.querySelector('svg.wf-sm-plot')) rowsP.set(k, true); });
+      const tallRows = Array.from(rowsH.entries()).filter(([, h]) => h > scroller.clientHeight + 0.5);
+      floorRows = tallRows.filter(([k]) => !rowsP.get(k)).length;
+      const over = tallRows.filter(([k]) => rowsP.get(k)).map(([, h]) => h);
       if (over.length) problems.push('E2 ' + over.length + ' row(s) taller than the scroll box ' + Math.round(Math.max(...over)) + '>' + scroller.clientHeight);
     }
     const panelsAll = Array.from(scroller.querySelectorAll('.wf-sm-panel'));
@@ -149,6 +157,7 @@ JS = r"""(MIN_PLOT_H) => {
     const hasNum = t => /[0-9]/.test(t || '');
     const unclipped = e => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1;
     const modes = { d: new Set(), t: new Set() };
+    const sharedTall = [];
     panelsAll.forEach(pnl => {
       const title = (pnl.querySelector('.wf-sm-title') || {}).textContent || '?';
       const plot = pnl.querySelector('svg.wf-sm-plot');
@@ -167,11 +176,15 @@ JS = r"""(MIN_PLOT_H) => {
       const labelsOk = !isA && st && en && lab(st) && lab(en);
       if (!subOk && !labelsOk) problems.push('E1 "' + title + '" shows its opening and closing nowhere on screen (sub "' + subText.slice(0, 30) + '")');
       if (!plot) return;
-      // E3: Bars against baseline never draws slivers: its tallest level bar is at least 16 px (measured: a
-      // 36 px plot draws 13.7 px bars whose levels differ by under 1 px).
+      // E3: Bars against baseline never draws slivers: the tallest level bar on a scale is at least 16 px
+      // (measured: a 36 px plot draws 13.7 px bars whose levels differ by under 1 px). On the shared scale that is
+      // the grid's tallest bar (a panel of small values honestly draws short bars beside tall ones); a panel on
+      // its own scale fills it, so its own tallest bar is held to it.
       if (isA) {
         const hs = Array.from(plot.querySelectorAll('.wf-sm-bar')).map(e => e.getBoundingClientRect().height);
-        if (hs.length && Math.max(...hs) < 16) problems.push('E3 "' + title + '" draws sliver bars (tallest ' + Math.max(...hs).toFixed(1) + ' px)');
+        const own = !!pnl.querySelector('.wf-sm-own-scale');
+        if (hs.length && own && Math.max(...hs) < 16) problems.push('E3 "' + title + '" draws sliver bars (tallest ' + Math.max(...hs).toFixed(1) + ' px)');
+        if (hs.length && !own) sharedTall.push(Math.max(...hs));
       }
       // E4: one label mode per grid: driver labels on in every panel or none; totals labelled in every panel or none.
       const drv = marks.filter(m => !['start', 'end', 'gap', 'level', null].includes(kindOf(m)));
@@ -180,6 +193,7 @@ JS = r"""(MIN_PLOT_H) => {
       const tots = isA ? [marks.filter(m => m.querySelector('.wf-sm-value')).length > 0] : [st, en].filter(Boolean).map(lab);
       if (tots.length) modes.t.add(tots.every(Boolean) ? 'all' : tots.some(Boolean) ? 'some' : 'none');
     });
+    if (sharedTall.length && Math.max(...sharedTall) < 16) problems.push('E3 the shared scale draws sliver bars (tallest ' + Math.max(...sharedTall).toFixed(1) + ' px)');
     if (modes.d.size > 1 || modes.d.has('some')) problems.push('E4 driver labels mixed in one grid: ' + Array.from(modes.d).join('/'));
     if (modes.t.size > 1 || modes.t.has('some')) problems.push('E4 total labels mixed in one grid: ' + Array.from(modes.t).join('/'));
     if (!isC && scroller.querySelector('svg.wf-sm-plot .wf-sm-name')) {
@@ -193,7 +207,7 @@ JS = r"""(MIN_PLOT_H) => {
   const rc = VW.instances.host.receipts;
   if (rc.started !== rc.finished + rc.failed.length) problems.push('terminal events ' + rc.started + ' started, ' + rc.finished + ' finished, ' + rc.failed.length + ' failed');
   if (rc.failed.length) problems.push('renderingFailed ' + JSON.stringify(rc.failed).slice(0, 120));
-  return { problems, texts: boxes.length, truncatedNames };
+  return { problems, texts: boxes.length, truncatedNames, floorRows };
 }"""
 
 
@@ -239,6 +253,8 @@ def main():
             print('PROBLEM', r['case'], r['problems'][:4])
     texts = sum(r['texts'] for r in results)
     names = sum(r['truncatedNames'] for r in results)
+    floor = [r['case'] for r in results if r.get('floorRows')]
+    print(f'compact rows taller than their box (below the floor): {len(floor)} case(s) {floor[:6]}')
     print(f'SM_LAYOUT: {len(results) - bad}/{len(results)} cases clean; {texts} text boxes checked; {names} names ellipsized (by design)')
     sys.exit(1 if bad else 0)
 

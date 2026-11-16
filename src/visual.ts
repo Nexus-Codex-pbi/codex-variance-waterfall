@@ -2163,6 +2163,7 @@ export class Visual implements IVisual {
             partialCoverage: this.smText("SM_Panel_PartialCoverage", "Not every summed panel has every step, so totals are partial."),
             namesInTooltip: this.smText("SM_Names_InTooltip", "Step names are in each bar's tooltip."),
             scrollCue: this.smText("SM_Scroll_Cue", "Scroll to see every panel."),
+            compactKey: this.smText("SM_Compact_Key", "Too short to draw the bars: each panel shows its opening \u2192 closing and its net."),
             independentMarker: this.smText("SM_Own_Scale", "own scale"),
             blank,
             otherPanel,
