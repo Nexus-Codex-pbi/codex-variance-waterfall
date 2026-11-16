@@ -2825,6 +2825,107 @@ K_PANE_JS = """(obj) => { const m = VW.instances.host.visual.getFormattingModel(
   return out; }"""
 
 
+# B1: Background > Show Background (top-level toggle, default on). Off paints no fill in any mode; the border, corner
+# brackets, glow, the edge-to-edge root and right-click on empty space are unchanged. Ink with the fill off: a forced
+# mode keeps its own ink; Automatic takes the host palette (foreground, judged against the palette background), not
+# the saved Background Colour. High contrast is unchanged.
+B_JS = """() => { const bg = document.querySelector('.wf-background'); const svg = document.querySelector('svg.variance-waterfall');
+  const br = document.querySelector('.wf-border'); const sig = Array.from(document.querySelectorAll('.codex-card-signature'));
+  const t = document.querySelector('.wf-title'); const r = svg.getBoundingClientRect();
+  return { fill: bg.getAttribute('fill'), svgBg: svg.style.backgroundColor, title: t ? getComputedStyle(t).fill : null,
+    border: br ? [br.getAttribute('stroke'), br.getAttribute('stroke-width'), br.style.display] : null,
+    sig: sig.map(e => [e.style.display, e.style.borderTop, e.style.borderLeft, e.style.filter, e.style.opacity]),
+    root: [r.left, r.top, r.width, r.height] }; }"""
+B_SAVED = {'background': {'backgroundColor': {'solid': {'color': '#123456'}}, 'transparency': 0}}
+B_CHROME = {'visualBorder': {'show': True, 'width': 2, 'color': {'solid': {'color': '#aa0000'}}}, 'cardSignature': {'show': True}}
+
+
+def b1(browser, g):
+    """B1 Show Background: off paints no fill (Automatic and every forced mode, both modes); inks follow the rule
+    above; border, brackets, glow, root and right-click unchanged; high contrast unchanged; the pane's top-level
+    toggle."""
+    for mode in ('single', 'sm'):
+        for theme in ('light', 'dark'):
+            for codex in ({'mode': 'auto'}, {'mode': 'dark'}, {'mode': 'light'}, {'mode': 'dark', 'neon': True}):
+                got = {}
+                for show in (True, False):
+                    cs = k_case(browser, mode, deep(deep(B_SAVED, B_CHROME), {'background': {'show': show}, 'codexTheme': codex}), theme=theme)
+                    try:
+                        got[show] = cs.js(B_JS)
+                    finally:
+                        cs.close()
+                label = f'{mode} page {theme} {codex["mode"]}{" neon" if codex.get("neon") else ""}'
+                g.check(f'{label}: off paints no fill (on: {got[True]["fill"]})', got[False]['fill'] == 'none' and got[False]['svgBg'] == '',
+                        got[False])
+                # Forced modes: brackets and glow identical. Automatic: the theme follows what is visible (here a
+                # dark saved fill, gone, over the page), so the brackets keep their geometry and stay drawn while
+                # their tint follows the theme.
+                same_sig = got[False]['sig'] == got[True]['sig'] if codex['mode'] != 'auto' else (
+                    [s[:3] if False else [s[0], s[1].split(' ')[0], s[2].split(' ')[0]] for s in got[False]['sig']]
+                    == [[s[0], s[1].split(' ')[0], s[2].split(' ')[0]] for s in got[True]['sig']])
+                g.check(f'{label}: border unchanged, brackets drawn ({"identical" if codex["mode"] != "auto" else "same geometry"}); root fills the tile',
+                        got[False]['border'] == got[True]['border'] and same_sig and all(s[0] != 'none' for s in got[False]['sig'])
+                        and got[False]['root'] == [0, 0, WIDE[0], WIDE[1]], (got[False], got[True]))
+                if codex['mode'] != 'auto':
+                    g.check(f'{label}: forced mode keeps its ink with the fill off', got[False]['title'] == got[True]['title'],
+                            (got[False]['title'], got[True]['title']))
+                else:
+                    # mock host palette: foreground #14141f; background = the page (#ffffff light, #07071a dark).
+                    # Light page: the foreground reads (>= 4.5:1), so it is the ink. Dark page: it does not, so the
+                    # ink is the one that reads on the palette background (white). The saved #123456 is ignored.
+                    want = 'rgb(20, 20, 31)' if theme == 'light' else 'rgb(255, 255, 255)'
+                    g.check(f'{label}: Automatic ink from the host palette, not the saved Background Colour',
+                            got[False]['title'] == want, (got[False]['title'], got[True]['title']))
+        # a light saved fill on a dark page: on, the ink reads on the fill (dark); off, it reads on the page (white)
+        inks = {}
+        for show in (True, False):
+            cs = k_case(browser, mode, {'background': {'backgroundColor': {'solid': {'color': '#f5f5f5'}}, 'transparency': 0, 'show': show}}, theme='dark')
+            try:
+                inks[show] = cs.js(B_JS)['title']
+            finally:
+                cs.close()
+        g.check(f'{mode} page dark, saved #f5f5f5: ink on {inks[True]}, off {inks[False]} (white, from the palette)',
+                inks[True] == 'rgb(0, 0, 0)' and inks[False] == 'rgb(255, 255, 255)', inks)
+        # absent == on: identical DOM (the legacy control covers this at scale; here with a saved colour)
+        doms = []
+        for show in (None, True):
+            objs = deep(B_SAVED, {} if show is None else {'background': {'show': show}})
+            cs = k_case(browser, mode, objs)
+            try:
+                doms.append(cs.js('vwSerialize()'))
+            finally:
+                cs.close()
+        g.check(f'{mode}: Show Background absent and on draw the same DOM', doms[0] == doms[1])
+        # high contrast: on and off identical
+        doms = []
+        for show in (True, False):
+            cs = k_case(browser, mode, deep(B_SAVED, {'background': {'show': show}}), theme='hc')
+            try:
+                doms.append(cs.js('vwSerialize()'))
+            finally:
+                cs.close()
+        g.check(f'{mode} hc: on and off draw the same DOM', doms[0] == doms[1])
+        # right-click on empty space with the fill off: each strip and a corner opens the context menu
+        cs = k_case(browser, mode, deep(B_SAVED, {'background': {'show': False}}))
+        try:
+            before = len(cs.receipts()['contextMenus'])
+            for x, y in ((3, 300), (WIDE[0] - 3, 300), (500, WIDE[1] - 3), (2, 2)):
+                cs.page.mouse.click(x, y, button='right')
+            after = len(cs.receipts()['contextMenus'])
+        finally:
+            cs.close()
+        g.check(f'{mode} off: four right-clicks on empty space open four context menus', after - before == 4, after - before)
+    # pane: the Background card's top-level toggle is Show Background
+    cs = k_case(browser, 'single', {})
+    try:
+        tl = cs.js("""() => { const m = VW.instances.host.visual.getFormattingModel(); const c = (m.cards || []).find(c => c.uid === 'background-card');
+          const t = c && c.topLevelToggle; const d = t && t.control && t.control.properties && t.control.properties.descriptor;
+          return d ? [d.objectName, d.propertyName, t.control.properties.value] : null; }""")
+    finally:
+        cs.close()
+    g.check('pane: Background top-level toggle is background.show, on by default', tl == ['background', 'show', True], tl)
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -2858,7 +2959,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('P1 no padding saved changes nothing', p1), ('P2 padding insets the content', p2),
           ('P3 padding clamped to 0..64', p3), ('P4 padding yields before the content starves', p4),
           ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6),
-          ('K1 keep report colours', k1)]
+          ('K1 keep report colours', k1), ('B1 show background', b1)]
 
 
 def main():
