@@ -143,6 +143,13 @@ export class Visual implements IVisual {
      *  through both renderers, so nothing resolves the mode twice. Auto
      *  reproduces the derivation above exactly; Dark/Light/Neon force it. */
     private codex: ResolvedCodexTheme | null = null;
+    /** Show Background off (item B, amended): the codex the ink and chrome guards read and the tone the chrome
+     *  tokens come from. With the fill shown these ARE codex / theme; with it off, in every mode, they are the
+     *  Automatic answer for the bare page (the host palette background): the forced mode keeps only its accent
+     *  and mark colours (bars, brackets, glow). */
+    private inkCodex: ResolvedCodexTheme | null = null;
+    private inkTheme: Theme = "dark";
+    private bgOff = false;
     private hc: HighContrastResolved = applyHighContrast(null);
     private cornerSignature: CardSignatureHandle | null = null;
     private lastDataSignature: string | null = null;
@@ -399,6 +406,35 @@ export class Visual implements IVisual {
         return !isDefault && this.keepsReportColours(codex) ? userHex : forcedChrome(userHex, modeTokenHex, codex, isDefault);
     }
 
+    /** Show Background off: an untouched chrome default (gridline, axis line, connector) sits on the bare page, so it
+     *  must separate from the host palette background (>= 1.3:1, the chrome bar). A default that already does is
+     *  returned verbatim (a translucent default is judged as composited); one that does not steps toward the page
+     *  ink until it does. With the fill shown this is the identity, so those renders are unchanged. */
+    private pageChrome(def: string): string {
+        if (!this.bgOff) return def;
+        const page = this.surfaceHex;
+        const m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(def);
+        const toHex = (n: number) => Math.round(n).toString(16).padStart(2, "0");
+        const solid = m ? compositeOver(`#${toHex(+m[1])}${toHex(+m[2])}${toHex(+m[3])}`, (1 - (m[4] === undefined ? 1 : +m[4])) * 100, page) : def;
+        if (!/^#[0-9a-f]{6}$/i.test(solid) || contrastRatio(solid, page) >= 1.3) return def;
+        for (let step = 1; step <= 20; step++) {
+            const c = mix(solid, this.surfaceInk, step / 20);
+            if (contrastRatio(c, page) >= 1.3) return c;
+        }
+        return mutedInk(this.surfaceInk, page);
+    }
+
+    /** Show Background off: a direction colour used as TEXT on the bare page, stepped toward the page ink until it
+     *  reads (>= 4.5:1), the value-label ladder. */
+    private pageDirectionInk(direction: string): string {
+        if (!/^#[0-9a-f]{6}$/i.test(direction)) return direction;   // a CSS colour name: the report's, kept
+        for (let step = 0; step <= 10; step++) {
+            const ink = mix(direction, this.surfaceInk, step / 10);
+            if (contrastRatio(ink, this.surfaceHex) >= 4.5) return ink;
+        }
+        return this.surfaceInk;
+    }
+
     /**
      * Resolve a bar's OUTSIDE-position value-label colour, applying the
      * Value Font Colour fx rule (TEXT-02) per-instance for category-linked
@@ -448,8 +484,9 @@ export class Visual implements IVisual {
         // surface and falls back to the direction ink when it does not. An
         // empty swatch is this card's "default" sentinel ("leave default for
         // auto"). The fx rule above is a DATA colour and still wins outright.
-        return this.codex
-            ? this.guardInk(customValueColor, auto, this.codex, !customValueColor)
+        const inkCodex = this.inkCodex || this.codex;
+        return inkCodex
+            ? this.guardInk(customValueColor, auto, inkCodex, !customValueColor)
             : (customValueColor || auto);
     }
 
@@ -699,9 +736,10 @@ export class Visual implements IVisual {
         const bgHex = background.backgroundColor.value?.value ?? "#ffffff";
         const bgTransparencyPct = background.transparency.value ?? 100;
         const paletteBg = (this.colorPalette && (this.colorPalette as any).background && (this.colorPalette as any).background.value) || "#ffffff";
-        // Background > Show Background off (suite roll 261116-fxb, item B): the card paints no fill in ANY mode, so
-        // Automatic judges its ink against what is behind the visual (the host palette background) instead of the
-        // saved Background Colour. High contrast is unchanged (it never paints the fill).
+        // Background > Show Background off (suite roll 261116-fxb, item B, amended): the card paints no Codex
+        // surface or Background fill in ANY mode, and every ink and chrome colour on the bare page (text, axis,
+        // gridlines, connectors) is Automatic's answer for the host palette background, whatever the mode; a forced
+        // mode keeps only its accent and mark colours. High contrast is unchanged (it never paints the fill).
         const backgroundOff = this.formattingSettings.background.show.value === false && !this.isHighContrast;
 
         // ─── The ONE theme derivation (v2 board look 01-17) ────────────
@@ -733,7 +771,7 @@ export class Visual implements IVisual {
         // an axis grey chosen for a white card is not a choice about the
         // Codex dark surface. Bar fills (direction law, user swatches, fx
         // rules) stay the user's.
-        const inkOverride = codex.mode !== "auto";
+        const inkOverride = codex.mode !== "auto" && !backgroundOff;
 
         if (this.isHighContrast || backgroundOff) {
             this.backgroundRect.attr("fill", "none");
@@ -768,18 +806,23 @@ export class Visual implements IVisual {
         // values (codex.surfaceHex === autoSurfaceHex, codex.theme ===
         // autoTheme); a forced mode swaps in the Codex surface so every
         // adaptive ink downstream re-reads against what the viewer sees.
-        // Show Background off in Automatic: the surface is the host palette background and the ink is the host
+        // Show Background off, every mode: the surface is the host palette background and the ink is the host
         // palette foreground while it reads there (>= 4.5:1, hex only: the shared contrast maths parses hex), else
-        // the black/white ink that reads on that background. A forced mode keeps its own surface and ink (it judges
-        // ink against the Codex surface even though that fill is not painted). Not detectable from inside the
-        // visual: a page painted dark under a light report theme (the palette still says light).
-        const paletteInk = backgroundOff && codex.mode === "auto";
+        // the black/white ink that reads on that background. Not detectable from inside the visual: a page painted
+        // dark under a light report theme (the palette still says light).
+        const paletteInk = backgroundOff;
         this.surfaceHex = paletteInk ? paletteBg : codex.surfaceHex;
         const paletteFg = String(this.colorPalette?.foreground?.value || "");
         this.surfaceInk = paletteInk && /^#[0-9a-f]{6}$/i.test(paletteFg) && contrastRatio(paletteFg, paletteBg) >= 4.5
             ? paletteFg
             : contrastInk(this.surfaceHex, "#000000", "#ffffff");
         this.theme = codex.theme;
+        this.inkTheme = backgroundOff ? autoTheme : codex.theme;
+        this.bgOff = backgroundOff;
+        this.inkCodex = backgroundOff
+            ? { ...codex, mode: "auto", theme: autoTheme, bgHex: paletteBg, transparencyPct: 100, surfaceHex: paletteBg }
+            : codex;
+        const inkCodex = this.inkCodex;
 
         // Corner-bracket signature — accent (cyan) tinted per the board;
         // glow only on the dark theme, never under HC. Under Neon the
@@ -845,7 +888,7 @@ export class Visual implements IVisual {
             // forced mode keeps an explicitly picked title ink while it reads
             // on the Codex surface, instead of discarding it outright.
             const setTitle = titleFmt.titleColor.value.value;
-            const adaptiveTitle = this.guardInk(setTitle, this.surfaceInk, codex, setTitle === "#1a1a2e");
+            const adaptiveTitle = this.guardInk(setTitle, this.surfaceInk, inkCodex, setTitle === "#1a1a2e");
             this.titleEl
                 .attr("x", x)
                 .attr("y", titleFontSize + 4)
@@ -965,10 +1008,10 @@ export class Visual implements IVisual {
         // cannot express this repo's adaptive "swap to the mode token while
         // untouched" default (D-16).
         const setConnector = wf.connectorColor.value.value;
-        const connectorDefault = surfaceTokens(this.theme).muted;
+        const connectorDefault = surfaceTokens(this.inkTheme).muted;
         const connectorColor = setConnector === CONNECTOR_COLOR_DEFAULT
-            ? connectorDefault
-            : this.guardChrome(setConnector, connectorDefault, codex, false);
+            ? this.pageChrome(connectorDefault)
+            : this.guardChrome(setConnector, connectorDefault, inkCodex, false);
         const showEndTotal = wf.showEndTotal.value;
         const startLabel = wf.startLabel.value || "Forecast";
         const endLabel = wf.endLabel.value || "Actual";
@@ -995,7 +1038,7 @@ export class Visual implements IVisual {
         // Codex surface" — a forced mode guards the axis furniture it paints
         // against its own surface rather than discarding it.
         const setAxisLabel = ax.axisLabelColor.value.value;
-        const axisLabelColor = this.guardInk(setAxisLabel, mutedInk(this.surfaceInk, this.surfaceHex), codex,
+        const axisLabelColor = this.guardInk(setAxisLabel, mutedInk(this.surfaceInk, this.surfaceHex), inkCodex,
             setAxisLabel === "#5e5d5a");
         const axisLabelFontSize = clamp(ax.axisLabelFontSize.value || 10, 6, 30);
         // #819 rule 2: gridlines and axis lines are CHROME — under a forced
@@ -1008,19 +1051,19 @@ export class Visual implements IVisual {
         // Connector Color note above: forcedChrome's Auto branch cannot
         // express D-16's adaptive default).
         const setGridline = ax.gridlineColor.value.value;
-        const gridlineDefault = this.theme === "dark" ? "rgba(143,138,184,0.28)"
+        const gridlineDefault = this.inkTheme === "dark" ? "rgba(143,138,184,0.28)"
             : inkOverride ? surfaceTokens("light").track : "#e8e2d3";
         const gridlineColor = setGridline === "#e8e2d3"
-            ? gridlineDefault
-            : this.guardChrome(setGridline, gridlineDefault, codex, false);
+            ? this.pageChrome(gridlineDefault)
+            : this.guardChrome(setGridline, gridlineDefault, inkCodex, false);
         const gridlineWidth = Math.max(0.1, ax.gridlineWidth.value);
         const showGridlines = ax.showGridlines.value;
         const setAxisLine = ax.axisLineColor.value.value;
-        const axisLineDefault = this.theme === "dark" ? surfaceTokens("dark").muted
+        const axisLineDefault = this.inkTheme === "dark" ? surfaceTokens("dark").muted
             : inkOverride ? surfaceTokens("light").muted : "#b4b2a9";
         const axisLineColor = setAxisLine === "#b4b2a9"
-            ? axisLineDefault
-            : this.guardChrome(setAxisLine, axisLineDefault, codex, false);
+            ? this.pageChrome(axisLineDefault)
+            : this.guardChrome(setAxisLine, axisLineDefault, inkCodex, false);
         const showAxisTitles = ax.showAxisTitles.value;
         const xAxisTitle = ax.xAxisTitle.value || "";
         const yAxisTitle = ax.yAxisTitle.value || "";
@@ -2122,16 +2165,16 @@ export class Visual implements IVisual {
         const lbl = this.formattingSettings.labelCard;
         const ax = this.formattingSettings.axisCard;
         const sm = this.formattingSettings.smallMultiplesCard;
-        const codex = this.codex;
+        const codex = this.inkCodex || this.codex;   // ink and chrome guards (Show Background off: the page's)
 
         // The single chart's colour resolution, repeated for this path (it never shares state with it).
         const positiveColor = wf.positiveColor.value.value !== POSITIVE_COLOR_DEFAULT ? wf.positiveColor.value.value : directionColor(1, this.theme);
         const negativeColor = wf.negativeColor.value.value !== NEGATIVE_COLOR_DEFAULT ? wf.negativeColor.value.value : directionColor(-1, this.theme);
         const totalColor = wf.totalColor.value.value !== TOTAL_COLOR_DEFAULT ? wf.totalColor.value.value : accentToken(this.theme);
         const setConnector = wf.connectorColor.value.value;
-        const connectorDefault = surfaceTokens(this.theme).muted;
+        const connectorDefault = surfaceTokens(this.inkTheme).muted;
         const connectorColor = setConnector === CONNECTOR_COLOR_DEFAULT
-            ? connectorDefault
+            ? this.pageChrome(connectorDefault)
             : this.guardChrome(setConnector, connectorDefault, codex, false);
         const displayUnits = String(lbl.displayUnits.value?.value || "auto");
         const decimalPlaces = clamp(lbl.decimalPlaces.value ?? 0, 0, 6);
@@ -2146,7 +2189,7 @@ export class Visual implements IVisual {
         const palette: SmPalette = {
             positive: positiveColor, negative: negativeColor, total: totalColor, connector: connectorColor,
             text: this.surfaceInk, muted: mutedInk(this.surfaceInk, surface), baseline: this.surfaceInk,
-            track: surfaceTokens(this.theme).track, surface, hc, hcFg, hcBg,
+            track: surfaceTokens(this.inkTheme).track, surface, hc, hcFg, hcBg,
             stepColor: (kind, rowIndex) => {
                 const base = kind === "positive" ? positiveColor : negativeColor;
                 const instance = rowIndex >= 0 ? catCol.objects?.[rowIndex] : undefined;
@@ -2161,9 +2204,18 @@ export class Visual implements IVisual {
             valueInk: (kind) => this.resolveValueFontColor({ key: "", label: "", value: 0, cumStart: 0, cumEnd: 0,
                 type: kind, selectionId: null, categoryIndex: -1 }, lbl.valueFontColor.value.value),
             gridline: ax.showGridlines.value ? (ax.gridlineColor.value.value === "#e8e2d3"
-                ? (this.theme === "dark" ? "rgba(143,138,184,0.28)" : codex.mode !== "auto" ? surfaceTokens("light").track : "#e8e2d3")
-                : this.guardChrome(ax.gridlineColor.value.value, this.theme === "dark" ? "rgba(143,138,184,0.28)" : "#e8e2d3", codex, false)) : null,
+                ? this.pageChrome(this.inkTheme === "dark" ? "rgba(143,138,184,0.28)" : codex.mode !== "auto" ? surfaceTokens("light").track : "#e8e2d3")
+                : this.guardChrome(ax.gridlineColor.value.value, this.inkTheme === "dark" ? "rgba(143,138,184,0.28)" : "#e8e2d3", codex, false)) : null,
             gridlineWidth: Math.max(0.1, ax.gridlineWidth.value),
+            // Show Background off only: the panel net figure is text on the bare page, so it takes the direction
+            // ladder the value labels use (>= 4.5:1). Absent with the fill shown: the renderer keeps the bar colour.
+            // Keep report colours (forced mode, toggle on) exempts a report-set Increase / Decrease colour from that
+            // ladder, as it exempts every other guarded colour.
+            netInk: this.bgOff ? (sign: 1 | -1) => {
+                const set = sign > 0 ? wf.positiveColor.value.value !== POSITIVE_COLOR_DEFAULT : wf.negativeColor.value.value !== NEGATIVE_COLOR_DEFAULT;
+                const c = sign > 0 ? positiveColor : negativeColor;
+                return set && this.keepsReportColours(this.codex) ? c : this.pageDirectionInk(c);
+            } : undefined,
         };
         const fontSize = clamp(lbl.fontSize.value || 11, 6, 30);
         const fonts = {

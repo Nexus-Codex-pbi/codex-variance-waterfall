@@ -25,7 +25,7 @@ assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 K1 B1 L1 L2 PA1"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 K1 B1 B2 L1 L2 PA1"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -224,6 +224,17 @@ run S85-accent-bar-not-counted PA1 src/visual.ts \
   'if (!bt && !bb && !bl && !br && !kids.length) add(l, t, rr, b);' 'void kids;'
 run S86-pane-shows-edge-measured-defaults-not P6 src/visual.ts \
   'if (!shown.savedSides[side]) cp[side].value = shown.shown ? shown.shown[side] : shown.defaults[side];' 'if (!shown.savedSides[side]) cp[side].value = shown.defaults[side];'
+# Show Background off reads on the page in every mode (amendment 2026-11-16)
+run S87-background-off-palette-ink-automatic-only B2 src/visual.ts \
+  'const paletteInk = backgroundOff;' 'const paletteInk = backgroundOff && codex.mode === "auto";'
+run S88-background-off-judges-against-codex-surface B2 src/visual.ts \
+  'this.surfaceHex = paletteInk ? paletteBg : codex.surfaceHex;' 'this.surfaceHex = codex.surfaceHex;'
+run S89-background-off-chrome-default-unguarded B2 src/visual.ts \
+  'if (!this.bgOff) return def;' 'return def;'
+run S90-background-off-net-figure-raw-bar-colour B2 src/visual.ts \
+  'netInk: this.bgOff ? (sign' 'netInk: false ? (sign'
+run S91-keep-report-colours-ignored-on-net-figure B2 src/visual.ts \
+  'return set && this.keepsReportColours(this.codex) ? c : this.pageDirectionInk(c);' 'return this.pageDirectionInk(c);'
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS_EXIT $fail"

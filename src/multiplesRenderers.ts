@@ -39,6 +39,8 @@ export interface SmPalette {
     /** Gridline colour, or null when Show Gridlines is off. */
     gridline: string | null;
     gridlineWidth: number;
+    /** Show Background off only: the net figure's ink for a sign (text on the bare page). Absent: the bar colour. */
+    netInk?: (sign: 1 | -1) => string;
 }
 
 export interface SmFonts {
@@ -590,7 +592,8 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         head.classed("wf-sm-head-stack", netStack);
         head.append("span").classed("wf-sm-net", true)
             .style("font-size", `${netSize}px`).style("line-height", `${lineH}px`)
-            .style("color", pm.status === "ok" ? fg(p, pm.net > 0 ? p.positive : pm.net < 0 ? p.negative : p.muted) : fg(p, p.muted))
+            .style("color", pm.status === "ok" ? fg(p, pm.net !== 0 && p.netInk ? p.netInk(pm.net > 0 ? 1 : -1)
+                : pm.net > 0 ? p.positive : pm.net < 0 ? p.negative : p.muted) : fg(p, p.muted))
             .text(netText(pm));
         if (subRow && showSub) {
             const sub = section.append("div").classed("wf-sm-sub", true).style("font-size", `${subSize}px`).style("line-height", `${subLineH}px`)
