@@ -115,6 +115,10 @@ const MIN_PLOT_H = 64;
 const MAX_PLOT_H = 360;
 /** Horizontal row pitch ceiling: thicker rows stop reading as one bridge. */
 const MAX_ROW_H = 36;
+/** A lone panel (one panel in the grid) may use the box's height up to these caps instead of leaving an empty band
+ *  under a 360 px plot / 36 px rows (follow-up 2). Two or more panels keep MAX_PLOT_H / MAX_ROW_H. */
+const LONE_MAX_PLOT_H = 720;
+const LONE_MAX_ROW_H = 72;
 /** The key collapses to one line when it would take more than this share of the card's height. */
 const KEY_MAX_SHARE = 0.25;
 /** Header: the narrowest title the net may leave beside it before it moves to its own line, and the smallest
@@ -306,6 +310,9 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
 
     const style = ctx.settings.style;
     const panels = model.panels;
+    const lone = panels.length === 1;
+    const maxPlotH = lone ? LONE_MAX_PLOT_H : MAX_PLOT_H;
+    const maxRowH = lone ? LONE_MAX_ROW_H : MAX_ROW_H;
     const format = ctx.format;
     const independent = (pm: PanelModel) => ctx.settings.independentScales || pm.isOther;
 
@@ -325,7 +332,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const lineH = Math.ceil(f.titleSize * 1.3);
     const subLineH = Math.ceil(subSize * 1.35);
     const axisLineH = Math.ceil(f.axisSize * 1.25);
-    let grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, lineH * 2 + subLineH);
+    let grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, maxPlotH, lineH * 2 + subLineH);
     // The net sits beside the title while that leaves the title MIN_TITLE_W; otherwise it takes its own line under
     // the title (a nowrap net wider than the panel squeezed the title to nothing and left the panel), its font
     // scaled down to the panel width when even a line of its own is too narrow (never truncated: it is a number).
@@ -416,10 +423,13 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // (Only Bars against baseline draws a hidden-steps footer, so only it reserves the lines for one.)
     const footNeeded = panels.some(pm => drawable(pm) && ((style === "baselineBars" && pm.hiddenLevels > 0) || pm.otherCoverage));
     let footLines = 2;
-    let rowChrome = headH + 4 + (subRow ? subH + 2 : 0) + (footNeeded ? subLineH * footLines : 0);
+    // The 4 px under the header is budgeted but never drawn (the head has no margin); a lone panel does not leave
+    // it as a band (follow-up 2). Grids of two or more keep it, so their pixels are unchanged.
+    const headSlack = lone ? 0 : 4;
+    let rowChrome = headH + headSlack + (subRow ? subH + 2 : 0) + (footNeeded ? subLineH * footLines : 0);
     // Turning costs name height: it is taken only when the grid still fits with it (or did not fit flat either).
     const fitsWith = (nH: number): boolean => {
-        const g0 = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, rowChrome + (aligned ? 0 : nH));
+        const g0 = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, maxPlotH, rowChrome + (aligned ? 0 : nH));
         if (!aligned) return !g0.scrolls;
         const last = new Map<number, number>();
         panels.forEach((pm, i) => { if (drawable(pm)) last.set(i % g0.columns, i); });
@@ -443,7 +453,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         availH = Math.max(1, Math.floor(availH - ((k.node() as HTMLDivElement).getBoundingClientRect().height - before)));
     }
     const namesEveryRow = style !== "horizontalRanked" && namesFit && !aligned;
-    grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H,
+    grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, maxPlotH,
         rowChrome + (namesEveryRow ? namesH : 0));
     panels.forEach((pm, index) => { if (drawable(pm)) lastChartInColumn.set(index % grid.columns, index); });
     // Share the leftover height: aligned names are drawn under the last chart in each column, so they cost one
@@ -452,7 +462,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     if (style !== "horizontalRanked" && namesFit && aligned) {
         const nameRows = new Set(Array.from(lastChartInColumn.values()).map(i => Math.floor(i / grid.columns))).size;
         const free = Math.floor((availH - GAP * (grid.rows - 1) - grid.rows * rowChrome - nameRows * namesH) / grid.rows);
-        grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_PLOT_H, Math.min(MAX_PLOT_H, free)), scrolls: free < MIN_PLOT_H });
+        grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_PLOT_H, Math.min(maxPlotH, free)), scrolls: free < MIN_PLOT_H });
     }
     // The grid is attempted whole while every row fits at the minimum plot height. Below that it scrolls by whole
     // panel rows (see the end of this function), so a row must read alone: aligned names go on every row.
@@ -460,7 +470,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const cueTaken = grid.scrolls;
     if (cueTaken) availH = Math.max(1, availH - (subLineH + 4));
     if (namesAllRows) {
-        grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, rowChrome + namesH);
+        grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, maxPlotH, rowChrome + namesH);
     }
     // A scrolling grid pays its cue line (above) and fills its box with whole rows: as many as fit at the minimum
     // plot height (at least one), their plots sharing the room so no band is left empty under the last whole row.
@@ -469,14 +479,14 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         const perRow = rowChrome + (namesEveryRow || namesAllRows ? namesH : 0);
         const shown = Math.max(1, Math.min(grid.rows, Math.floor((availH + GAP) / (perRow + MIN_PLOT_H + GAP))));
         const fill = Math.floor((availH - GAP * (shown - 1)) / shown) - perRow;
-        grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, Math.min(MAX_PLOT_H, fill)) });
+        grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, Math.min(maxPlotH, fill)) });
     }
-    // Style C: one row pitch for every panel, sharing the leftover height up to MAX_ROW_H. A scrolling grid's row
+    // Style C: one row pitch for every panel, sharing the leftover height up to maxRowH. A scrolling grid's row
     // keeps to its box (the pitch shrinks to the room, not below one text line), like B's plots above.
     const cRows = Math.max(1, ...panels.map(pm => bridgeOf(pm).length));
     const cFree = Math.floor((availH - GAP * (grid.rows - 1)) / grid.rows) - rowChrome;
     const cRoom = grid.scrolls ? Math.min(Math.max(grid.plotHeight, cFree), availH - rowChrome) : Math.max(grid.plotHeight, cFree);
-    const rowH = Math.max(Math.ceil(f.axisSize * 1.3) + 2, Math.min(MAX_ROW_H, Math.floor(cRoom / cRows)));
+    const rowH = Math.max(Math.ceil(f.axisSize * 1.3) + 2, Math.min(maxRowH, Math.floor(cRoom / cRows)));
     // A grid goes compact (every panel keeps its header: name, net, opening -> closing, and its footer; no plot,
     // no names; the key says why) when Bars against baseline is too short to read its levels, or when a card is
     // too short to show even one row whole at the scrolling minimum (a row taller than its box is never seen whole).
@@ -528,7 +538,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         : 0;
     const sharedNames = style === "horizontalRanked" && aligned && grid.columns > 1 && !compact;
     const gutter = sharedNames ? Math.ceil(cLabelW) : 0;
-    if (sharedNames) grid = computeGrid(availW - gutter - GAP, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, rowChrome);
+    if (sharedNames) grid = computeGrid(availW - gutter - GAP, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, maxPlotH, rowChrome);
 
     const gridEl = scroller.append("div").classed("wf-sm-grid", true)
         .style("grid-template-columns", (sharedNames ? `${gutter}px ` : "") + `repeat(${grid.columns}, minmax(0, 1fr))`)

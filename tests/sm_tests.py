@@ -3012,7 +3012,9 @@ def l1(browser, g):
 L2_JS = """() => { const sc = document.querySelector('.wf-sm-scroll'), grid = document.querySelector('.wf-sm-grid');
   const s = sc.getBoundingClientRect(), gr = grid.getBoundingClientRect();
   const plot = document.querySelector('svg.wf-sm-plot'); const rows = document.querySelectorAll('.wf-sm-plot .wf-sm-bar').length;
-  return { box: s.height, band: s.bottom - gr.bottom, plot: plot ? plot.getBoundingClientRect().height : null,
+  // the plot height is the tallest mark group (each mark's hit area spans the plot); the svg also holds the names
+  const marks = Array.from(document.querySelectorAll('svg.wf-sm-plot g.wf-sm-mark')).map(e => e.getBoundingClientRect().height);
+  return { box: s.height, band: s.bottom - gr.bottom, plot: plot ? (marks.length ? Math.max(...marks) : plot.getBoundingClientRect().height) : null,
     scrolls: sc.scrollHeight > sc.clientHeight + 0.5, rows }; }"""
 LONE_MAX_PLOT_H, LONE_MAX_ROW_H = 720, 72
 
@@ -3025,7 +3027,7 @@ def lone_case(browser, style, size, theme='light'):
 def l2(browser, g):
     """L2 a lone panel uses the height: with one panel the plot (Vertical bridge, Bars against baseline) grows to the
     box, up to 720 px, and Horizontal ranked's row pitch grows up to 72 px; the band under the panel is under 1 px
-    unless that cap is reached. Two or more panels keep today's 360 px / 36 px caps (the legacy and new-mode controls
+    (Horizontal ranked: under one pixel per row, its pitch stays a whole pixel) unless that cap is reached. Two or more panels keep today's 360 px / 36 px caps (the legacy and new-mode controls
     prove their pixels unchanged)."""
     for style in STYLES:
         for size in ((1024, 560), (1024, 900), (480, 360), (300, 200), (1600, 1400)):
@@ -3039,8 +3041,10 @@ def l2(browser, g):
                     else:
                         capped = d['plot'] is not None and d['plot'] >= LONE_MAX_PLOT_H - 0.5
                         g.check(f'{style} {size[0]}x{size[1]} {theme}: plot {d["plot"]} <= {LONE_MAX_PLOT_H}', d['plot'] <= LONE_MAX_PLOT_H + 0.5, d)
-                    g.check(f'{style} {size[0]}x{size[1]} {theme}: no empty band under the lone panel (band {d["band"]:.1f}, capped {capped})',
-                            not d['scrolls'] and (d['band'] < 1 or capped), d)
+                    # Horizontal ranked keeps a whole-pixel row pitch (crisp bar edges), so up to one pixel per row is left
+                    slack = d['rows'] if style == 'horizontalRanked' else 1
+                    g.check(f'{style} {size[0]}x{size[1]} {theme}: no empty band under the lone panel (band {d["band"]:.1f}, under {slack}, capped {capped})',
+                            not d['scrolls'] and (d['band'] < slack or capped), d)
                 finally:
                     c.close()
 
