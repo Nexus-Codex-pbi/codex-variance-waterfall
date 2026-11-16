@@ -3049,6 +3049,63 @@ def l2(browser, g):
                     c.close()
 
 
+PA1_JS = """() => {
+  const host = document.body.firstElementChild; const H = host.getBoundingClientRect();
+  const rel = r => [r.left - H.left, r.top - H.top, r.right - H.left, r.bottom - H.top];
+  const strokes = [];
+  const br = document.querySelector('.wf-border');
+  if (br && br.style.display !== 'none') { const w = +br.getAttribute('stroke-width'); const W = H.width, Hh = H.height;
+    strokes.push(['border', [0, 0, W, w]], ['border', [0, Hh - w, W, Hh]], ['border', [0, 0, w, Hh]], ['border', [W - w, 0, W, Hh]]); }
+  document.querySelectorAll('.codex-card-signature').forEach(e => { if (getComputedStyle(e).display === 'none') return;
+    const r = rel(e.getBoundingClientRect()), cs = getComputedStyle(e);
+    const t = parseFloat(cs.borderTopWidth), l = parseFloat(cs.borderLeftWidth), b = parseFloat(cs.borderBottomWidth), rr = parseFloat(cs.borderRightWidth);
+    if (t) strokes.push(['bracket', [r[0], r[1], r[2], r[1] + t]]); if (b) strokes.push(['bracket', [r[0], r[3] - b, r[2], r[3]]]);
+    if (l) strokes.push(['bracket', [r[0], r[1], r[0] + l, r[3]]]); if (rr) strokes.push(['bracket', [r[2] - rr, r[1], r[2], r[3]]]);
+    Array.from(e.children).forEach(a => strokes.push(['bracket', rel(a.getBoundingClientRect())]));
+    if (!t && !l && !b && !rr && !e.children.length && r[2] > r[0]) strokes.push(['bracket', r]); });
+  const boxes = [];
+  const walker = document.createTreeWalker(document.querySelector('.wf-sm') || host, NodeFilter.SHOW_TEXT);
+  const sc = document.querySelector('.wf-sm-scroll'); const S = sc ? rel(sc.getBoundingClientRect()) : null;
+  const clip = b => S && sc.contains ? [Math.max(b[0], S[0]), Math.max(b[1], S[1]), Math.min(b[2], S[2]), Math.min(b[3], S[3])] : b;
+  while (walker.nextNode()) { const n = walker.currentNode; if (!n.textContent.trim()) continue; const el = n.parentElement;
+    if (el.closest('[aria-hidden="true"]') || getComputedStyle(el).visibility === 'hidden') continue;
+    const range = document.createRange(); range.selectNodeContents(n);
+    Array.from(range.getClientRects()).forEach(r => { if (r.width < 0.5) return; let b = rel(r); if (sc && sc.contains(el)) b = clip(b);
+      if (b[0] < b[2] && b[1] < b[3]) boxes.push([n.textContent.trim().slice(0, 24), b]); }); }
+  document.querySelectorAll('.wf-title, .wf-sm-plot rect, .wf-sm-plot text').forEach(e => { const r = e.getBoundingClientRect();
+    if (!(r.width && r.height)) return; let b = rel(r); if (sc && sc.contains(e)) b = clip(b);
+    if (b[0] < b[2] && b[1] < b[3]) boxes.push([(e.textContent || e.tagName).trim().slice(0, 24), b]); });
+  const hit = [];
+  boxes.forEach(([name, b]) => strokes.forEach(([kind, s]) => {
+    if (b[0] < s[2] - 0.01 && s[0] < b[2] - 0.01 && b[1] < s[3] - 0.01 && s[1] < b[3] - 0.01) hit.push(`${name} x ${kind} ${s.map(Math.round)}`); }));
+  return { strokes: strokes.length, boxes: boxes.length, hit }; }"""
+
+
+def pa1(browser, g):
+    """PA1 padding is measured from the inside of the strokes: at a saved padding of 0 (all four sides) with the
+    border (2 and 8 px) and the corner signature on (Corner Brackets, Glass Tube, Accent Bar), no text or mark box
+    of the Small multiples grid or its title intersects a border or bracket stroke box (light, dark, HC; title
+    left/right; 1024 x 560 and 480 x 360; with and without a title). Absent padding stays today's pixels (the
+    new-mode control)."""
+    for bw in (2, 8):
+        for style in ('cornerBracket', 'glassTube', 'flatBar'):
+            for theme in ('light', 'dark', 'hc'):
+                for title in (None, 'left', 'right'):
+                    for size in (WIDE, (480, 360)):
+                        objs = {'visualBorder': {'show': True, 'width': bw, 'color': {'solid': {'color': '#aa0000'}}},
+                                'cardSignature': {'show': True, 'style': style}}
+                        if title:
+                            objs['titleSettings'] = {'showTitle': True, 'titleText': 'Margin bridge', 'titleAlign': title}
+                        c = pad_case(browser, 'sm', pad(0), size=size, theme=theme, extra_objs=objs)
+                        try:
+                            d = c.js(PA1_JS)
+                        finally:
+                            c.close()
+                        label = f'border {bw} {style} {theme} title {title} {size[0]}x{size[1]}'
+                        g.check(f'{label}: {d["boxes"]} boxes, {d["strokes"]} strokes, none under a stroke',
+                                d['strokes'] >= 5 and d['boxes'] > 10 and not d['hit'], d['hit'][:4])
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -3084,7 +3141,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6),
           ('K1 keep report colours', k1), ('B1 show background', b1),
           ('L1 compact rows fit their box', l1),
-          ('L2 a lone panel uses the height', l2)]
+          ('L2 a lone panel uses the height', l2),
+          ('PA1 padding from inside the strokes', pa1)]
 
 
 def main():
