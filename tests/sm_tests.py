@@ -2967,7 +2967,8 @@ def l1(browser, g):
                         all(p['sub'] for p in d['panels'] if p['compact']), [p['sub'] for p in d['panels']][:3])
                 shed_seen += any(p['clamp'] == '1' for p in d['panels']) or d['keyCollapsed']
     g.check(f'the shedding ran somewhere ({shed_seen} renders shed chrome)', shed_seen > 0)
-    # the orchestrator's case: sm-long-labels at 300 x 200 sheds (1) and (2), in that order, and stops there
+    # the orchestrator's case: sm-long-labels at 300 x 200 sheds (1) and stops there (its rows fit once the key is one
+    # line, so names keep their two lines; predicted (1) and (2), falsified by the first green run)
     rows, objects, _ = fx('sm-long-labels')
     c = Case(browser, rows, objects, size=(300, 200))
     try:
@@ -2976,7 +2977,26 @@ def l1(browser, g):
         c.close()
     g.check('sm-long-labels 300x200: key collapsed to one line with its whole text', d['keyCollapsed'] and d['keyLines'] == 1
             and 'Shared scale' in d['keyText'] and 'Too short' in d['keyText'], d)
-    g.check('sm-long-labels 300x200: names on one line', all(p['clamp'] == '1' for p in d['panels']), [p['clamp'] for p in d['panels']])
+    g.check('sm-long-labels 300x200: names keep two lines (step 2 not needed)', all(p['clamp'] == '2' for p in d['panels']), [p['clamp'] for p in d['panels']])
+    # step (2): sm-long-labels at 240 x 140 still does not fit with the key on one line, so names go to one line
+    c = Case(browser, rows, objects, size=(240, 140))
+    try:
+        d = c.js(L_DUMP)
+    finally:
+        c.close()
+    g.check('sm-long-labels 240x140: key collapsed, then names on one line, rows fit',
+            d['keyCollapsed'] and all(p['clamp'] == '1' for p in d['panels']) and all(p['h'] <= d['box'] + 0.5 for p in d['panels']), d)
+    # step (3): r2-sumother-coverage at 300 x 150 sheds the key, has one-line names already, then footers take one line
+    f = ROUND7['r2-sumother-coverage']
+    c = Case(browser, f['rows'], json.loads(json.dumps(f['objects'])), size=(300, 150))
+    try:
+        d = c.js(L_DUMP)
+        foot_title = c.js("() => { const f = document.querySelector('.wf-sm-foot'); return f ? [f.title, f.textContent] : null; }")
+    finally:
+        c.close()
+    g.check('r2-sumother-coverage 300x150: footers on one line, whole text in the hover title, rows fit',
+            d['keyCollapsed'] and any(p['footClamp'] == '1' for p in d['panels']) and all(p['footClamp'] in (None, '1') for p in d['panels'])
+            and foot_title and foot_title[0] == foot_title[1] and all(p['h'] <= d['box'] + 0.5 for p in d['panels']), (d, foot_title))
     # a compact grid that already fits keeps every line of its chrome (r2-sumother-coverage at 300 x 200: its rows fit)
     f = ROUND7['r2-sumother-coverage']
     c = Case(browser, f['rows'], json.loads(json.dumps(f['objects'])), size=(300, 200))
@@ -2984,9 +3004,9 @@ def l1(browser, g):
         d = c.js(L_DUMP)
     finally:
         c.close()
-    g.check('r2-sumother-coverage 300x200: fits without shedding (key not collapsed, names keep their lines)',
+    g.check('r2-sumother-coverage 300x200: fits without shedding (key keeps its two lines, footers keep theirs)',
             all(p['compact'] for p in d['panels']) and not d['keyCollapsed'] and d['keyLines'] == 2
-            and all(p['clamp'] != '1' for p in d['panels']), d)
+            and all(p['footClamp'] in (None, '2') for p in d['panels']), d)
 
 
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),

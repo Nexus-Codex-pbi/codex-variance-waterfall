@@ -332,7 +332,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const netStack = grid.panelWidth - netW - 8 < MIN_TITLE_W;
     const netSize = netStack && netW > grid.panelWidth ? Math.max(MIN_NET_SIZE, Math.floor(f.titleSize * grid.panelWidth / netW)) : f.titleSize;
     const titleW = netStack ? grid.panelWidth : grid.panelWidth - netW - 8;
-    const titleLines = panels.some(pm => measureText(labelText(pm), f.titleSize, f.family, "600") > titleW) ? 2 : 1;
+    let titleLines = panels.some(pm => measureText(labelText(pm), f.titleSize, f.family, "600") > titleW) ? 2 : 1;
     const isPartial = (pm: PanelModel) => panelPartial(pm, ctx.partialTotals);
     // The header carries the panel's single visible partial marker, at the end of the endpoint sub-line.
     const PARTIAL = ctx.text.partialMark;
@@ -372,7 +372,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const subLines = showSub ? 1 : Math.max(1, ...panels.map(pm => lineCount(subLayout(pm))));
     const subRow = showSub || panels.some(pm => pm.status === "ok");
     const subH = subLineH * subLines;
-    const headH = titleLines * lineH + (netStack ? lineH : 0);
+    let headH = titleLines * lineH + (netStack ? lineH : 0);
 
     // Step-name rows (A and B draw names under the bars; C draws them beside the rows). With aligned
     // steps the names are drawn once per column, under the LAST panel in it that draws a chart.
@@ -415,7 +415,8 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // once, by the grid notice with their count, plus the "(partial)" marks: never again per panel.
     // (Only Bars against baseline draws a hidden-steps footer, so only it reserves the lines for one.)
     const footNeeded = panels.some(pm => drawable(pm) && ((style === "baselineBars" && pm.hiddenLevels > 0) || pm.otherCoverage));
-    const rowChrome = headH + 4 + (subRow ? subH + 2 : 0) + (footNeeded ? subLineH * 2 : 0);
+    let footLines = 2;
+    let rowChrome = headH + 4 + (subRow ? subH + 2 : 0) + (footNeeded ? subLineH * footLines : 0);
     // Turning costs name height: it is taken only when the grid still fits with it (or did not fit flat either).
     const fitsWith = (nH: number): boolean => {
         const g0 = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, MAX_PLOT_H, rowChrome + (aligned ? 0 : nH));
@@ -490,6 +491,31 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         k.selectAll(".wf-sm-key-names").remove();   // no plot: no tooltips to point at
         k.append("p").classed("wf-sm-key-compact", true).style("color", fg(p, p.muted)).text(ctx.text.compactKey);
         availH = Math.max(1, Math.floor(availH - ((k.node() as HTMLDivElement).getBoundingClientRect().height - before)));
+        // A compact row taller than its box is never seen whole (300 x 200, long names: rows 70 px in a 48 px box).
+        // Chrome is shed in this order, each step only while a row is still taller than the box: (1) the key
+        // collapses to one line (its whole text kept as the line's accessible name and hover title); (2) panel
+        // names take one line (whole name in the button's hover title and the panel's accessible name); (3) footers
+        // take one line (whole text in the hover title). The opening -> closing line and the net are never shed.
+        // A status panel (no data, error) says so in its own opening -> closing slot, which it leaves empty, and a
+        // too-small panel needs no line (no compact panel draws bars; the key says so): no row grows past rowChrome.
+        // Only a grid with no sub-line at all pays one line for its status text.
+        if (!subRow && panels.some(pm => !drawable(pm))) rowChrome += subLineH + 2;
+        // Measured against the box the rows will actually get: a grid that still scrolls loses the cue line.
+        const box = (): number => grid.rows * rowChrome + GAP * (grid.rows - 1) > availH ? availH - (subLineH + 4) : availH;
+        if (rowChrome > box()) {
+            const kNode = k.node() as HTMLDivElement;
+            const kBefore = kNode.getBoundingClientRect().height;
+            const full = Array.from(kNode.querySelectorAll("p")).map(e => (e.getAttribute("aria-label") || e.textContent || "").trim()).filter(Boolean).join(" ");
+            if (kNode.querySelectorAll("p").length > 1 || kNode.scrollHeight > kBefore + 0.5 || !k.classed("wf-sm-key-collapsed")) {
+                k.selectAll("p").remove();
+                k.classed("wf-sm-key-collapsed", true);
+                k.append("p").attr("role", "note").attr("aria-label", full).attr("title", full).style("color", fg(p, p.muted))
+                    .style("white-space", "nowrap").style("overflow", "hidden").style("text-overflow", "ellipsis").text(full);
+                availH = Math.max(1, Math.floor(availH + kBefore - kNode.getBoundingClientRect().height));
+            }
+        }
+        if (rowChrome > box() && titleLines > 1) { titleLines = 1; headH -= lineH; rowChrome -= lineH; }
+        if (rowChrome > box() && footNeeded && footLines > 1) { footLines = 1; rowChrome -= subLineH; }
         const rowsH = grid.rows * rowChrome + GAP * (grid.rows - 1);
         if (rowsH > availH) availH = Math.max(1, availH - (subLineH + 4));   // still scrolls: the cue line again
         grid = Object.assign({}, grid, { plotHeight: 0, scrolls: rowsH > availH });
@@ -572,6 +598,19 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
                 if (tag) line.append("span").classed("wf-sm-own-scale", true).style("color", fg(p, p.text)).text(tag);
             });
         }
+        if (!drawable(pm) && compact) {
+            section.classed("wf-sm-compact", true);
+            if (pm.status !== "ok") {
+                const msg = statusText(ctx, pm);
+                const slot = subRow ? section.select(".wf-sm-sub") : section.append("div").classed("wf-sm-sub", true)
+                    .style("font-size", `${subSize}px`).style("line-height", `${subLineH}px`).style("height", `${subLineH}px`);
+                slot.selectAll("*").remove();
+                slot.classed("wf-sm-state-line", true).attr("title", msg).style("color", fg(p, p.muted))
+                    .append("span").style("display", "-webkit-box").style("-webkit-box-orient", "vertical").style("overflow", "hidden")
+                    .style("-webkit-line-clamp", String(subRow ? subLines : 1)).text(msg);
+            }
+            return;
+        }
         if (!drawable(pm)) {
             section.append("div").classed("wf-sm-state", true)
                 .style("min-height", `${grid.plotHeight}px`).style("color", fg(p, p.muted)).style("border-color", fg(p, p.track))
@@ -602,11 +641,11 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
             const foot = section.append("div").classed("wf-sm-foot", true).style("font-size", `${subSize}px`).style("color", fg(p, p.muted))
                 .attr("title", note);
             foot.append("p").style("margin", "0").style("line-height", `${subLineH}px`).style("display", "-webkit-box")
-                .style("-webkit-box-orient", "vertical").style("overflow", "hidden").style("-webkit-line-clamp", "2").text(note);
+                .style("-webkit-box-orient", "vertical").style("overflow", "hidden").style("-webkit-line-clamp", String(footLines)).text(note);
         } else if (footNeeded && grid.scrolls) {
             // A scrolling grid shows whole rows: every panel keeps the footer's budgeted room so every row has the
             // height the box was sized for (a row with a footer was 30 px taller than the box, never seen whole).
-            section.append("div").classed("wf-sm-foot-space", true).attr("aria-hidden", "true").style("height", `${subLineH * 2}px`);
+            section.append("div").classed("wf-sm-foot-space", true).attr("aria-hidden", "true").style("height", `${subLineH * footLines}px`);
         }
     });
 

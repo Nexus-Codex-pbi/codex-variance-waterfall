@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (sixty-nine) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (seventy-five) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once, or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -25,7 +25,7 @@ assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 K1 B1"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 K1 B1 L1"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -187,6 +187,19 @@ run S68-background-off-applies-in-high-contrast B1 src/visual.ts \
   'const backgroundOff = this.formattingSettings.background.show.value === false && !this.isHighContrast;' 'const backgroundOff = this.formattingSettings.background.show.value === false;'
 run S69-background-toggle-not-top-level B1 src/settings.ts \
   '    topLevelSlice = this.show;' '    topLevelSlice = undefined;'
+# Compact rows fit their box (follow-up 1)
+run S70-compact-key-never-collapses L1 src/multiplesRenderers.ts \
+  'if (rowChrome > box()) {' 'if (false) {'
+run S71-compact-names-never-shed L1 src/multiplesRenderers.ts \
+  'if (rowChrome > box() && titleLines > 1) {' 'if (false && titleLines > 1) {'
+run S72-compact-footers-never-shed L1 src/multiplesRenderers.ts \
+  'if (rowChrome > box() && footNeeded && footLines > 1) {' 'if (false && footNeeded && footLines > 1) {'
+run S73-compact-shed-ignores-the-cue-line L1 src/multiplesRenderers.ts \
+  'const box = (): number => grid.rows * rowChrome + GAP * (grid.rows - 1) > availH ? availH - (subLineH + 4) : availH;' 'const box = (): number => availH;'
+run S74-compact-status-panel-draws-its-state-box L1 src/multiplesRenderers.ts \
+  'if (!drawable(pm) && compact) {' 'if (false && compact) {'
+run S75-compact-sheds-when-it-fits L1 src/multiplesRenderers.ts \
+  'if (rowChrome > box()) {' 'if (true) {'
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS_EXIT $fail"
