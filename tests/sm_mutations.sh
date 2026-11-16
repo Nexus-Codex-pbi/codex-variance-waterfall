@@ -132,13 +132,13 @@ run S41-scrolling-box-not-cut-to-whole-rows N9 src/multiplesRenderers.ts \
 run S42-cut-flat-names-never-turn N8 src/multiplesRenderers.ts \
   'const turnWhole = flatCut && longestTurned <= f.axisSize * ROT_NAME_BUDGET' 'const turnWhole = false && flatCut && longestTurned <= f.axisSize * ROT_NAME_BUDGET'
 run S43-scrolling-rows-left-at-the-minimum-height N9 src/multiplesRenderers.ts \
-  'grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, Math.min(MAX_PLOT_H, fill)) });' 'grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, Math.min(MIN_PLOT_H, fill)) });'
+  'grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, Math.min(maxPlotH, fill)) });' 'grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, Math.min(MIN_PLOT_H, fill)) });'
 run S44-bridge-rows-reserve-a-hidden-steps-footer N8 src/multiplesRenderers.ts \
   '((style === "baselineBars" && pm.hiddenLevels > 0) || pm.otherCoverage)' '(pm.hiddenLevels > 0 || pm.otherCoverage)'
 run S45-sub-line-dropped-when-it-does-not-fit E1 src/multiplesRenderers.ts \
   'const subRow = showSub || panels.some(pm => pm.status === "ok");' 'const subRow = showSub;'
 run S46-panel-footer-not-clamped E2 src/multiplesRenderers.ts \
-  '.style("overflow", "hidden").style("-webkit-line-clamp", "2").text(note);' '.text(note);'
+  '.style("overflow", "hidden").style("-webkit-line-clamp", String(footLines)).text(note);' '.text(note);'
 run S47-scrolling-rows-without-footer-room E2 src/multiplesRenderers.ts \
   '} else if (footNeeded && grid.scrolls) {' '} else if (false) {'
 run S48-baseline-draws-slivers E3 src/multiplesRenderers.ts \
@@ -158,11 +158,11 @@ run S54-padding-never-yields P4 src/visual.ts \
 run S55-only-panel-bars-open-the-context-menu P5 src/visual.ts \
   'this.selectionManager.showContextMenu(id || {}, { x: e.clientX, y: e.clientY });' 'if (id) this.selectionManager.showContextMenu(id, { x: e.clientX, y: e.clientY });'
 run S56-pane-shows-zero-for-unsaved-sides P6 src/visual.ts \
-  'if (!shown.savedSides[side]) cp[side].value = shown.defaults[side];' 'if (!shown.savedSides[side] && false) cp[side].value = shown.defaults[side];'
+  'if (!shown.savedSides[side]) cp[side].value = shown.shown ? shown.shown[side] : shown.defaults[side];' 'if (!shown.savedSides[side] && false) cp[side].value = shown.shown ? shown.shown[side] : shown.defaults[side];'
 run S57-padded-layer-without-a-saved-padding P1 src/visual.ts \
   'this.placeContentLayer(!smMode && pad.saved ? pad : null, width, height);' 'this.placeContentLayer(!smMode ? pad : null, width, height);'
-run S58-small-multiples-title-off-the-grid-edge P1 src/visual.ts \
-  'const tl = smMode && pad.saved ? pad.left : 8, tr' 'const tl = smMode && pad.saved ? pad.left + 2 : 8, tr'
+run S58-small-multiples-title-off-the-grid-edge PA1 src/visual.ts \
+  'const tl = smMode && pad.edge ? pad.edge.left + pad.left : 8, tr' 'const tl = smMode && pad.edge ? pad.edge.left + pad.left + 2 : 8, tr'
 run S59-panel-grid-width-ignores-the-padding P2 src/visual.ts \
   'root, width: Math.max(0, width - pad.left - pad.right), height' 'root, width: Math.max(0, width - 16), height'
 # Keep report colours (suite roll 261116-fxb, item A)
@@ -183,8 +183,11 @@ run S66-background-off-ink-from-saved-colour B1 src/visual.ts \
   'const autoSurfaceHex = backgroundOff ? paletteBg : compositeOver(' 'const autoSurfaceHex = false ? paletteBg : compositeOver('
 run S67-background-off-ignores-palette-foreground B1 src/visual.ts \
   'this.surfaceInk = paletteInk && /^#[0-9a-f]{6}$/i.test(paletteFg)' 'this.surfaceInk = false && /^#[0-9a-f]{6}$/i.test(paletteFg)'
-run S68-background-off-applies-in-high-contrast B1 src/visual.ts \
-  'const backgroundOff = this.formattingSettings.background.show.value === false && !this.isHighContrast;' 'const backgroundOff = this.formattingSettings.background.show.value === false;'
+# S68 (background off applied in high contrast) RETIRED 2026-11-17 as an equivalent mutant: since the B amendment
+# every ink and chrome colour under high contrast comes from the HC palette and the fill is never painted, so the
+# guard has no observable effect (B1 67/67 with the mutant, dark and light HC palettes). Kept here, not run.
+# run S68-background-off-applies-in-high-contrast B1 src/visual.ts \
+#   'const backgroundOff = this.formattingSettings.background.show.value === false && !this.isHighContrast;' 'const backgroundOff = this.formattingSettings.background.show.value === false;'
 run S69-background-toggle-not-top-level B1 src/settings.ts \
   '    topLevelSlice = this.show;' '    topLevelSlice = undefined;'
 # Compact rows fit their box (follow-up 1)

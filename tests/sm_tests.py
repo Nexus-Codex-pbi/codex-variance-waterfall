@@ -2910,6 +2910,33 @@ def b1(browser, g):
             finally:
                 cs.close()
         g.check(f'{mode} hc: on and off draw the same DOM', doms[0] == doms[1])
+        # a light high-contrast palette (black on white) with a dark saved fill: still unchanged by the toggle
+        doms = []
+        for show in (True, False):
+            if mode == 'single':
+                rows, objects = LEGACY['vertical']['rows'], json.loads(json.dumps(LEGACY['vertical'].get('objects', {})))
+            else:
+                rows, objects, _ = fx('sm-vertical')
+            cs = Case(browser, rows, deep(deep(objects, K_TITLE), deep(B_SAVED, {'background': {'show': show}})), theme='hc',
+                      size=WIDE, extra={'hcForeground': '#000000', 'hcBackground': '#ffffff'})
+            try:
+                doms.append(cs.js('vwSerialize()'))
+            finally:
+                cs.close()
+        g.check(f'{mode} hc light palette: on and off draw the same DOM', doms[0] == doms[1])
+        # with the fill off the saved Background Colour has no effect at all (it is not painted and nothing is judged
+        # against it): a dark and a white saved colour draw the same DOM, Automatic and forced, light and dark page
+        for theme in ('light', 'dark'):
+            for codex in ({'mode': 'auto'}, {'mode': 'dark'}):
+                doms = []
+                for colour in ('#123456', '#ffffff'):
+                    cs = k_case(browser, mode, {'background': {'backgroundColor': {'solid': {'color': colour}}, 'transparency': 0,
+                                                               'show': False}, 'codexTheme': codex}, theme=theme)
+                    try:
+                        doms.append(cs.js('vwSerialize()'))
+                    finally:
+                        cs.close()
+                g.check(f'{mode} page {theme} {codex["mode"]} fill off: saved #123456 and #ffffff draw the same DOM', doms[0] == doms[1])
         # right-click on empty space with the fill off: each strip and a corner opens the context menu
         cs = k_case(browser, mode, deep(B_SAVED, {'background': {'show': False}}))
         try:
@@ -3176,6 +3203,11 @@ PA1_JS = """() => {
   return { strokes: strokes.length, boxes: boxes.length, hit }; }"""
 
 
+PA1_TITLE_JS = """() => { const t = +document.querySelector('.wf-title').getAttribute('x');
+  const p = Array.from(document.querySelectorAll('.wf-sm-panel')).map(e => e.getBoundingClientRect().left);
+  return [t, Math.min(...p)]; }"""
+
+
 def pa1(browser, g):
     """PA1 padding is measured from the inside of the strokes: at a saved padding of 0 (all four sides) with the
     border (2 and 8 px) and the corner signature on (Corner Brackets, Glass Tube, Accent Bar), no text or mark box
@@ -3199,6 +3231,20 @@ def pa1(browser, g):
                         label = f'border {bw} {style} {theme} title {title} {size[0]}x{size[1]}'
                         g.check(f'{label}: {d["boxes"]} boxes, {d["strokes"]} strokes, none under a stroke',
                                 d['strokes'] >= 5 and d['boxes'] > 10 and not d['hit'], d['hit'][:4])
+    # The title's inset is measured from the stroke edge too: a left title starts exactly where the grid starts
+    # (both = stroke edge + saved Left), so it follows a wider border and a larger padding by the same amount.
+    for bw in (2, 8):
+        for style in ('cornerBracket', 'flatBar'):
+            for left in (10, 20):
+                objs = {'visualBorder': {'show': True, 'width': bw, 'color': {'solid': {'color': '#aa0000'}}},
+                        'cardSignature': {'show': True, 'style': style},
+                        'titleSettings': {'showTitle': True, 'titleText': 'Margin bridge', 'titleAlign': 'left'}}
+                c = pad_case(browser, 'sm', pad(0, 0, 0, left), extra_objs=objs)
+                try:
+                    d = c.js(PA1_TITLE_JS)
+                finally:
+                    c.close()
+                g.check(f'border {bw} {style} Left {left}: title x {d[0]} == grid left {d[1]}', abs(d[0] - d[1]) < 0.5, d)
 
 
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
