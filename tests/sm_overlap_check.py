@@ -23,6 +23,9 @@ import render  # noqa: E402
 MIN_PLOT_H = 64
 # N9: the small card size added to the layout suite (the guide's 300x200 probe).
 SMALL = (300, 200)
+# Fix round 7: a short card, and the guide writer's E1-E4 fixtures (tests/fixtures_sm_round7.json).
+SHORT = (1024, 150)
+ROUND7 = json.loads((Path(__file__).resolve().parent / 'fixtures_sm_round7.json').read_text())
 
 JS = r"""(MIN_PLOT_H) => {
   const root = document.querySelector('.wf-sm');
@@ -132,6 +135,53 @@ JS = r"""(MIN_PLOT_H) => {
       const cr = cue && cue.getBoundingClientRect();
       if (!cue || !cue.textContent.trim() || !visible(cue) || cr.height <= 0 || cr.bottom > card.bottom + 0.5) problems.push('N9 the grid scrolls with no visible cue');
     }
+    // E2: every row of a scrolling grid can be brought fully into view (snap rests at a row's top).
+    if (tall) {
+      const rowsH = new Map();
+      Array.from(scroller.querySelectorAll('.wf-sm-panel')).forEach(pnl => { const r = pnl.getBoundingClientRect(), k = Math.round(r.top + scroller.scrollTop);
+        rowsH.set(k, Math.max(rowsH.get(k) || 0, r.height)); });
+      const over = Array.from(rowsH.values()).filter(h => h > scroller.clientHeight + 0.5);
+      if (over.length) problems.push('E2 ' + over.length + ' row(s) taller than the scroll box ' + Math.round(Math.max(...over)) + '>' + scroller.clientHeight);
+    }
+    const panelsAll = Array.from(scroller.querySelectorAll('.wf-sm-panel'));
+    const isA = !!scroller.querySelector('.wf-sm-baseline');
+    const kindOf = m => m.__data__ && m.__data__.step ? m.__data__.step.kind : (m.__data__ && m.__data__.level ? 'level' : null);
+    const hasNum = t => /[0-9]/.test(t || '');
+    const unclipped = e => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1;
+    const modes = { d: new Set(), t: new Set() };
+    panelsAll.forEach(pnl => {
+      const title = (pnl.querySelector('.wf-sm-title') || {}).textContent || '?';
+      const plot = pnl.querySelector('svg.wf-sm-plot');
+      const drawn = !!plot || pnl.classList.contains('wf-sm-compact');
+      if (!drawn) return;
+      // E1: the opening and the closing are each on screen: the header sub-line (both sides of the range, not
+      // clipped) or both total bars' value labels.
+      const subs = Array.from(pnl.querySelectorAll('.wf-sm-sub'));
+      const subText = subs.map(e => e.textContent).join(' ');
+      const parts = subText.split('\u2192');
+      const subOk = parts.length === 2 && hasNum(parts[0]) && hasNum(parts[1]) && subs.every(e => unclipped(e)
+        && Array.from(e.querySelectorAll('span')).every(unclipped));
+      const marks = plot ? Array.from(plot.querySelectorAll('.wf-sm-mark')) : [];
+      const lab = m => { const v = m.querySelector('.wf-sm-value'); return v && hasNum(v.textContent) && visible(v); };
+      const st = marks.find(m => kindOf(m) === 'start'), en = marks.find(m => kindOf(m) === 'end');
+      const labelsOk = !isA && st && en && lab(st) && lab(en);
+      if (!subOk && !labelsOk) problems.push('E1 "' + title + '" shows its opening and closing nowhere on screen (sub "' + subText.slice(0, 30) + '")');
+      if (!plot) return;
+      // E3: Bars against baseline never draws slivers: its tallest level bar is at least 16 px (measured: a
+      // 36 px plot draws 13.7 px bars whose levels differ by under 1 px).
+      if (isA) {
+        const hs = Array.from(plot.querySelectorAll('.wf-sm-bar')).map(e => e.getBoundingClientRect().height);
+        if (hs.length && Math.max(...hs) < 16) problems.push('E3 "' + title + '" draws sliver bars (tallest ' + Math.max(...hs).toFixed(1) + ' px)');
+      }
+      // E4: one label mode per grid: driver labels on in every panel or none; totals labelled in every panel or none.
+      const drv = marks.filter(m => !['start', 'end', 'gap', 'level', null].includes(kindOf(m)));
+      const drvOn = drv.filter(lab).length;
+      if (!isA && drv.length) modes.d.add(drvOn === 0 ? 'none' : drvOn === drv.length ? 'all' : 'some');
+      const tots = isA ? [marks.filter(m => m.querySelector('.wf-sm-value')).length > 0] : [st, en].filter(Boolean).map(lab);
+      if (tots.length) modes.t.add(tots.every(Boolean) ? 'all' : tots.some(Boolean) ? 'some' : 'none');
+    });
+    if (modes.d.size > 1 || modes.d.has('some')) problems.push('E4 driver labels mixed in one grid: ' + Array.from(modes.d).join('/'));
+    if (modes.t.size > 1 || modes.t.has('some')) problems.push('E4 total labels mixed in one grid: ' + Array.from(modes.t).join('/'));
     if (!isC && scroller.querySelector('svg.wf-sm-plot .wf-sm-name')) {
       const cols = new Map();
       plots.forEach(s => { const pnl = s.closest('.wf-sm-panel'), r = pnl.getBoundingClientRect(), k = Math.round(r.left);
@@ -158,6 +208,11 @@ def main():
             # N9: the shared matrix (light/dark x narrow/wide + HC wide) plus a small card, 300x200, in every theme.
             cases = [(n, fx, th, render.VIEWPORTS[vp]) for n, fx, th, vp in render.case_matrix(fixtures)]
             cases += [(f'{fx}__{th}__small', fx, th, SMALL) for fx in fixtures for th in ('light', 'dark', 'hc')]
+            # Fix round 7: a short card (1024x150) for every fixture, and the guide writer's E1-E4 cases.
+            cases += [(f'{fx}__{th}__short', fx, th, SHORT) for fx in fixtures for th in ('light', 'dark', 'hc')]
+            for fx in ROUND7:
+                fixtures[fx] = ROUND7[fx]
+                cases += [(f'{fx}__{th}__{w}x{h}', fx, th, (w, h)) for th in ('light', 'dark', 'hc') for w, h in ((480, 360), (1024, 560), SHORT)]
             for name, fx, theme, size in cases:
                 if only and not any(o in name for o in only):
                     continue

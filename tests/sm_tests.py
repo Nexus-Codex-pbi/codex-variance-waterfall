@@ -2001,6 +2001,125 @@ def n8(browser, g):
             c.close()
 
 
+ROUND7 = json.loads((Path(__file__).resolve().parent / 'fixtures_sm_round7.json').read_text())
+
+
+def layout_case(browser, g, rows, objects, size, theme, prefix, label):
+    c = Case(browser, rows, objects, theme=theme, size=size)
+    try:
+        out = c.js(LAYOUT_JS, MIN_PLOT_H)
+        mine = [x for x in out['problems'] if x.startswith(prefix)]
+        g.check(f'{label} {theme} {size[0]}x{size[1]}: no {prefix} problem', not mine, mine[:3])
+        return c.js(E_DUMP)
+    finally:
+        c.close()
+
+
+E_DUMP = """() => Array.from(document.querySelectorAll('.wf-sm-panel')).map(p => ({
+    title: (p.querySelector('.wf-sm-title') || {}).textContent,
+    sub: Array.from(p.querySelectorAll('.wf-sm-sub')).map(e => e.textContent).join(' | '),
+    values: Array.from(p.querySelectorAll('.wf-sm-value')).map(e => e.textContent),
+    plot: !!p.querySelector('svg.wf-sm-plot'), compact: p.classList.contains('wf-sm-compact'),
+    foot: (p.querySelector('.wf-sm-foot') || {}).textContent || '',
+    footTitle: (p.querySelector('.wf-sm-foot') || {getAttribute: () => null}).getAttribute('title') }))"""
+
+
+def round7_case(name, **objs):
+    f = ROUND7[name]
+    o = json.loads(json.dumps(f['objects']))
+    for k, v in objs.items():
+        o.setdefault('smallMultiples', {})[k] = v
+    return f['rows'], o
+
+
+def e1(browser, g):
+    """Fix round 7 E1: one panel's too-wide sub-line no longer drops "opening -> closing" from every panel. The
+    sub-line wraps onto a second line (the range at its arrow, then the own-scale tag) for the whole grid, so every
+    drawn panel shows its opening and closing (Other, whose bars carry no total labels, included)."""
+    for theme in ('light', 'dark', 'hc'):
+        t = layout_case(browser, g, *round7_case('r2-sumother-coverage'), (480, 360), theme, 'E1', 'r2-sumother-coverage')
+        other = next((pm for pm in t if (pm['title'] or '').startswith('Other')), None)
+        g.check(f'{theme}: the Other panel states "2.03K" and "2.07K" in its header', other is not None and '2.03K' in other['sub'] and '2.07K' in other['sub'], other)
+    layout_case(browser, g, *round7_case('p-long-c3'), (480, 360), 'light', 'E1', 'p-long Columns 3')
+
+
+def e2(browser, g):
+    """Fix round 7 E2: a scrolling row is never taller than the scroll box. The panel footer keeps its budgeted two
+    lines (clamped, the full note in its title and accessible text), and a plot too short to draw goes compact (E3)."""
+    for theme in ('light', 'dark', 'hc'):
+        t = layout_case(browser, g, *round7_case('r2-sumother-coverage'), (480, 360), theme, 'E2', 'r2-sumother-coverage')
+        other = next((pm for pm in t if (pm['title'] or '').startswith('Other')), None)
+        g.check(f'{theme}: the Other footer keeps its whole text in its title', other is not None and other['footTitle'] and other['footTitle'] == other['foot'].strip(), other)
+    rows, objects, _ = fx('sm-baseline')
+    layout_case(browser, g, rows, objects, (1024, 150), 'light', 'E2', 'sm-baseline')
+
+
+def e3(browser, g):
+    """Fix round 7 E3: Bars against baseline under a 40 px plot (measured: 36 px draws 13.7 px bars whose levels
+    differ by under 1 px) goes compact for the whole grid: header name, net and opening -> closing, no plot, and
+    the key says why (resources)."""
+    res = json.loads(RES_PATH.read_text())
+    rows, objects, _ = fx('sm-baseline')
+    for theme in ('light', 'dark', 'hc'):
+        c = Case(browser, rows, objects, theme=theme, size=(1024, 150))
+        try:
+            out = c.js(LAYOUT_JS, MIN_PLOT_H)
+            t = c.js(E_DUMP)
+            key = c.js("() => Array.from(document.querySelectorAll('.wf-sm-key p')).map(e => e.textContent)")
+            g.check(f'{theme} 1024x150: no E3 sliver problem', not [x for x in out['problems'] if x.startswith('E3')], out['problems'][:3])
+            g.check(f'{theme} 1024x150: every panel compact, none with a plot', t and all(pm['compact'] and not pm['plot'] for pm in t), t)
+            g.check(f'{theme} 1024x150: each compact panel keeps opening -> closing', all('\u2192' in pm['sub'] for pm in t), [pm['sub'] for pm in t])
+            g.check(f'{theme} 1024x150: the key states it from resources', res.get('SM_Compact_Key', '<missing SM_Compact_Key>') in key, key)
+        finally:
+            c.close()
+    # 1024x170: one row fits (no scrolling floor involved) but the plot would be 36 px, under the 40 px rule.
+    c = Case(browser, rows, objects, size=(1024, 170))
+    try:
+        t = c.js(E_DUMP)
+        g.check('1024x170: a 36 px plot goes compact (the 40 px rule, not only a row that cannot fit)', t and all(pm['compact'] and not pm['plot'] for pm in t), t)
+    finally:
+        c.close()
+    c = Case(browser, rows, objects, size=(1024, 260))
+    try:
+        t = c.js(E_DUMP)
+        g.check('1024x260: plots drawn (not compact) when they are legible', t and all(pm['plot'] and not pm['compact'] for pm in t), t)
+    finally:
+        c.close()
+
+
+def e4(browser, g):
+    """Fix round 7 E4: the label mode is chosen once per grid, the most detailed that fits every panel (driver and
+    total labels, else drivers only, else totals only, else none), never per panel or per row."""
+    for theme in ('light', 'dark', 'hc'):
+        layout_case(browser, g, *round7_case('g-sumother'), (480, 360), theme, 'E4', 'g-sumother')
+    layout_case(browser, g, *round7_case('p-12-c4'), (480, 360), 'light', 'E4', 'p-12-c4')
+    for style in STYLES:
+        layout_case(browser, g, *round7_case('p-12-c4', style=style), (480, 360), 'light', 'E4', f'p-12-c4 {style}')
+
+
+E5_JS = """() => { const m = Array.from(document.querySelectorAll('.wf-sm-mark')).find(e => e.__data__ && e.__data__.panel && e.__data__.panel.label === 'North'
+    && e.__data__.level && e.__data__.level.label === 'FX');
+  if (!m) return null;
+  const gap = m.querySelector('.wf-sm-gap'), dash = m.querySelector('.wf-sm-gap-dash'), svg = m.closest('svg').getBoundingClientRect();
+  const d = dash && dash.getBoundingClientRect();
+  return { gap: !!gap, dash: dash ? dash.textContent : null, inside: d ? d.top >= svg.top - 0.5 && d.bottom <= svg.bottom + 0.5 : null }; }"""
+
+
+def e5(browser, g):
+    """Fix round 7 E5: the Bars against baseline blank mark keeps its en dash near the top of the plot: the
+    vertical room is the plot's height (it was given the panel's width), and with no room above the mark the dash
+    goes under it."""
+    rows, objects, _ = fx('sm-unusable')
+    for theme in ('light', 'dark', 'hc'):
+        c = Case(browser, rows, dict(objects, smallMultiples=dict(objects.get('smallMultiples', {}), style='baselineBars')), theme=theme, size=(1024, 560))
+        try:
+            t = c.js(E5_JS)
+            g.check(f'{theme}: North FX has the blank mark', t is not None and t['gap'], t)
+            g.check(f'{theme}: North FX blank mark keeps its en dash inside the plot', t is not None and t['dash'] == '\u2013' and t['inside'], t)
+        finally:
+            c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -2413,7 +2532,10 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('N4 Style A blank slot mark', n4),
           ('N5 Other keeps its closing number', n5),
           ('N9 small cards scroll by whole panels', n9),
-          ('N8 names turn rather than ellipsize', n8)]
+          ('N8 names turn rather than ellipsize', n8),
+          ('E1 every panel shows its opening and closing', e1), ('E2 scrolling rows fit the box', e2),
+          ('E3 baseline goes compact instead of slivers', e3), ('E4 one label mode per grid', e4),
+          ('E5 baseline blank mark keeps its dash', e5)]
 
 
 def main():

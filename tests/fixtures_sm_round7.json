@@ -1,0 +1,921 @@
+{
+ "r2-sumother-coverage": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "Sydney Metro",
+    "variance": 260,
+    "start": 4200
+   },
+   {
+    "category": "Volume",
+    "panel": "Sydney Metro",
+    "variance": -140,
+    "start": 4200
+   },
+   {
+    "category": "Mix",
+    "panel": "Sydney Metro",
+    "variance": 85,
+    "start": 4200
+   },
+   {
+    "category": "FX",
+    "panel": "Sydney Metro",
+    "variance": -40,
+    "start": 4200
+   },
+   {
+    "category": "Price",
+    "panel": "Melbourne Metro",
+    "variance": -120,
+    "start": 3900
+   },
+   {
+    "category": "Volume",
+    "panel": "Melbourne Metro",
+    "variance": 210,
+    "start": 3900
+   },
+   {
+    "category": "Mix",
+    "panel": "Melbourne Metro",
+    "variance": -35,
+    "start": 3900
+   },
+   {
+    "category": "FX",
+    "panel": "Melbourne Metro",
+    "variance": 30,
+    "start": 3900
+   },
+   {
+    "category": "Price",
+    "panel": "Brisbane",
+    "variance": 140,
+    "start": 2600
+   },
+   {
+    "category": "Volume",
+    "panel": "Brisbane",
+    "variance": -60,
+    "start": 2600
+   },
+   {
+    "category": "Mix",
+    "panel": "Brisbane",
+    "variance": 25,
+    "start": 2600
+   },
+   {
+    "category": "FX",
+    "panel": "Brisbane",
+    "variance": -15,
+    "start": 2600
+   },
+   {
+    "category": "Price",
+    "panel": "Perth",
+    "variance": -45,
+    "start": 1800
+   },
+   {
+    "category": "Volume",
+    "panel": "Perth",
+    "variance": 90,
+    "start": 1800
+   },
+   {
+    "category": "Mix",
+    "panel": "Perth",
+    "variance": 20,
+    "start": 1800
+   },
+   {
+    "category": "FX",
+    "panel": "Perth",
+    "variance": -25,
+    "start": 1800
+   },
+   {
+    "category": "Price",
+    "panel": "Adelaide",
+    "variance": 60,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "Adelaide",
+    "variance": -30,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "Adelaide",
+    "variance": -10,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "Adelaide",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "Canberra",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "Canberra",
+    "variance": 15,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "Canberra",
+    "variance": -8,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "Canberra",
+    "variance": -4,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "Hobart",
+    "variance": -20,
+    "start": 650
+   },
+   {
+    "category": "Volume",
+    "panel": "Hobart",
+    "variance": 18,
+    "start": 650
+   },
+   {
+    "category": "Mix",
+    "panel": "Hobart",
+    "variance": 6,
+    "start": 650
+   },
+   {
+    "category": "FX",
+    "panel": "Hobart",
+    "variance": -3,
+    "start": 650
+   },
+   {
+    "category": "Price",
+    "panel": "Darwin",
+    "variance": 12,
+    "start": 480
+   },
+   {
+    "category": "Volume",
+    "panel": "Darwin",
+    "variance": -9,
+    "start": 480
+   },
+   {
+    "category": "Mix",
+    "panel": "Darwin",
+    "variance": 4,
+    "start": 480
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "maxPanels": 6,
+    "columns": 3,
+    "panelOverflow": "sumOther"
+   }
+  }
+ },
+ "g-sumother": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "Sydney Metro",
+    "variance": 260,
+    "start": 4200
+   },
+   {
+    "category": "Volume",
+    "panel": "Sydney Metro",
+    "variance": -140,
+    "start": 4200
+   },
+   {
+    "category": "Mix",
+    "panel": "Sydney Metro",
+    "variance": 85,
+    "start": 4200
+   },
+   {
+    "category": "FX",
+    "panel": "Sydney Metro",
+    "variance": -40,
+    "start": 4200
+   },
+   {
+    "category": "Price",
+    "panel": "Melbourne Metro",
+    "variance": -120,
+    "start": 3900
+   },
+   {
+    "category": "Volume",
+    "panel": "Melbourne Metro",
+    "variance": 210,
+    "start": 3900
+   },
+   {
+    "category": "Mix",
+    "panel": "Melbourne Metro",
+    "variance": -35,
+    "start": 3900
+   },
+   {
+    "category": "FX",
+    "panel": "Melbourne Metro",
+    "variance": 30,
+    "start": 3900
+   },
+   {
+    "category": "Price",
+    "panel": "Brisbane",
+    "variance": 140,
+    "start": 2600
+   },
+   {
+    "category": "Volume",
+    "panel": "Brisbane",
+    "variance": -60,
+    "start": 2600
+   },
+   {
+    "category": "Mix",
+    "panel": "Brisbane",
+    "variance": 25,
+    "start": 2600
+   },
+   {
+    "category": "FX",
+    "panel": "Brisbane",
+    "variance": -15,
+    "start": 2600
+   },
+   {
+    "category": "Price",
+    "panel": "Perth",
+    "variance": -45,
+    "start": 1800
+   },
+   {
+    "category": "Volume",
+    "panel": "Perth",
+    "variance": 90,
+    "start": 1800
+   },
+   {
+    "category": "Mix",
+    "panel": "Perth",
+    "variance": 20,
+    "start": 1800
+   },
+   {
+    "category": "FX",
+    "panel": "Perth",
+    "variance": -25,
+    "start": 1800
+   },
+   {
+    "category": "Price",
+    "panel": "Adelaide",
+    "variance": 60,
+    "start": 1500
+   },
+   {
+    "category": "Volume",
+    "panel": "Adelaide",
+    "variance": -30,
+    "start": 1500
+   },
+   {
+    "category": "Mix",
+    "panel": "Adelaide",
+    "variance": -10,
+    "start": 1500
+   },
+   {
+    "category": "FX",
+    "panel": "Adelaide",
+    "variance": 12,
+    "start": 1500
+   },
+   {
+    "category": "Price",
+    "panel": "Canberra",
+    "variance": 25,
+    "start": 900
+   },
+   {
+    "category": "Volume",
+    "panel": "Canberra",
+    "variance": 15,
+    "start": 900
+   },
+   {
+    "category": "Mix",
+    "panel": "Canberra",
+    "variance": -8,
+    "start": 900
+   },
+   {
+    "category": "FX",
+    "panel": "Canberra",
+    "variance": -4,
+    "start": 900
+   },
+   {
+    "category": "Price",
+    "panel": "Hobart",
+    "variance": -20,
+    "start": 650
+   },
+   {
+    "category": "Volume",
+    "panel": "Hobart",
+    "variance": 18,
+    "start": 650
+   },
+   {
+    "category": "Mix",
+    "panel": "Hobart",
+    "variance": 6,
+    "start": 650
+   },
+   {
+    "category": "FX",
+    "panel": "Hobart",
+    "variance": -3,
+    "start": 650
+   },
+   {
+    "category": "Price",
+    "panel": "Darwin",
+    "variance": 12,
+    "start": 480
+   },
+   {
+    "category": "Volume",
+    "panel": "Darwin",
+    "variance": -9,
+    "start": 480
+   },
+   {
+    "category": "Mix",
+    "panel": "Darwin",
+    "variance": 4,
+    "start": 480
+   },
+   {
+    "category": "FX",
+    "panel": "Darwin",
+    "variance": 2,
+    "start": 480
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "maxPanels": 6,
+    "columns": 3,
+    "panelOverflow": "sumOther"
+   }
+  }
+ },
+ "p-long": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North America",
+    "variance": 2315004.5,
+    "start": 48215380.25
+   },
+   {
+    "category": "Volume",
+    "panel": "North America",
+    "variance": -1820455.75,
+    "start": 48215380.25
+   },
+   {
+    "category": "Mix",
+    "panel": "North America",
+    "variance": 612090.1,
+    "start": 48215380.25
+   },
+   {
+    "category": "FX",
+    "panel": "North America",
+    "variance": -245310.6,
+    "start": 48215380.25
+   },
+   {
+    "category": "Price",
+    "panel": "Europe",
+    "variance": -1104220.4,
+    "start": 36904112.8
+   },
+   {
+    "category": "Volume",
+    "panel": "Europe",
+    "variance": 2650310.9,
+    "start": 36904112.8
+   },
+   {
+    "category": "Mix",
+    "panel": "Europe",
+    "variance": -330118.25,
+    "start": 36904112.8
+   },
+   {
+    "category": "FX",
+    "panel": "Europe",
+    "variance": 410205.5,
+    "start": 36904112.8
+   },
+   {
+    "category": "Price",
+    "panel": "Asia Pacific",
+    "variance": 1880450.3,
+    "start": 29412006.4
+   },
+   {
+    "category": "Volume",
+    "panel": "Asia Pacific",
+    "variance": -640211.8,
+    "start": 29412006.4
+   },
+   {
+    "category": "Mix",
+    "panel": "Asia Pacific",
+    "variance": 255090.45,
+    "start": 29412006.4
+   },
+   {
+    "category": "FX",
+    "panel": "Asia Pacific",
+    "variance": -190330.15,
+    "start": 29412006.4
+   },
+   {
+    "category": "Price",
+    "panel": "Latin America",
+    "variance": 410220.6,
+    "start": 9204335.7
+   },
+   {
+    "category": "Volume",
+    "panel": "Latin America",
+    "variance": -215330.4,
+    "start": 9204335.7
+   },
+   {
+    "category": "Mix",
+    "panel": "Latin America",
+    "variance": 88410.25,
+    "start": 9204335.7
+   },
+   {
+    "category": "FX",
+    "panel": "Latin America",
+    "variance": -60120.9,
+    "start": 9204335.7
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true
+   },
+   "labelSettings": {
+    "displayUnits": "none",
+    "decimalPlaces": 2
+   }
+  }
+ },
+ "p-12-c4": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North",
+    "variance": -35,
+    "start": 1183
+   },
+   {
+    "category": "Volume",
+    "panel": "North",
+    "variance": 28,
+    "start": 1183
+   },
+   {
+    "category": "Mix",
+    "panel": "North",
+    "variance": -32,
+    "start": 1183
+   },
+   {
+    "category": "FX",
+    "panel": "North",
+    "variance": 0,
+    "start": 1183
+   },
+   {
+    "category": "Price",
+    "panel": "South",
+    "variance": -63,
+    "start": 1258
+   },
+   {
+    "category": "Volume",
+    "panel": "South",
+    "variance": -22,
+    "start": 1258
+   },
+   {
+    "category": "Mix",
+    "panel": "South",
+    "variance": -36,
+    "start": 1258
+   },
+   {
+    "category": "FX",
+    "panel": "South",
+    "variance": -7,
+    "start": 1258
+   },
+   {
+    "category": "Price",
+    "panel": "East",
+    "variance": -53,
+    "start": 726
+   },
+   {
+    "category": "Volume",
+    "panel": "East",
+    "variance": -51,
+    "start": 726
+   },
+   {
+    "category": "Mix",
+    "panel": "East",
+    "variance": 51,
+    "start": 726
+   },
+   {
+    "category": "FX",
+    "panel": "East",
+    "variance": -27,
+    "start": 726
+   },
+   {
+    "category": "Price",
+    "panel": "West",
+    "variance": 108,
+    "start": 1002
+   },
+   {
+    "category": "Volume",
+    "panel": "West",
+    "variance": 132,
+    "start": 1002
+   },
+   {
+    "category": "Mix",
+    "panel": "West",
+    "variance": 23,
+    "start": 1002
+   },
+   {
+    "category": "FX",
+    "panel": "West",
+    "variance": -9,
+    "start": 1002
+   },
+   {
+    "category": "Price",
+    "panel": "Central",
+    "variance": -66,
+    "start": 2357
+   },
+   {
+    "category": "Volume",
+    "panel": "Central",
+    "variance": 100,
+    "start": 2357
+   },
+   {
+    "category": "Mix",
+    "panel": "Central",
+    "variance": -8,
+    "start": 2357
+   },
+   {
+    "category": "FX",
+    "panel": "Central",
+    "variance": -26,
+    "start": 2357
+   },
+   {
+    "category": "Price",
+    "panel": "Pacific",
+    "variance": 13,
+    "start": 812
+   },
+   {
+    "category": "Volume",
+    "panel": "Pacific",
+    "variance": 86,
+    "start": 812
+   },
+   {
+    "category": "Mix",
+    "panel": "Pacific",
+    "variance": -20,
+    "start": 812
+   },
+   {
+    "category": "FX",
+    "panel": "Pacific",
+    "variance": 3,
+    "start": 812
+   },
+   {
+    "category": "Price",
+    "panel": "Mountain",
+    "variance": 32,
+    "start": 1750
+   },
+   {
+    "category": "Volume",
+    "panel": "Mountain",
+    "variance": -8,
+    "start": 1750
+   },
+   {
+    "category": "Mix",
+    "panel": "Mountain",
+    "variance": -33,
+    "start": 1750
+   },
+   {
+    "category": "FX",
+    "panel": "Mountain",
+    "variance": -31,
+    "start": 1750
+   },
+   {
+    "category": "Price",
+    "panel": "Atlantic",
+    "variance": 124,
+    "start": 971
+   },
+   {
+    "category": "Volume",
+    "panel": "Atlantic",
+    "variance": -50,
+    "start": 971
+   },
+   {
+    "category": "Mix",
+    "panel": "Atlantic",
+    "variance": -5,
+    "start": 971
+   },
+   {
+    "category": "FX",
+    "panel": "Atlantic",
+    "variance": 3,
+    "start": 971
+   },
+   {
+    "category": "Price",
+    "panel": "Gulf Coast",
+    "variance": 10,
+    "start": 1416
+   },
+   {
+    "category": "Volume",
+    "panel": "Gulf Coast",
+    "variance": 78,
+    "start": 1416
+   },
+   {
+    "category": "Mix",
+    "panel": "Gulf Coast",
+    "variance": 37,
+    "start": 1416
+   },
+   {
+    "category": "FX",
+    "panel": "Gulf Coast",
+    "variance": -19,
+    "start": 1416
+   },
+   {
+    "category": "Price",
+    "panel": "Great Lakes",
+    "variance": 78,
+    "start": 1634
+   },
+   {
+    "category": "Volume",
+    "panel": "Great Lakes",
+    "variance": 106,
+    "start": 1634
+   },
+   {
+    "category": "Mix",
+    "panel": "Great Lakes",
+    "variance": 40,
+    "start": 1634
+   },
+   {
+    "category": "FX",
+    "panel": "Great Lakes",
+    "variance": -16,
+    "start": 1634
+   },
+   {
+    "category": "Price",
+    "panel": "Plains",
+    "variance": -45,
+    "start": 2364
+   },
+   {
+    "category": "Volume",
+    "panel": "Plains",
+    "variance": -54,
+    "start": 2364
+   },
+   {
+    "category": "Mix",
+    "panel": "Plains",
+    "variance": 43,
+    "start": 2364
+   },
+   {
+    "category": "FX",
+    "panel": "Plains",
+    "variance": -25,
+    "start": 2364
+   },
+   {
+    "category": "Price",
+    "panel": "New England",
+    "variance": -68,
+    "start": 1480
+   },
+   {
+    "category": "Volume",
+    "panel": "New England",
+    "variance": 34,
+    "start": 1480
+   },
+   {
+    "category": "Mix",
+    "panel": "New England",
+    "variance": 44,
+    "start": 1480
+   },
+   {
+    "category": "FX",
+    "panel": "New England",
+    "variance": 2,
+    "start": 1480
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "columns": 4
+   }
+  }
+ },
+ "p-long-c3": {
+  "rows": [
+   {
+    "category": "Price",
+    "panel": "North America",
+    "variance": 2315004.5,
+    "start": 48215380.25
+   },
+   {
+    "category": "Volume",
+    "panel": "North America",
+    "variance": -1820455.75,
+    "start": 48215380.25
+   },
+   {
+    "category": "Mix",
+    "panel": "North America",
+    "variance": 612090.1,
+    "start": 48215380.25
+   },
+   {
+    "category": "FX",
+    "panel": "North America",
+    "variance": -245310.6,
+    "start": 48215380.25
+   },
+   {
+    "category": "Price",
+    "panel": "Europe",
+    "variance": -1104220.4,
+    "start": 36904112.8
+   },
+   {
+    "category": "Volume",
+    "panel": "Europe",
+    "variance": 2650310.9,
+    "start": 36904112.8
+   },
+   {
+    "category": "Mix",
+    "panel": "Europe",
+    "variance": -330118.25,
+    "start": 36904112.8
+   },
+   {
+    "category": "FX",
+    "panel": "Europe",
+    "variance": 410205.5,
+    "start": 36904112.8
+   },
+   {
+    "category": "Price",
+    "panel": "Asia Pacific",
+    "variance": 1880450.3,
+    "start": 29412006.4
+   },
+   {
+    "category": "Volume",
+    "panel": "Asia Pacific",
+    "variance": -640211.8,
+    "start": 29412006.4
+   },
+   {
+    "category": "Mix",
+    "panel": "Asia Pacific",
+    "variance": 255090.45,
+    "start": 29412006.4
+   },
+   {
+    "category": "FX",
+    "panel": "Asia Pacific",
+    "variance": -190330.15,
+    "start": 29412006.4
+   },
+   {
+    "category": "Price",
+    "panel": "Latin America",
+    "variance": 410220.6,
+    "start": 9204335.7
+   },
+   {
+    "category": "Volume",
+    "panel": "Latin America",
+    "variance": -215330.4,
+    "start": 9204335.7
+   },
+   {
+    "category": "Mix",
+    "panel": "Latin America",
+    "variance": 88410.25,
+    "start": 9204335.7
+   },
+   {
+    "category": "FX",
+    "panel": "Latin America",
+    "variance": -60120.9,
+    "start": 9204335.7
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "columns": 3
+   },
+   "labelSettings": {
+    "displayUnits": "none",
+    "decimalPlaces": 2
+   }
+  }
+ }
+}
