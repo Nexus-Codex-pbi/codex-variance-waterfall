@@ -2833,9 +2833,10 @@ K_PANE_JS = """(obj) => { const m = VW.instances.host.visual.getFormattingModel(
 
 
 # B1: Background > Show Background (top-level toggle, default on). Off paints no fill in any mode; the border, corner
-# brackets, glow, the edge-to-edge root and right-click on empty space are unchanged. Ink with the fill off: a forced
-# mode keeps its own ink; Automatic takes the host palette (foreground, judged against the palette background), not
-# the saved Background Colour. High contrast is unchanged.
+# brackets, glow, the edge-to-edge root and right-click on empty space are unchanged. Ink with the fill off (amended
+# 2026-11-16): EVERY mode takes the host palette, as Automatic does (foreground, judged against the palette
+# background), not the saved Background Colour and not the forced mode's own ink; a forced mode keeps only its accent
+# and mark colours. High contrast is unchanged.
 B_JS = """() => { const bg = document.querySelector('.wf-background'); const svg = document.querySelector('svg.variance-waterfall');
   const br = document.querySelector('.wf-border'); const sig = Array.from(document.querySelectorAll('.codex-card-signature'));
   const t = document.querySelector('.wf-title'); const r = svg.getBoundingClientRect();
@@ -2873,16 +2874,13 @@ def b1(browser, g):
                 g.check(f'{label}: border unchanged, brackets drawn ({"identical" if codex["mode"] != "auto" else "same geometry"}); root fills the tile',
                         got[False]['border'] == got[True]['border'] and same_sig and all(s[0] != 'none' for s in got[False]['sig'])
                         and got[False]['root'] == [0, 0, WIDE[0], WIDE[1]], (got[False], got[True]))
-                if codex['mode'] != 'auto':
-                    g.check(f'{label}: forced mode keeps its ink with the fill off', got[False]['title'] == got[True]['title'],
-                            (got[False]['title'], got[True]['title']))
-                else:
-                    # mock host palette: foreground #14141f; background = the page (#ffffff light, #07071a dark).
-                    # Light page: the foreground reads (>= 4.5:1), so it is the ink. Dark page: it does not, so the
-                    # ink is the one that reads on the palette background (white). The saved #123456 is ignored.
-                    want = 'rgb(20, 20, 31)' if theme == 'light' else 'rgb(255, 255, 255)'
-                    g.check(f'{label}: Automatic ink from the host palette, not the saved Background Colour',
-                            got[False]['title'] == want, (got[False]['title'], got[True]['title']))
+                # mock host palette: foreground #14141f; background = the page (#ffffff light, #07071a dark).
+                # Light page: the foreground reads (>= 4.5:1), so it is the ink. Dark page: it does not, so the ink is
+                # the one that reads on the palette background (white). The saved #123456 and the forced mode's own
+                # ink are both ignored (amended: was "a forced mode keeps its ink").
+                want = 'rgb(20, 20, 31)' if theme == 'light' else 'rgb(255, 255, 255)'
+                g.check(f'{label}: ink from the host palette (every mode), not the saved Background Colour',
+                        got[False]['title'] == want, (got[False]['title'], got[True]['title']))
         # a light saved fill on a dark page: on, the ink reads on the fill (dark); off, it reads on the page (white)
         inks = {}
         for show in (True, False):
@@ -2931,6 +2929,96 @@ def b1(browser, g):
     finally:
         cs.close()
     g.check('pane: Background top-level toggle is background.show, on by default', tl == ['background', 'show', True], tl)
+
+
+# B2 (amendment 2026-11-16): Show Background off, measured. Pages #e8f0e0 (light) and #101020 (dark), set as the page
+# AND the host palette background, x Automatic / Light / Dark / Neon x five display modes (single vertical, single
+# horizontal, Small multiples mini waterfalls, bars against baseline, horizontal ranked). Every visible text run reads
+# against the page (>= 4.5:1) and every chrome stroke (connectors, gridlines, axis lines, border) separates from it
+# (>= 1.3:1), translucent strokes judged as composited. Keep report colours keeps a report-set Increase colour on the
+# panel net figure; without it the figure takes the value-label ladder.
+B2_MEASURE = """(pageHex) => {
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const page = hex(pageHex);
+  const parse = s => { const m = String(s || '').match(/rgba?\(([^)]+)\)/); if (!m) return null;
+    const p = m[1].split(',').map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const alphaChain = (el, prop) => { let a = 1; const own = parseFloat(getComputedStyle(el)[prop]); if (!isNaN(own)) a *= own;
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const o = parseFloat(getComputedStyle(e).opacity); if (!isNaN(o)) a *= o; } return a; };
+  const visible = el => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false;
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return false; } return true; };
+  const over = (c, a) => c.slice(0, 3).map((v, i) => v * a + page[i] * (1 - a));
+  const name = el => (el.getAttribute('class') || el.tagName).toString().split(' ')[0];
+  const text = [], chrome = [];
+  const all = Array.from(document.querySelectorAll('text, tspan, p, span, div, h1, h2, h3, button, li, label'));
+  for (const el of all) {
+    const own = Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim()).length;
+    if (!own || !visible(el)) continue;
+    if (el.closest('.wf-bar') && (el.getAttribute('class') || '').includes('inside')) continue;
+    const svg = el instanceof SVGElement; const c = parse(getComputedStyle(el)[svg ? 'fill' : 'color']); if (!c) continue;
+    const a = c[3] * alphaChain(el, svg ? 'fillOpacity' : 'opacity');
+    text.push([+ratio(over(c, a), page).toFixed(2), name(el), el.textContent.trim().slice(0, 16), getComputedStyle(el)[svg ? 'fill' : 'color']]);
+  }
+  const sel = '.connector, .grid-line, .axis-line, .wf-sm-connector, .wf-sm-gridline, .wf-sm-baseline, .wf-sm-axis, .wf-border';
+  for (const el of document.querySelectorAll(sel)) {
+    if (!visible(el) && !(el.getAttribute('class') || '').includes('line')) continue;
+    if (getComputedStyle(el).display === 'none') continue;
+    const s = parse(getComputedStyle(el).stroke) || parse(getComputedStyle(el).borderTopColor) || parse(getComputedStyle(el).backgroundColor);
+    if (!s) continue;
+    const a = s[3] * alphaChain(el, 'strokeOpacity');
+    chrome.push([+ratio(over(s, a), page).toFixed(2), name(el), getComputedStyle(el).stroke]);
+  }
+  const bg = document.querySelector('.wf-background');
+  return { text, chrome, fill: bg ? bg.getAttribute('fill') : null };
+}"""
+B2_PAGES = ('#e8f0e0', '#101020')
+B2_DISPLAYS = (('single vertical', 'single', 'vertical'), ('single horizontal', 'single', 'horizontal'),
+               ('sm waterfalls', 'sm', 'sm-vertical'), ('sm baseline', 'sm', 'sm-baseline'), ('sm ranked', 'sm', 'sm-horizontal'))
+B2_MODES = (('auto', {'mode': 'auto'}), ('light', {'mode': 'light'}), ('dark', {'mode': 'dark'}), ('neon', {'mode': 'dark', 'neon': True}))
+B2_OBJ = {'background': {'backgroundColor': {'solid': {'color': '#123456'}}, 'transparency': 0, 'show': False},
+          'titleSettings': {'showTitle': True, 'titleText': 'Margin bridge'}, 'labelSettings': {'valuePosition': 'outside'},
+          'axisSettings': {'showGridlines': True}, 'visualBorder': {'show': True, 'width': 1}}
+
+
+def b2_case(browser, kind, name, objs, page):
+    if kind == 'single':
+        f = LEGACY[name]
+        rows, objects = f['rows'], json.loads(json.dumps(f.get('objects', {})))
+    else:
+        rows, objects, _ = fx(name)
+    return Case(browser, rows, deep(objects, objs), theme='light', size=WIDE, extra={'pageBackground': page})
+
+
+def b2(browser, g):
+    """B2 Show Background off: text >= 4.5:1 and chrome >= 1.3:1 against a light and a dark page, every mode and
+    display mode; Keep report colours keeps a set net colour."""
+    for page in B2_PAGES:
+        for dlabel, kind, name in B2_DISPLAYS:
+            for mlabel, codex in B2_MODES:
+                cs = b2_case(browser, kind, name, deep(B2_OBJ, {'codexTheme': codex}), page)
+                try:
+                    r = cs.js(B2_MEASURE, page)
+                finally:
+                    cs.close()
+                t = sorted(r['text']); c = sorted(r['chrome'])
+                g.check(f'page {page} {dlabel} {mlabel}: no fill; {len(t)} text runs >= 4.5:1 (min {t[0][0] if t else None}), '
+                        f'{len(c)} chrome strokes >= 1.3:1 (min {c[0][0] if c else None})',
+                        r['fill'] == 'none' and len(t) > 5 and len(c) > 3 and t[0][0] >= 4.5 and c[0][0] >= 1.3,
+                        (t[:2], c[:2]))
+    # Keep report colours and the net figure: forced Dark, light page, Increase set to #8aff2b (1.09:1 on the page)
+    nets = {}
+    for keep in (False, True):
+        cs = b2_case(browser, 'sm', 'sm-vertical', deep(B2_OBJ, {'codexTheme': {'mode': 'dark', 'keepReportColours': keep},
+                     'waterfallSettings': {'positiveColor': {'solid': {'color': '#8aff2b'}}}}), '#e8f0e0')
+        try:
+            nets[keep] = cs.js(K_INK_JS, ['+.wf-sm-net', 'color'])
+        finally:
+            cs.close()
+    g.check(f'net figure, set #8aff2b, forced Dark, fill off: Keep on paints it as set ({nets[True]}), off steps it '
+            f'to read ({nets[False]})', nets[True] == 'rgb(138, 255, 43)' and nets[False] not in (None, 'rgb(138, 255, 43)'), nets)
 
 
 # ─── Follow-ups after the suite roll (Small multiples only; the single chart is untouched) ─────────────────────────
@@ -3147,6 +3235,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('P3 padding clamped to 0..64', p3), ('P4 padding yields before the content starves', p4),
           ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6),
           ('K1 keep report colours', k1), ('B1 show background', b1),
+          ('B2 show background off reads on the page', b2),
           ('L1 compact rows fit their box', l1),
           ('L2 a lone panel uses the height', l2),
           ('PA1 padding from inside the strokes', pa1)]
