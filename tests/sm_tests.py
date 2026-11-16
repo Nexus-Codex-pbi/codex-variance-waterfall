@@ -2926,6 +2926,69 @@ def b1(browser, g):
     g.check('pane: Background top-level toggle is background.show, on by default', tl == ['background', 'show', True], tl)
 
 
+# ─── Follow-ups after the suite roll (Small multiples only; the single chart is untouched) ─────────────────────────
+L_DUMP = """() => { const sc = document.querySelector('.wf-sm-scroll'); if (!sc) return null; const s = sc.getBoundingClientRect();
+  const panels = Array.from(document.querySelectorAll('.wf-sm-panel')).map(p => { const r = p.getBoundingClientRect();
+    const t = p.querySelector('.wf-sm-title'); const sub = p.querySelector('.wf-sm-sub');
+    return { h: r.height, compact: p.classList.contains('wf-sm-compact'), clamp: t ? t.style.webkitLineClamp : null,
+      sub: sub ? sub.textContent : '', footClamp: (p.querySelector('.wf-sm-foot p') || {style: {}}).style.webkitLineClamp || null }; });
+  const key = document.querySelector('.wf-sm-key');
+  return { box: s.height, panels, keyLines: key ? key.querySelectorAll('p').length : 0,
+    keyCollapsed: !!(key && key.classList.contains('wf-sm-key-collapsed')), keyText: key ? (key.querySelector('p[aria-label]') || {}).ariaLabel || key.textContent : '' }; }"""
+
+
+def l_fixtures():
+    out = [(n, FIX[n]) for n in FIX if FIX[n]['objects'].get('smallMultiples', {}).get('enabled')]
+    return out + [(n, ROUND7[n]) for n in ROUND7]
+
+
+def l1(browser, g):
+    """L1 compact rows fit their box: wherever the grid goes compact (every Small multiples fixture, the round 7 guide
+    fixtures, at 300 x 200 and 240 x 200, light, dark and HC), no compact row is taller than the scroll box. To fit,
+    chrome is shed in this order, each step only while a row is still taller than the box: (1) the key collapses to
+    one line (its whole text kept as the line's accessible name and hover title), (2) panel names take one line
+    (whole name kept in the hover title and the panel's accessible name), (3) panel footers take one line (whole text
+    in the hover title). The opening and closing are never shed."""
+    shed_seen = 0
+    for name, f in l_fixtures():
+        for size in ((300, 200), (240, 200)):
+            for theme in ('light', 'dark', 'hc'):
+                extra = {k: v for k, v in f.items() if k not in ('rows', 'objects')}
+                c = Case(browser, f['rows'], json.loads(json.dumps(f['objects'])), theme=theme, size=size, extra=extra)
+                try:
+                    d = c.js(L_DUMP)
+                finally:
+                    c.close()
+                if not d or not any(p['compact'] for p in d['panels']):
+                    continue
+                tall = [round(p['h'], 1) for p in d['panels'] if p['h'] > d['box'] + 0.5]
+                g.check(f'{name} {size[0]}x{size[1]} {theme}: compact rows <= box {d["box"]:.0f}', not tall, (tall[:3], d['box']))
+                g.check(f'{name} {size[0]}x{size[1]} {theme}: every compact panel keeps its opening and closing',
+                        all(p['sub'] for p in d['panels'] if p['compact']), [p['sub'] for p in d['panels']][:3])
+                shed_seen += any(p['clamp'] == '1' for p in d['panels']) or d['keyCollapsed']
+    g.check(f'the shedding ran somewhere ({shed_seen} renders shed chrome)', shed_seen > 0)
+    # the orchestrator's case: sm-long-labels at 300 x 200 sheds (1) and (2), in that order, and stops there
+    rows, objects, _ = fx('sm-long-labels')
+    c = Case(browser, rows, objects, size=(300, 200))
+    try:
+        d = c.js(L_DUMP)
+    finally:
+        c.close()
+    g.check('sm-long-labels 300x200: key collapsed to one line with its whole text', d['keyCollapsed'] and d['keyLines'] == 1
+            and 'Shared scale' in d['keyText'] and 'Too short' in d['keyText'], d)
+    g.check('sm-long-labels 300x200: names on one line', all(p['clamp'] == '1' for p in d['panels']), [p['clamp'] for p in d['panels']])
+    # a compact grid that already fits keeps every line of its chrome (r2-sumother-coverage at 300 x 200: its rows fit)
+    f = ROUND7['r2-sumother-coverage']
+    c = Case(browser, f['rows'], json.loads(json.dumps(f['objects'])), size=(300, 200))
+    try:
+        d = c.js(L_DUMP)
+    finally:
+        c.close()
+    g.check('r2-sumother-coverage 300x200: fits without shedding (key not collapsed, names keep their lines)',
+            all(p['compact'] for p in d['panels']) and not d['keyCollapsed'] and d['keyLines'] == 2
+            and all(p['clamp'] != '1' for p in d['panels']), d)
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -2959,7 +3022,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('P1 no padding saved changes nothing', p1), ('P2 padding insets the content', p2),
           ('P3 padding clamped to 0..64', p3), ('P4 padding yields before the content starves', p4),
           ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6),
-          ('K1 keep report colours', k1), ('B1 show background', b1)]
+          ('K1 keep report colours', k1), ('B1 show background', b1),
+          ('L1 compact rows fit their box', l1)]
 
 
 def main():
