@@ -478,6 +478,19 @@ class AxisSettingsCard extends FormattingSettingsCard {
 }
 
 /**
+ * Background card plus a top-level "Show Background" toggle (suite roll 261116-fxb, item B; default on = today).
+ * Extended here so src/shared stays untouched. Off: no fill is painted in any mode, whatever Colour/Transparency say.
+ */
+export class VwBackgroundSettings extends BackgroundSettings {
+    show = new formattingSettings.ToggleSwitch({
+        name: "show",
+        displayName: "Show Background",
+        value: true
+    });
+    topLevelSlice = this.show;
+}
+
+/**
  * Codex Theme card plus "Keep report colours" (suite roll 261116-fxb, item A). A conditional-formatting rule result
  * and a static swatch arrive on the same metadata.objects field (and fill the same slice), so the shared forced-mode
  * guard cannot exempt a rule on its own; this opt-in keeps every colour the report set. Extended here so src/shared
@@ -518,7 +531,7 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     sortCard = new SortSettingsCard();
     labelCard = new LabelSettingsCard();
     axisCard = new AxisSettingsCard();
-    background = new BackgroundSettings();
+    background = new VwBackgroundSettings();
     codexTheme = new VwCodexThemeSettings();
     visualBorder = new BorderSettings();
     contentPadding = new ContentPaddingCard();

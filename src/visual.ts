@@ -693,13 +693,17 @@ export class Visual implements IVisual {
         const bgHex = background.backgroundColor.value?.value ?? "#ffffff";
         const bgTransparencyPct = background.transparency.value ?? 100;
         const paletteBg = (this.colorPalette && (this.colorPalette as any).background && (this.colorPalette as any).background.value) || "#ffffff";
+        // Background > Show Background off (suite roll 261116-fxb, item B): the card paints no fill in ANY mode, so
+        // Automatic judges its ink against what is behind the visual (the host palette background) instead of the
+        // saved Background Colour. High contrast is unchanged (it never paints the fill).
+        const backgroundOff = this.formattingSettings.background.show.value === false && !this.isHighContrast;
 
         // ─── The ONE theme derivation (v2 board look 01-17) ────────────
         // Composite the Background fill over whatever the page puts behind
         // it and read the tone. This is the AUTO answer — the shipped 1.x
         // behaviour, and the control the Codex card must reproduce byte
         // for byte.
-        const autoSurfaceHex = compositeOver(bgHex, bgTransparencyPct, paletteBg);
+        const autoSurfaceHex = backgroundOff ? paletteBg : compositeOver(bgHex, bgTransparencyPct, paletteBg);
         const autoTheme: Theme = contrastInk(autoSurfaceHex, "#000000", "#ffffff") === "#000000" ? "light" : "dark";
         this.hc = applyHighContrast(this.colorPalette, {
             fallbackColor: this.formattingSettings.waterfallCard.positiveColor.value.value,
@@ -725,7 +729,7 @@ export class Visual implements IVisual {
         // rules) stay the user's.
         const inkOverride = codex.mode !== "auto";
 
-        if (this.isHighContrast) {
+        if (this.isHighContrast || backgroundOff) {
             this.backgroundRect.attr("fill", "none");
         } else {
             this.backgroundRect.attr("fill", toRgba(codex.bgHex, codex.transparencyPct));
@@ -758,8 +762,17 @@ export class Visual implements IVisual {
         // values (codex.surfaceHex === autoSurfaceHex, codex.theme ===
         // autoTheme); a forced mode swaps in the Codex surface so every
         // adaptive ink downstream re-reads against what the viewer sees.
-        this.surfaceHex = codex.surfaceHex;
-        this.surfaceInk = contrastInk(this.surfaceHex, "#000000", "#ffffff");
+        // Show Background off in Automatic: the surface is the host palette background and the ink is the host
+        // palette foreground while it reads there (>= 4.5:1, hex only: the shared contrast maths parses hex), else
+        // the black/white ink that reads on that background. A forced mode keeps its own surface and ink (it judges
+        // ink against the Codex surface even though that fill is not painted). Not detectable from inside the
+        // visual: a page painted dark under a light report theme (the palette still says light).
+        const paletteInk = backgroundOff && codex.mode === "auto";
+        this.surfaceHex = paletteInk ? paletteBg : codex.surfaceHex;
+        const paletteFg = String(this.colorPalette?.foreground?.value || "");
+        this.surfaceInk = paletteInk && /^#[0-9a-f]{6}$/i.test(paletteFg) && contrastRatio(paletteFg, paletteBg) >= 4.5
+            ? paletteFg
+            : contrastInk(this.surfaceHex, "#000000", "#ffffff");
         this.theme = codex.theme;
 
         // Corner-bracket signature — accent (cyan) tinted per the board;

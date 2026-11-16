@@ -27,7 +27,7 @@ REPO = HERE.parent
 # Suite roll 261116-fxb: properties added to pre-existing cards on purpose. Their slices (and a card's top-level toggle
 # slot) are removed from BOTH models before comparing (main has none, so only this branch's model changes); everything
 # else must still be identical. How many models held one is printed, so the filter is never silently idle.
-ADDED = [['codexTheme', 'keepReportColours']]
+ADDED = [['codexTheme', 'keepReportColours'], ['background', 'show']]
 MODEL_JS = """([added]) => {
   const m = VW.instances.host.visual.getFormattingModel();
   if (!window.PANE_KEEP_SM) m.cards = (m.cards || []).filter(c => c.uid !== 'smallMultiples-card' && c.uid !== 'contentPadding-card');

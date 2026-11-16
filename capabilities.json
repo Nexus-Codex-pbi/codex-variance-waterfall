@@ -371,6 +371,12 @@
     "background": {
       "displayName": "Background",
       "properties": {
+        "show": {
+          "displayName": "Show Background",
+          "type": {
+            "bool": true
+          }
+        },
         "backgroundColor": {
           "displayName": "Background Colour",
           "type": {
