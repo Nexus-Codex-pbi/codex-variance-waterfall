@@ -255,6 +255,23 @@ export class SmallMultiplesSettingsCard extends FormattingSettingsCard {
 }
 
 /**
+ * Content padding Card (additive): insets the visual's content inside the visual, per side, 0 to 64 px. The
+ * root stays edge-to-edge (Policy 1180.2.5). A side with no saved value takes the spacing the current mode has
+ * always had (visual.ts contentPadding: the single chart 0, Small multiples' panel layer 6/8/8/8), which
+ * getFormattingModel shows in the pane, so a report from before this card draws as it did.
+ */
+export class ContentPaddingCard extends FormattingSettingsCard {
+    top = new formattingSettings.NumUpDown({ name: "top", displayName: "Top", value: 0, options: smRange(0, 64) });
+    right = new formattingSettings.NumUpDown({ name: "right", displayName: "Right", value: 0, options: smRange(0, 64) });
+    bottom = new formattingSettings.NumUpDown({ name: "bottom", displayName: "Bottom", value: 0, options: smRange(0, 64) });
+    left = new formattingSettings.NumUpDown({ name: "left", displayName: "Left", value: 0, options: smRange(0, 64) });
+
+    name: string = "contentPadding";
+    displayName: string = "Content padding";
+    slices: Array<FormattingSettingsSlice> = [this.top, this.right, this.bottom, this.left];
+}
+
+/**
  * Label Formatting Card
  */
 class LabelSettingsCard extends FormattingSettingsCard {
@@ -474,6 +491,7 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     background = new BackgroundSettings();
     codexTheme = new CodexThemeSettings();
     visualBorder = new BorderSettings();
+    contentPadding = new ContentPaddingCard();
 
     constructor() {
         super();
@@ -498,7 +516,7 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     licence = new LicenceSettings();
 
     cards = [this.titleSettings, this.waterfallCard, this.smallMultiplesCard, this.sortCard, this.labelCard, this.axisCard, this.background,
-        this.codexTheme, this.cardSignature, this.visualBorder,
+        this.codexTheme, this.cardSignature, this.visualBorder, this.contentPadding,
 
         this.licence
     ];

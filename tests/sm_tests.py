@@ -2123,6 +2123,200 @@ def e5(browser, g):
             c.close()
 
 
+LEGACY = render.load_fixtures('fixtures.json')
+PAD_JS = """() => {
+  // A mark inside the scrolling grid is seen only through the scroll box: it is clipped to it (rows scrolled out of
+  // view are not drawn in the padding).
+  const scroller = document.querySelector('.wf-sm-scroll');
+  const box = e => { if (!e) return null; const r = e.getBoundingClientRect(); if (!(r.width || r.height)) return null;
+    let b = [r.left, r.top, r.right, r.bottom];
+    if (scroller && e !== scroller && scroller.contains(e)) { const s = scroller.getBoundingClientRect();
+      b = [Math.max(b[0], s.left), Math.max(b[1], s.top), Math.min(b[2], s.right), Math.min(b[3], s.bottom)];
+      if (b[0] >= b[2] || b[1] >= b[3]) return null; }
+    return b; };
+  const layer = document.querySelector('svg.wf-content'), sm = document.querySelector('.wf-sm');
+  const marks = Array.from(document.querySelectorAll('.wf-title, .chart-area .bar, .chart-area .tick text, .chart-area text, '
+    + '.wf-unusable-notice, .empty-message, .wf-sm-scroll, .wf-sm-key, .wf-sm-notice, .wf-sm-panel, .wf-sm-title, .wf-sm-value, '
+    + '.wf-sm-plot rect')).map(box).filter(Boolean);
+  const host = document.querySelector('#host') || document.body.firstElementChild;
+  const cs = sm ? getComputedStyle(sm) : null;
+  return { layer: layer ? ['x', 'y', 'width', 'height'].map(k => +layer.getAttribute(k)) : null,
+    smPadding: cs ? [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(parseFloat) : null,
+    smInline: sm ? sm.style.padding : null, marks, grid: box(scroller),
+    overflow: scroller ? [scroller.scrollWidth - scroller.clientWidth, scroller.scrollHeight - scroller.clientHeight] : null,
+    rootPadding: (() => { const el = document.querySelector('svg.variance-waterfall').parentElement; const c = getComputedStyle(el);
+      return [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].map(parseFloat); })() };
+}"""
+PANE_PAD_JS = """() => { const m = VW.instances.host.visual.getFormattingModel();
+  const card = (m.cards || []).find(c => c.uid === 'contentPadding-card'); if (!card) return null;
+  const out = { name: card.displayName, sides: {} };
+  (card.groups || []).forEach(gr => (gr.slices || []).forEach(sl => { const d = sl.control && sl.control.properties;
+    if (d) out.sides[d.descriptor.propertyName] = [sl.displayName, d.value]; }));
+  return out; }"""
+
+
+def pad(t, r=None, b=None, l=None):
+    return {'top': t, 'right': t if r is None else r, 'bottom': t if b is None else b, 'left': t if l is None else l}
+
+
+def pad_case(browser, mode, padding, size=WIDE, theme='light', extra_objs=None):
+    if mode == 'single':
+        f = LEGACY['vertical']
+        rows, objects = f['rows'], json.loads(json.dumps(f.get('objects', {})))
+    else:
+        rows, objects, _ = fx('sm-vertical')
+    if padding is not None:
+        objects['contentPadding'] = padding
+    for k, v in (extra_objs or {}).items():
+        objects.setdefault(k, {}).update(v)
+    return Case(browser, rows, objects, theme=theme, size=size)
+
+
+def inside(marks, box, tol=0.5):
+    x0, y0, x1, y1 = box
+    return [m for m in marks if m[0] < x0 - tol or m[1] < y0 - tol or m[2] > x1 + tol or m[3] > y1 + tol]
+
+
+def p1(browser, g):
+    """Content padding P1: with no padding saved, nothing changes. The single chart has no padded layer (its DOM is
+    the pre-padding DOM; the legacy control proves byte-identity) and Small multiples' layer keeps the stylesheet's
+    6px 8px 8px (no inline padding). A padding equal to today's spacing, saved, draws the same layout."""
+    c = pad_case(browser, 'single', None)
+    try:
+        d = c.js(PAD_JS)
+        g.check('single, absent: no padded layer', d['layer'] is None, d['layer'])
+        base = c.js(PAD_JS)['marks']
+    finally:
+        c.close()
+    c = pad_case(browser, 'single', pad(0))
+    try:
+        d = c.js(PAD_JS)
+        g.check('single, saved 0/0/0/0: layer is the whole viewport', d['layer'] == [0, 0, WIDE[0], WIDE[1]], d['layer'])
+        g.check('single, saved 0/0/0/0: every mark where it was', d['marks'] == base, (len(d['marks']), len(base)))
+    finally:
+        c.close()
+    for align in ('left', 'center', 'right'):
+        title = {'titleSettings': {'showTitle': True, 'titleText': 'Bridge', 'titleAlign': align}}
+        c = pad_case(browser, 'sm', None, extra_objs=title)
+        try:
+            d = c.js(PAD_JS)
+            g.check(f'sm {align} title, absent: stylesheet padding 6/8/8/8, none inline', d['smPadding'] == [6, 8, 8, 8] and d['smInline'] == '', d)
+            base = d['marks']
+        finally:
+            c.close()
+        c = pad_case(browser, 'sm', pad(6, 8, 8, 8), extra_objs=title)
+        try:
+            d = c.js(PAD_JS)
+            g.check(f'sm {align} title, saved 6/8/8/8: same layout as absent (title included)', len(base) > 5 and d['marks'] == base,
+                    (d['marks'][:2], base[:2]))
+        finally:
+            c.close()
+
+
+def p2(browser, g):
+    """Content padding P2: a saved padding insets every drawn element (title, chart, notices; Small multiples' grid
+    and key) inside the padded box, in both modes, three themes and three sizes; the root stays edge-to-edge."""
+    title = {'titleSettings': {'showTitle': True, 'titleText': 'Bridge'}}
+    for mode in ('single', 'sm'):
+        for theme in ('light', 'dark', 'hc'):
+            for size in ((480, 360), WIDE):
+                for value in (16, 32):
+                    c = pad_case(browser, mode, pad(value), size=size, theme=theme, extra_objs=title)
+                    try:
+                        d = c.js(PAD_JS)
+                        # Small multiples: Top is the gap under the title band (the layer's own 6 px by default),
+                        # so the title band stays at the top edge and the grid starts Top below it.
+                        box = (value, 0 if mode == 'sm' else value, size[0] - value, size[1] - value)
+                        out = inside(d['marks'], box)
+                        if mode == 'sm':
+                            # At 1024x560 sm-vertical's four panels fit whole (no scrolling; at 480x360 with a title
+                            # they scroll by whole rows), so a grid laid out for more room than the padded box (a stale
+                            # size) shows as overflow the scroll box hides.
+                            if size == WIDE:
+                                g.check(f'{label}: the grid is laid out for the padded box (no overflow)',
+                                        d['overflow'] is not None and max(d['overflow']) <= 1, d['overflow'])
+                            g.check(f'{mode} {theme} {size[0]}x{size[1]} pad {value}: grid starts Top under the title band',
+                                    d['grid'] and abs(d['grid'][1] - (14 + 12 + value)) < 0.6, d['grid'])
+                        label = f'{mode} {theme} {size[0]}x{size[1]} pad {value}'
+                        g.check(f'{label}: every mark inside the padded box', d['marks'] and not out, out[:3])
+                        g.check(f'{label}: root has no padding', d['rootPadding'] == [0, 0, 0, 0], d['rootPadding'])
+                        if mode == 'single':
+                            g.check(f'{label}: layer is the padded box', d['layer'] == [value, value, size[0] - 2 * value, size[1] - 2 * value], d['layer'])
+                    finally:
+                        c.close()
+
+
+def p3(browser, g):
+    """Content padding P3: saved values are rounded and clamped to 0..64; a value that is not a finite number counts
+    as not saved (that side takes its mode's spacing)."""
+    for mode, dflt in (('single', 0), ('sm', 8)):
+        for raw, want in ((100, 64), (-5, 0), (12.6, 13), ('bogus', dflt), (None, dflt)):
+            padding = {'top': 0, 'right': 0, 'bottom': 0, 'left': raw}
+            c = pad_case(browser, mode, padding)
+            try:
+                d = c.js(PAD_JS)
+                got = d['layer'][0] if mode == 'single' else d['smPadding'][3]
+                g.check(f'{mode}: left {raw!r} -> {want}', got == want, d['layer'] if mode == 'single' else d['smPadding'])
+            finally:
+                c.close()
+
+
+def p4(browser, g):
+    """Content padding P4, the starvation rule: a saved padding never squeezes the content box below 132 x 96 px
+    (or the whole room, if smaller); that axis's padding yields first, scaled toward 0."""
+    for mode in ('single', 'sm'):
+        for size in ((200, 150), (140, 100), (480, 360)):
+            c = pad_case(browser, mode, pad(64), size=size)
+            try:
+                d = c.js(PAD_JS)
+                if mode == 'single':
+                    w, h, left, top = d['layer'][2], d['layer'][3], d['layer'][0], d['layer'][1]
+                    room_w, room_h = size
+                else:
+                    pt, pr, pb, pl = d['smPadding']
+                    room_w, room_h = size
+                    w, h, left, top = room_w - pl - pr, room_h - pt - pb, pl, pt
+                need_w, need_h = min(132, room_w), min(96, room_h)
+                g.check(f'{mode} {size[0]}x{size[1]}: content box {w}x{h} >= {need_w}x{need_h}', w >= need_w and h >= need_h, d)
+                if size == (480, 360):
+                    g.check(f'{mode} {size[0]}x{size[1]}: room to spare, padding kept at 64', left == 64 and top == 64, d)
+                else:
+                    g.check(f'{mode} {size[0]}x{size[1]}: padding yielded, still >= 0', 0 <= left < 64 and 0 <= top < 64, d)
+            finally:
+                c.close()
+
+
+def p5(browser, g):
+    """Content padding P5: a right-click in the padding area still opens the host context menu (no dead zone:
+    Policy 1180.2.5), in both modes."""
+    for mode in ('single', 'sm'):
+        c = pad_case(browser, mode, pad(32))
+        try:
+            before = len(c.receipts()['contextMenus'])
+            c.page.mouse.click(10, 300, button='right')
+            c.page.mouse.click(WIDE[0] - 10, WIDE[1] - 10, button='right')
+            after = c.receipts()['contextMenus']
+            g.check(f'{mode}: two right-clicks in the padding open two context menus', len(after) - before == 2, after[before:])
+        finally:
+            c.close()
+
+
+def p6(browser, g):
+    """Content padding P6: the pane shows the padding in force, named from resources: unsaved sides show their mode's
+    spacing (single 0, Small multiples 6/8/8/8); saved sides show the saved value."""
+    for mode, padding, want in (('single', None, [0, 0, 0, 0]), ('sm', None, [6, 8, 8, 8]),
+                                ('single', {'left': 20}, [0, 0, 0, 20]), ('sm', {'top': 2}, [2, 8, 8, 8])):
+        c = pad_case(browser, mode, padding)
+        try:
+            m = c.js(PANE_PAD_JS)
+            got = [m['sides'].get(k, [None, None])[1] for k in ('top', 'right', 'bottom', 'left')] if m else None
+            g.check(f'{mode} {padding}: pane shows {want}', got == want, m)
+            g.check(f'{mode} {padding}: card and sides named', m and m['name'] == 'Content padding'
+                    and [m['sides'][k][0] for k in ('top', 'right', 'bottom', 'left')] == ['Top', 'Right', 'Bottom', 'Left'], m)
+        finally:
+            c.close()
+
+
 def c3(browser, g):
     keep = [row('Jan', 'Shown', 1000, 5), row('Feb', 'Shown', 1000, 5)]
     incompatible = keep + [row('Jan', 'A', 10, 1), row('Feb', 'A', 10, 2), row('Feb', 'B', 100, 30), row('Jan', 'B', 100, 40)]
@@ -2546,7 +2740,10 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('N8 names turn rather than ellipsize', n8),
           ('E1 every panel shows its opening and closing', e1), ('E2 scrolling rows fit the box', e2),
           ('E3 baseline goes compact instead of slivers', e3), ('E4 one label mode per grid', e4),
-          ('E5 baseline blank mark keeps its dash', e5)]
+          ('E5 baseline blank mark keeps its dash', e5),
+          ('P1 no padding saved changes nothing', p1), ('P2 padding insets the content', p2),
+          ('P3 padding clamped to 0..64', p3), ('P4 padding yields before the content starves', p4),
+          ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6)]
 
 
 def main():

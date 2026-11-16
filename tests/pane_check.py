@@ -2,12 +2,13 @@
 """Format pane vs main. Builds main's source (git archive main) into $VW_OUT/main-out with this harness's
 build.cjs, mounts every legacy fixture in both bundles with the smallMultiples object absent, disabled,
 "bogus" and disabled-with-every-hidden-setting-non-default, and compares the full getFormattingModel() JSON.
-The one intended difference, the new Small multiples card (uid smallMultiples-card), is removed before
+The intended differences, the new Small multiples card (uid smallMultiples-card) and the Content padding card
+(uid contentPadding-card), are removed before
 comparing; nothing else may differ.
 
   python3 tests/pane_check.py        (needs node tests/build.cjs first; builds main on first run)
-Prints "PANE: N/M formatting models identical to main (Small multiples card excluded)".
-PANE_KEEP_SM=1 keeps the card (sensitivity proof: every model must then differ). Exit 2 = harness error.
+Prints "PANE: N/M formatting models identical to main (Small multiples and Content padding cards excluded)".
+PANE_KEEP_SM=1 keeps both cards (sensitivity proof: every model must then differ). Exit 2 = harness error.
 """
 import json
 import os
@@ -25,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 MODEL_JS = """() => {
   const m = VW.instances.host.visual.getFormattingModel();
-  if (!window.PANE_KEEP_SM) m.cards = (m.cards || []).filter(c => c.uid !== 'smallMultiples-card');
+  if (!window.PANE_KEEP_SM) m.cards = (m.cards || []).filter(c => c.uid !== 'smallMultiples-card' && c.uid !== 'contentPadding-card');
   return JSON.stringify(m);
 }"""
 VARIANTS = (
@@ -95,7 +96,7 @@ def main():
         sys.exit(2)
     diffs = [k for k in a if a[k] != b[k]]
     same = len(a) - len(diffs)
-    print(f'PANE: {same}/{len(a)} formatting models identical to main {sha[:7]} (Small multiples card '
+    print(f'PANE: {same}/{len(a)} formatting models identical to main {sha[:7]} (Small multiples and Content padding cards '
           f'{"KEPT" if os.environ.get("PANE_KEEP_SM") else "excluded"})')
     for d in diffs[:10]:
         print('PANE DIFF', d)

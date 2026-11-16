@@ -624,6 +624,16 @@
         }
       }
     },
+    "contentPadding": {
+      "displayName": "Content padding",
+      "displayNameKey": "Pad_Card",
+      "properties": {
+        "top": { "displayName": "Top", "displayNameKey": "Pad_Top", "type": { "numeric": true } },
+        "right": { "displayName": "Right", "displayNameKey": "Pad_Right", "type": { "numeric": true } },
+        "bottom": { "displayName": "Bottom", "displayNameKey": "Pad_Bottom", "type": { "numeric": true } },
+        "left": { "displayName": "Left", "displayNameKey": "Pad_Left", "type": { "numeric": true } }
+      }
+    },
     "smallMultiples": {
       "displayName": "Small multiples",
       "properties": {

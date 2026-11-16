@@ -68,6 +68,23 @@ interface WaterfallBar {
     categoryIndex: number;   // index in source categories, -1 for totals
 }
 
+type PadSide = "top" | "right" | "bottom" | "left";
+const PAD_SIDES: PadSide[] = ["top", "right", "bottom", "left"];
+/** Content padding in force. `saved`: any side has a saved value (else the layout is the pre-padding one). */
+interface ContentPadding {
+    top: number; right: number; bottom: number; left: number;
+    saved: boolean; savedSides: Record<PadSide, boolean>; defaults: Record<PadSide, number>;
+}
+/** Today's spacing, measured (the defaults of an unsaved side): the single chart lays out in the whole viewport
+ *  (its title, notices and axis room are content, inside any padding); Small multiples' panel layer has always
+ *  carried style/visual.less .wf-sm padding 6px 8px 8px. */
+const PAD_DEFAULT_SINGLE: Record<PadSide, number> = { top: 0, right: 0, bottom: 0, left: 0 };
+const PAD_DEFAULT_SM: Record<PadSide, number> = { top: 6, right: 8, bottom: 8, left: 8 };
+/** Starvation floor: the content box a saved padding may not squeeze below (padding yields first). 132 px is the
+ *  narrowest Small multiples panel (MIN_PANEL_W); 96 px holds a panel's header and the 64 px minimum plot. */
+const PAD_MIN_CONTENT_W = 132;
+const PAD_MIN_CONTENT_H = 96;
+
 export class Visual implements IVisual {
     private target: HTMLElement;
     private host: IVisualHost & { allowInteractions?: boolean };
@@ -139,6 +156,13 @@ export class Visual implements IVisual {
     // whenever the single-chart path draws, so a report that never turns the
     // mode on never carries it.
     private smRoot: HTMLDivElement | null = null;
+    /** Content padding's layer for the single chart: a nested svg whose x/y/width/height ARE the padded content
+     *  box (overflow visible: it places, it never clips). It exists only while a padding is saved (absent: the
+     *  chart's DOM is exactly the pre-padding DOM) and holds the title, the chart and the notices. */
+    private contentG: Selection<SVGSVGElement> | null = null;
+    /** The padding of the last update (Small multiples reads it to pad its layer and size its grid). */
+    private lastPadding: ContentPadding = { top: 0, right: 0, bottom: 0, left: 0, saved: false,
+        savedSides: { top: false, right: false, bottom: false, left: false }, defaults: PAD_DEFAULT_SINGLE };
     private smRemoveListeners: Array<() => void> = [];
     private smCatCol: powerbi.DataViewCategoryColumn | null = null;
     private smPanelCol: powerbi.DataViewCategoryColumn | null = null;
@@ -623,9 +647,9 @@ export class Visual implements IVisual {
         this.svg.selectAll(".empty-message").remove();
         this.svg.selectAll(".wf-unusable-notice").remove();
 
-        const width = options.viewport.width;
-        const height = options.viewport.height;
-        this.svg.attr("width", width).attr("height", height);
+        const fullWidth = options.viewport.width;
+        const fullHeight = options.viewport.height;
+        this.svg.attr("width", fullWidth).attr("height", fullHeight);
 
         // High contrast background
         if (this.isHighContrast) {
@@ -645,7 +669,7 @@ export class Visual implements IVisual {
         // renders alpha 0 — pixel-identical to painting nothing (D-06) —
         // while still exposing a real, working Colour + Transparency
         // control.
-        this.backgroundRect.attr("width", width).attr("height", height);
+        this.backgroundRect.attr("width", fullWidth).attr("height", fullHeight);
         const background = this.formattingSettings.background;
         const bgHex = background.backgroundColor.value?.value ?? "#ffffff";
         const bgTransparencyPct = background.transparency.value ?? 100;
@@ -701,8 +725,8 @@ export class Visual implements IVisual {
             const inset = rb.width / 2;
             this.borderRect
                 .attr("x", inset).attr("y", inset)
-                .attr("width", Math.max(0, width - rb.width))
-                .attr("height", Math.max(0, height - rb.width))
+                .attr("width", Math.max(0, fullWidth - rb.width))
+                .attr("height", Math.max(0, fullHeight - rb.width))
                 .attr("rx", rb.radius).attr("ry", rb.radius)
                 .attr("stroke", rb.colorCss).attr("stroke-width", rb.width)
                 .style("display", "");
@@ -734,6 +758,23 @@ export class Visual implements IVisual {
             muted: false,
         });
 
+        // ─── Content padding (additive) ─────────────────────────────────
+        // The single chart lays out (title, notices, chart, empty states) in the
+        // padded box, translated by its top-left; Small multiples pads its panel
+        // layer (below the title band). With no padding saved, both are exactly
+        // the pre-padding layout (the single chart's box is the whole viewport).
+        const smMode = this.smallMultiplesMode(dataView);
+        const bw = rb ? rb.width : 0;
+        const titleBand = this.formattingSettings.titleSettings;
+        const titleBandH = !!titleBand.showTitle.value && !!titleBand.titleText.value ? (titleBand.titleFontSize.value || 14) + 12 : 0;
+        const pad = smMode
+            ? this.contentPadding(dataView, true, Math.max(0, fullWidth - 2 * bw), Math.max(0, fullHeight - titleBandH - bw))
+            : this.contentPadding(dataView, false, fullWidth, fullHeight);
+        this.lastPadding = pad;
+        const width = smMode ? fullWidth : Math.max(0, fullWidth - pad.left - pad.right);
+        const height = smMode ? fullHeight : Math.max(0, fullHeight - pad.top - pad.bottom);
+        this.placeContentLayer(!smMode && pad.saved ? pad : null, width, height);
+
         // ─── Visual Title (iframe-internal, Policy 1180.2.5) ───────────
         // Reserves vertical space above the chart when shown; `titleH` is
         // threaded into renderVertical/renderHorizontal's top margin.
@@ -743,7 +784,11 @@ export class Visual implements IVisual {
         const titleH = showTitle ? titleFontSize + 12 : 0;
         if (showTitle) {
             const tAlign = textAlignFor(String((titleFmt as any).titleAlign?.value || "left"));
-            const x = tAlign === "center" ? width / 2 : tAlign === "right" ? width - 8 : 8;
+            // Small multiples with a saved padding: the title lines up with the padded panel grid (its 8 px inset
+            // is the layer's default left/right padding, so a padding equal to the default draws it where it was).
+            // Top/bottom stay the grid's: Top is the gap under the title band, as the layer's 6 px always was.
+            const tl = smMode && pad.saved ? pad.left : 8, tr = smMode && pad.saved ? pad.right : 8;
+            const x = tAlign === "center" ? (smMode && pad.saved ? (tl + width - tr) / 2 : width / 2) : tAlign === "right" ? width - tr : tl;
             const anchor = tAlign === "center" ? "middle" : tAlign === "right" ? "end" : "start";
             // Adaptive default (D-16 sentinel): untouched shared-Title navy
             // swaps to the dark text token on dark surfaces. #819 rule 3: a
@@ -763,7 +808,7 @@ export class Visual implements IVisual {
                 .style("fill", this.isHighContrast ? this.colorPalette.foreground.value : adaptiveTitle)
                 .text(String(titleFmt.titleText.value))
                 .style("display", null);
-            this.fitText(this.titleEl.node() as SVGTextElement, Math.max(0, width - 16));
+            this.fitText(this.titleEl.node() as SVGTextElement, Math.max(0, width - tl - tr));
         } else {
             this.titleEl.style("display", "none");
         }
@@ -771,7 +816,7 @@ export class Visual implements IVisual {
         // ─── Small multiples (card #1137): dispatched BEFORE the single-chart
         // path, which it never re-enters. Without a bound Panel field and with
         // the mode off this returns false and removes nothing but its own layer.
-        if (this.dispatchSmallMultiples(options, dataView, width, height, titleH, rb ? rb.width : 0)) {
+        if (this.dispatchSmallMultiples(options, dataView, width, height, titleH, bw)) {
             this.eventService.renderingFinished(options);
             return;
         }
@@ -1138,7 +1183,7 @@ export class Visual implements IVisual {
         let noticeHeight = this.unusableCategoryCount > 0 ? 20 : 0;
         if (noticeHeight) {
             const count = this.unusableCategoryCount;
-            this.svg.append("text")
+            this.contentLayer().append("text")
                 .classed("wf-unusable-notice", true)
                 .attr("x", 8).attr("y", titleH + 14)
                 .attr("font-size", "11px")
@@ -1146,7 +1191,7 @@ export class Visual implements IVisual {
                 .text(`${count} ${count === 1 ? "category" : "categories"} omitted - no numeric value; totals are partial`);
         }
         if (this.hostTruncated) {
-            this.svg.append("text")
+            this.contentLayer().append("text")
                 .classed("wf-unusable-notice wf-segment-notice", true)
                 .attr("x", 8).attr("y", titleH + noticeHeight + 14)
                 .attr("font-size", "11px")
@@ -1974,6 +2019,10 @@ export class Visual implements IVisual {
         while (root.firstChild) root.removeChild(root.firstChild);
         root.style.left = `${inset}px`;
         root.style.top = `${titleH}px`;
+        // Content padding: a saved padding replaces the layer's own (style/visual.less .wf-sm: 6px 8px 8px, the
+        // defaults); none saved leaves the stylesheet's, so the layer's DOM is the pre-padding DOM.
+        const pad = this.lastPadding;
+        root.style.padding = pad.saved ? `${pad.top}px ${pad.right}px ${pad.bottom}px ${pad.left}px` : "";
         root.style.width = `${Math.max(0, width - 2 * inset)}px`;
         root.style.height = `${Math.max(0, height - titleH - inset)}px`;
         return root;
@@ -2176,9 +2225,10 @@ export class Visual implements IVisual {
                 : this.smFill("SM_Summary", "{0} to {1}, {2}", open, close, net),
             partialMark: this.smText("SM_Tip_PartialMark", " (partial)"),
         };
-        // The layer's own padding (style/visual.less .wf-sm: 6px 8px 8px) is not drawing room.
+        // The layer's padding (content padding; by default the stylesheet's 6px 8px 8px) is not drawing room.
+        const pad = this.lastPadding;
         renderMultiples({
-            root, width: Math.max(0, width - 16), height: Math.max(0, height - 14), model, settings, barWidthRatio: clamp(wf.barWidth.value, 0.1, 1.0),
+            root, width: Math.max(0, width - pad.left - pad.right), height: Math.max(0, height - pad.top - pad.bottom), model, settings, barWidthRatio: clamp(wf.barWidth.value, 0.1, 1.0),
             palette, fonts, format, notices, keyLines, text, partialTotals: this.hostTruncated,
             showConnectors: wf.connectorLine.value, showEndTotal: wf.showEndTotal.value, quantised: wf.quantisedMode.value,
             endLabel: input.endLabel,
@@ -2424,7 +2474,7 @@ export class Visual implements IVisual {
 
         const fontSize = Math.max(1, Math.min(14, height - 8,
             14 * Math.max(0, width - 16) / Math.max(1, this.textWidth(emptyText, 14, "Segoe UI, Tahoma, Geneva, Verdana, sans-serif"))));
-        this.svg.append("text")
+        this.contentLayer().append("text")
             .classed("empty-message", true)
             .attr("x", width / 2)
             .attr("y", height / 2)
@@ -2461,6 +2511,79 @@ export class Visual implements IVisual {
     /**
      * Returns properties pane formatting model content hierarchies, properties and latest formatting values.
      */
+    /** The layout path update() takes: Small multiples (its layer, also for its stated configuration states)
+     *  when the mode is on or a Panel field is bound; the single chart otherwise (dispatchSmallMultiples). */
+    private smallMultiplesMode(dataView: DataView | undefined): boolean {
+        const categories = dataView?.categorical?.categories || [];
+        return this.formattingSettings.smallMultiplesCard.enabled.value === true || categories.some(c => !!c.source?.roles?.["panel"]);
+    }
+
+    /**
+     * Content padding per side. A side with no saved value takes the spacing its mode has always had
+     * (PAD_DEFAULT_*), so a report from before the card draws exactly as it did. A saved value is rounded
+     * and clamped to 0..64 (negative to 0, over 64 to 64; NaN, text or another type count as not saved).
+     * Starvation rule (saved padding only): when it would leave the content box narrower than
+     * PAD_MIN_CONTENT_W or shorter than PAD_MIN_CONTENT_H (or than the whole room, if that is smaller), that
+     * axis's padding yields first, both sides scaled down toward 0 until the box reaches that size; the
+     * content's own states (compact, scrolling, "Resize") are judged after, in the box that results.
+     */
+    private contentPadding(dataView: DataView | undefined, sm: boolean, roomW: number, roomH: number): ContentPadding {
+        const saved = (dataView?.metadata?.objects?.["contentPadding"] || {}) as Record<string, unknown>;
+        const defaults = sm ? PAD_DEFAULT_SM : PAD_DEFAULT_SINGLE;
+        const savedSides = { top: false, right: false, bottom: false, left: false };
+        const side = (name: PadSide): number => {
+            const raw = saved[name];
+            if (typeof raw !== "number" || !isFinite(raw)) return defaults[name];
+            savedSides[name] = true;
+            return Math.min(64, Math.max(0, Math.round(raw)));
+        };
+        const pad: ContentPadding = { top: side("top"), right: side("right"), bottom: side("bottom"), left: side("left"),
+            saved: false, savedSides, defaults };
+        pad.saved = PAD_SIDES.some(name => savedSides[name]);
+        if (!pad.saved) return pad;
+        const yieldAxis = (room: number, min: number, a: number, b: number): [number, number] => {
+            const allowed = Math.max(0, room - Math.min(room, min));
+            if (a + b <= allowed) return [a, b];
+            const scale = allowed / (a + b);
+            return [Math.floor(a * scale), Math.floor(b * scale)];
+        };
+        [pad.left, pad.right] = yieldAxis(roomW, PAD_MIN_CONTENT_W, pad.left, pad.right);
+        [pad.top, pad.bottom] = yieldAxis(roomH, PAD_MIN_CONTENT_H, pad.top, pad.bottom);
+        return pad;
+    }
+
+    /** Where the single chart draws: its padded layer while a padding is saved, else the svg itself. */
+    private contentLayer(): Selection<SVGElement> {
+        return (this.contentG || this.svg) as unknown as Selection<SVGElement>;
+    }
+
+    /** Create, move or remove the single chart's padded layer. With a padding saved the title and the chart go
+     *  into the layer placed at the padded box (painted where they were: above the background, under the
+     *  border); with none, they go back to the svg in their original order and the layer is removed. */
+    private placeContentLayer(pad: ContentPadding | null, width: number, height: number): void {
+        const svgNode = this.svg.node() as SVGSVGElement;
+        const title = this.titleEl.node() as SVGTextElement, chart = this.chartGroup.node() as SVGGElement;
+        if (pad) {
+            if (!this.contentG) {
+                this.contentG = d3Selection.select(svgNode.insertBefore(document.createElementNS("http://www.w3.org/2000/svg", "svg"),
+                    (this.backgroundRect.node() as SVGRectElement).nextSibling)).classed("wf-content", true)
+                    .attr("overflow", "visible") as unknown as Selection<SVGSVGElement>;
+                const g = this.contentG.node() as SVGSVGElement;
+                g.appendChild(title);
+                g.appendChild(chart);
+            }
+            this.contentG.attr("x", pad.left).attr("y", pad.top).attr("width", width).attr("height", height);
+        } else if (this.contentG) {
+            const g = this.contentG.node() as SVGSVGElement;
+            const after = (this.backgroundRect.node() as SVGRectElement).nextSibling;
+            svgNode.insertBefore(title, after);
+            svgNode.insertBefore(chart, title.nextSibling);
+            while (g.firstChild) svgNode.insertBefore(g.firstChild, g);
+            g.remove();
+            this.contentG = null;
+        }
+    }
+
     public getFormattingModel(): powerbi.visuals.FormattingModel {
         this.formattingSettings.codexTheme.reveal();
         // Small multiples: its settings show only while the mode is on (hidden values are kept); while
@@ -2483,6 +2606,16 @@ export class Visual implements IVisual {
                 fs.waterfallCard.showEndTotal.visible = false;
             }
         }
+        // Content padding: the pane shows the padding in force (an unsaved side: its mode's spacing), named
+        // from resources.
+        const cp = fs.contentPadding;
+        cp.displayName = this.smText("Pad_Card", "Content padding");
+        const shown = this.lastPadding, names: Record<string, string> = { top: "Pad_Top", right: "Pad_Right", bottom: "Pad_Bottom", left: "Pad_Left" };
+        const fallback: Record<string, string> = { top: "Top", right: "Right", bottom: "Bottom", left: "Left" };
+        PAD_SIDES.forEach(side => {
+            cp[side].displayName = this.smText(names[side], fallback[side]);
+            if (!shown.savedSides[side]) cp[side].value = shown.defaults[side];
+        });
         return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
     }
 }
