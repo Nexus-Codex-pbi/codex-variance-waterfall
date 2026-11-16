@@ -374,6 +374,25 @@ export class Visual implements IVisual {
         return d.type === "positive" ? positiveColor : negativeColor;
     }
 
+    /** Codex Theme > Keep report colours (suite roll 261116-fxb, item A): true only while a mode is forced (the
+     *  RESOLVED mode, so high contrast, which the resolver collapses to Automatic, is never affected). */
+    private keepsReportColours(codex: ResolvedCodexTheme | null): boolean {
+        return !!codex && codex.mode !== "auto" && this.formattingSettings.codexTheme.keepReportColours.value === true;
+    }
+
+    /** The shared forcedInk guard, unless Keep report colours is on under a forced mode: then an explicitly set
+     *  colour (static swatch or conditional-formatting rule, hex or CSS name: the two arrive on the same field) is
+     *  painted as set. An untouched default still takes the mode's ink. Callers keep high contrast ahead of this. */
+    private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string {
+        if (!isDefault && this.keepsReportColours(codex)) return userHex;
+        return forcedInk(userHex, modeDefaultHex, codex, isDefault);
+    }
+
+    /** The same opt-in over the shared forcedChrome guard (connector, gridline and axis-line pickers, all fx-capable). */
+    private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string {
+        return !isDefault && this.keepsReportColours(codex) ? userHex : forcedChrome(userHex, modeTokenHex, codex, isDefault);
+    }
+
     /**
      * Resolve a bar's OUTSIDE-position value-label colour, applying the
      * Value Font Colour fx rule (TEXT-02) per-instance for category-linked
@@ -424,7 +443,7 @@ export class Visual implements IVisual {
         // empty swatch is this card's "default" sentinel ("leave default for
         // auto"). The fx rule above is a DATA colour and still wins outright.
         return this.codex
-            ? forcedInk(customValueColor, auto, this.codex, !customValueColor)
+            ? this.guardInk(customValueColor, auto, this.codex, !customValueColor)
             : (customValueColor || auto);
     }
 
@@ -795,7 +814,7 @@ export class Visual implements IVisual {
             // forced mode keeps an explicitly picked title ink while it reads
             // on the Codex surface, instead of discarding it outright.
             const setTitle = titleFmt.titleColor.value.value;
-            const adaptiveTitle = forcedInk(setTitle, this.surfaceInk, codex, setTitle === "#1a1a2e");
+            const adaptiveTitle = this.guardInk(setTitle, this.surfaceInk, codex, setTitle === "#1a1a2e");
             this.titleEl
                 .attr("x", x)
                 .attr("y", titleFontSize + 4)
@@ -901,7 +920,7 @@ export class Visual implements IVisual {
         const connectorDefault = surfaceTokens(this.theme).muted;
         const connectorColor = setConnector === CONNECTOR_COLOR_DEFAULT
             ? connectorDefault
-            : forcedChrome(setConnector, connectorDefault, codex, false);
+            : this.guardChrome(setConnector, connectorDefault, codex, false);
         const showEndTotal = wf.showEndTotal.value;
         const startLabel = wf.startLabel.value || "Forecast";
         const endLabel = wf.endLabel.value || "Actual";
@@ -928,7 +947,7 @@ export class Visual implements IVisual {
         // Codex surface" — a forced mode guards the axis furniture it paints
         // against its own surface rather than discarding it.
         const setAxisLabel = ax.axisLabelColor.value.value;
-        const axisLabelColor = forcedInk(setAxisLabel, mutedInk(this.surfaceInk, this.surfaceHex), codex,
+        const axisLabelColor = this.guardInk(setAxisLabel, mutedInk(this.surfaceInk, this.surfaceHex), codex,
             setAxisLabel === "#5e5d5a");
         const axisLabelFontSize = clamp(ax.axisLabelFontSize.value || 10, 6, 30);
         // #819 rule 2: gridlines and axis lines are CHROME — under a forced
@@ -945,7 +964,7 @@ export class Visual implements IVisual {
             : inkOverride ? surfaceTokens("light").track : "#e8e2d3";
         const gridlineColor = setGridline === "#e8e2d3"
             ? gridlineDefault
-            : forcedChrome(setGridline, gridlineDefault, codex, false);
+            : this.guardChrome(setGridline, gridlineDefault, codex, false);
         const gridlineWidth = Math.max(0.1, ax.gridlineWidth.value);
         const showGridlines = ax.showGridlines.value;
         const setAxisLine = ax.axisLineColor.value.value;
@@ -953,7 +972,7 @@ export class Visual implements IVisual {
             : inkOverride ? surfaceTokens("light").muted : "#b4b2a9";
         const axisLineColor = setAxisLine === "#b4b2a9"
             ? axisLineDefault
-            : forcedChrome(setAxisLine, axisLineDefault, codex, false);
+            : this.guardChrome(setAxisLine, axisLineDefault, codex, false);
         const showAxisTitles = ax.showAxisTitles.value;
         const xAxisTitle = ax.xAxisTitle.value || "";
         const yAxisTitle = ax.yAxisTitle.value || "";
@@ -2065,7 +2084,7 @@ export class Visual implements IVisual {
         const connectorDefault = surfaceTokens(this.theme).muted;
         const connectorColor = setConnector === CONNECTOR_COLOR_DEFAULT
             ? connectorDefault
-            : forcedChrome(setConnector, connectorDefault, codex, false);
+            : this.guardChrome(setConnector, connectorDefault, codex, false);
         const displayUnits = String(lbl.displayUnits.value?.value || "auto");
         const decimalPlaces = clamp(lbl.decimalPlaces.value ?? 0, 0, 6);
         this.currentDisplayUnits = displayUnits;
@@ -2095,7 +2114,7 @@ export class Visual implements IVisual {
                 type: kind, selectionId: null, categoryIndex: -1 }, lbl.valueFontColor.value.value),
             gridline: ax.showGridlines.value ? (ax.gridlineColor.value.value === "#e8e2d3"
                 ? (this.theme === "dark" ? "rgba(143,138,184,0.28)" : codex.mode !== "auto" ? surfaceTokens("light").track : "#e8e2d3")
-                : forcedChrome(ax.gridlineColor.value.value, this.theme === "dark" ? "rgba(143,138,184,0.28)" : "#e8e2d3", codex, false)) : null,
+                : this.guardChrome(ax.gridlineColor.value.value, this.theme === "dark" ? "rgba(143,138,184,0.28)" : "#e8e2d3", codex, false)) : null,
             gridlineWidth: Math.max(0.1, ax.gridlineWidth.value),
         };
         const fontSize = clamp(lbl.fontSize.value || 11, 6, 30);

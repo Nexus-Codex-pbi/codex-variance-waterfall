@@ -2,7 +2,8 @@
 // objects +2 (smallMultiples, contentPadding: exactly these, contentPadding = four numeric sides) with every
 // pre-existing object deep-equal; the FIRST mapping's
 // `categorical` deep-equal to main's sole mapping's (legacy payload verbatim) and its conditions keep the
-// panel role at max 0; every other top-level key deep-equal; each mapping condition has at most one role
+// panel role at max 0; every other top-level key deep-equal; properties added to pre-existing objects listed in
+// ADDED_PROPS (nothing else in those objects changed or reordered); each mapping condition has at most one role
 // with min >= 1; ajv against the installed API schema. Usage: node tests/schema_check.cjs [baseRef=main]
 const { execSync } = require('child_process');
 const path = require('path');
@@ -44,7 +45,29 @@ const cp = (after.objects.contentPadding || {}).properties || {};
 check('contentPadding is top/right/bottom/left, each numeric', same(Object.keys(cp), ['top', 'right', 'bottom', 'left'])
     && Object.values(cp).every(v => same(v.type, { numeric: true })), JSON.stringify(cp));
 check('no object removed', removed.length === 0, `[${removed}]`);
-check('pre-existing objects deep-equal', changed.length === 0, `changed [${changed}]`);
+// Suite roll 261116-fxb: properties added to pre-existing objects (additive: no existing property renamed, retyped,
+// re-described or moved). Each must be absent on main and present here with exactly this name and type; with them
+// taken out, every pre-existing object is identical to main INCLUDING key order (JSON text compared).
+const ADDED_PROPS = {
+    'codexTheme.keepReportColours': { displayName: 'Keep report colours', type: { bool: true } },
+};
+const stripAdded = (k, o) => {
+    if (!o || !o.properties) return o;
+    const props = { ...o.properties };
+    for (const key of Object.keys(ADDED_PROPS)) { const [obj, prop] = key.split('.'); if (obj === k) delete props[prop]; }
+    return { ...o, properties: props };
+};
+const addedBad = Object.entries(ADDED_PROPS).filter(([key, want]) => {
+    const [obj, prop] = key.split('.');
+    const got = ((after.objects[obj] || {}).properties || {})[prop], was = ((before.objects[obj] || {}).properties || {})[prop];
+    return !(obj in before.objects) || was !== undefined || !got || got.displayName !== want.displayName || !same(got.type, want.type);
+}).map(([key]) => key);
+check('added properties: absent on main, present with their name and type', addedBad.length === 0,
+    `[${Object.keys(ADDED_PROPS)}] wrong [${addedBad}]`);
+const changedStripped = ob.filter(k => oa.includes(k) && JSON.stringify(stripAdded(k, after.objects[k])) !== JSON.stringify(before.objects[k]));
+check('pre-existing objects identical to main (added properties out, key order kept)', changedStripped.length === 0, `changed [${changedStripped}]`);
+const preOrder = oa.filter(k => ob.includes(k));
+check('pre-existing objects keep their order', JSON.stringify(preOrder) === JSON.stringify(ob), `[${preOrder}]`);
 const top = [...new Set([...Object.keys(before), ...Object.keys(after)])]
     .filter(k => !['objects', 'dataRoles', 'dataViewMappings'].includes(k) && !same(before[k], after[k]));
 check('other top-level keys deep-equal', top.length === 0, `[${top}]`);

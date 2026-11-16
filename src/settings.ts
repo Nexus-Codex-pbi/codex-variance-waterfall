@@ -478,6 +478,36 @@ class AxisSettingsCard extends FormattingSettingsCard {
 }
 
 /**
+ * Codex Theme card plus "Keep report colours" (suite roll 261116-fxb, item A). A conditional-formatting rule result
+ * and a static swatch arrive on the same metadata.objects field (and fill the same slice), so the shared forced-mode
+ * guard cannot exempt a rule on its own; this opt-in keeps every colour the report set. Extended here so src/shared
+ * stays untouched. Shown only while a mode is forced (the guard does nothing in Automatic). Absent or false = today.
+ */
+export class VwCodexThemeSettings extends CodexThemeSettings {
+    keepReportColours = new formattingSettings.ToggleSwitch({
+        name: "keepReportColours",
+        displayName: "Keep report colours",
+        description: "In Dark, Light and Neon modes, keep every colour set in this report (including conditional formatting) instead of replacing low-contrast ones",
+        value: false
+    });
+
+    slices: FormattingSettingsSlice[] = [
+        this.mode,
+        this.surfaceTransparency,
+        this.keepReportColours,
+        this.neon,
+        this.neonColor,
+        this.neonScope,
+        this.glowStrength
+    ];
+
+    reveal(): void {
+        super.reveal();
+        this.keepReportColours.visible = this.currentMode() !== "auto";
+    }
+}
+
+/**
  * Visual Formatting Settings Model
  */
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {
@@ -489,7 +519,7 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     labelCard = new LabelSettingsCard();
     axisCard = new AxisSettingsCard();
     background = new BackgroundSettings();
-    codexTheme = new CodexThemeSettings();
+    codexTheme = new VwCodexThemeSettings();
     visualBorder = new BorderSettings();
     contentPadding = new ContentPaddingCard();
 

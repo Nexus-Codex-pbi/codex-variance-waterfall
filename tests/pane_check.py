@@ -24,11 +24,25 @@ import render  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-MODEL_JS = """() => {
+# Suite roll 261116-fxb: properties added to pre-existing cards on purpose. Their slices (and a card's top-level toggle
+# slot) are removed from BOTH models before comparing (main has none, so only this branch's model changes); everything
+# else must still be identical. How many models held one is printed, so the filter is never silently idle.
+ADDED = [['codexTheme', 'keepReportColours']]
+MODEL_JS = """([added]) => {
   const m = VW.instances.host.visual.getFormattingModel();
   if (!window.PANE_KEEP_SM) m.cards = (m.cards || []).filter(c => c.uid !== 'smallMultiples-card' && c.uid !== 'contentPadding-card');
-  return JSON.stringify(m);
+  const hit = d => !!d && added.some(([o, p]) => d.objectName === o && d.propertyName === p);
+  let removed = 0;
+  const walk = x => { if (Array.isArray(x)) { for (let i = x.length - 1; i >= 0; i--) {
+        const e = x[i]; if (e && (hit(e) || hit(e.control && e.control.properties && e.control.properties.descriptor))) { x.splice(i, 1); removed++; }
+        else walk(e); } }
+      else if (x && typeof x === 'object') {
+        const t = x.topLevelToggle; if (t && hit(t.control && t.control.properties && t.control.properties.descriptor)) { delete x.topLevelToggle; removed++; }
+        for (const k in x) walk(x[k]); } };
+  if (!window.PANE_KEEP_SM) walk(m);
+  return JSON.stringify([m, removed]);
 }"""
+REMOVED = {}
 VARIANTS = (
     ('absent', {}),
     ('disabled', {'smallMultiples': {'enabled': False}}),
@@ -71,7 +85,9 @@ def models(browser, bundle, fixtures):
                     page.evaluate('window.PANE_KEEP_SM = true')
                 page.evaluate('c => VW.mountVisual(c)', config)
                 page.evaluate('VW.settle()')
-                out[f'{name}/{variant}'] = page.evaluate(MODEL_JS)
+                m, removed = json.loads(page.evaluate(MODEL_JS, [ADDED]))
+                out[f'{name}/{variant}'] = json.dumps(m)
+                REMOVED[str(bundle)] = REMOVED.get(str(bundle), 0) + (1 if removed else 0)
             finally:
                 ctx.close()
             if errors:
@@ -98,6 +114,8 @@ def main():
     same = len(a) - len(diffs)
     print(f'PANE: {same}/{len(a)} formatting models identical to main {sha[:7]} (Small multiples and Content padding cards '
           f'{"KEPT" if os.environ.get("PANE_KEEP_SM") else "excluded"})')
+    print(f'PANE added properties {[".".join(x) for x in ADDED]}: present in {REMOVED.get(str(render.OUT_ROOT / "bundle" / "visual.js"), 0)}'
+          f'/{len(b)} branch models, {REMOVED.get(str(mb), 0)}/{len(a)} main models (removed before comparing)')
     for d in diffs[:10]:
         print('PANE DIFF', d)
     sys.exit(0 if not diffs else 1)
