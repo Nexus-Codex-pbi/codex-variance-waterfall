@@ -2,9 +2,9 @@
 # Can the Small multiples tests fail? Each line below (eighty-six) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
-# exactly once, or a group that still passes is a FAILURE of this script. Each file is restored with
+# exactly once (a HARNESS ERROR, counted), or a group that still passes is a FAILURE of this script. Each file is restored with
 # `git checkout -- <file>`; src must be clean before and after.
-#   bash tests/sm_mutations.sh        exit 0 = every mutation caught, 1 = a mutation survived, 2 = setup error
+#   bash tests/sm_mutations.sh        exit 0 = every mutation caught, 1 = a mutation survived, 2 = setup or harness error
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
@@ -34,7 +34,9 @@ echo "$out" | grep -E "^GROUP|^SM_TESTS"
 [ $rc -eq 0 ] || { echo "SM_MUTATIONS: CONTROL FAILED (exit $rc): the groups must pass on clean source"; exit 2; }
 run() {  # name group file anchor replacement
   local name="$1" group="$2" file="$3"
-  if ! mutate "$file" "$4" "$5"; then echo "MUTATION $name: NOT INJECTED"; fail=1; return; fi
+  # An anchor that does not match exactly once (0 = rotted by a later edit) injects nothing: a HARNESS ERROR, never
+  # "not injected" and never caught (fix round 3).
+  if ! mutate "$file" "$4" "$5"; then echo "MUTATION $name: HARNESS ERROR (anchor did not match exactly once)"; harness=$((harness+1)); fail=1; return; fi
   # A mutant that does not build (build.cjs fails on a TypeScript syntax error) is a HARNESS ERROR, never caught.
   if ! build; then git checkout -- "$file"; echo "MUTATION $name: HARNESS ERROR (build failed)"; harness=$((harness+1)); fail=1; return; fi
   out=$(python3 "$HERE/sm_tests.py" --groups "$group"); rc=$?
@@ -274,8 +276,16 @@ printf '\nconst broken: = 5;\n' >> src/visual.ts
 if build; then echo "HARNESS-CHECK syntax mutant: BUILT, build.cjs passes a TypeScript syntax error"; fail=1
 else echo "HARNESS-CHECK syntax mutant: HARNESS ERROR (build failed), as required"; fi
 git checkout -- src/visual.ts
+# Harness self-check (fix round 3): an anchor that matches 0 times must report a HARNESS ERROR (run in a subshell so it
+# is not counted above).
+zero=$(run SELFCHECK-zero-anchor G6 src/multiples.ts 'VW_NO_SUCH_ANCHOR_r3_9f2' 'x')
+if echo "$zero" | grep -q "MUTATION SELFCHECK-zero-anchor: HARNESS ERROR (anchor did not match exactly once)" && echo "$zero" | grep -q "anchor matched 0 times"; then
+  echo "HARNESS-CHECK zero-match anchor: HARNESS ERROR, as required"
+else echo "HARNESS-CHECK zero-match anchor: NOT reported as a harness error: $zero"; fail=1; fi
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS harness errors: $harness"
+# Exit 2 when any harness error occurred (README: 2 = a build or harness error), else 1 for a survivor, 0 all caught.
+[ "$harness" -gt 0 ] && fail=2
 echo "SM_MUTATIONS_EXIT $fail"
 exit $fail
