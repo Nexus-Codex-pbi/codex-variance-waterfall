@@ -866,7 +866,8 @@ export class Visual implements IVisual {
         this.lastPadding = pad;
         const width = smMode ? fullWidth : Math.max(0, fullWidth - pad.left - pad.right);
         const height = smMode ? fullHeight : Math.max(0, fullHeight - pad.top - pad.bottom);
-        this.placeContentLayer(!smMode && pad.saved ? pad : null, width, height);
+        // The padded layer only when a side is non-zero: a saved 0 on every side is the unpadded chart, DOM included.
+        this.placeContentLayer(!smMode && pad.saved && PAD_SIDES.some(side => pad[side] > 0) ? pad : null, width, height);
 
         // ─── Visual Title (iframe-internal, Policy 1180.2.5) ───────────
         // Reserves vertical space above the chart when shown; `titleH` is

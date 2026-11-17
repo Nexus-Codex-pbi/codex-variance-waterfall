@@ -160,7 +160,7 @@ run S55-only-panel-bars-open-the-context-menu P5 src/visual.ts \
 run S56-pane-shows-zero-for-unsaved-sides P6 src/visual.ts \
   'if (!shown.savedSides[side]) cp[side].value = shown.shown ? shown.shown[side] : shown.defaults[side];' 'if (!shown.savedSides[side] && false) cp[side].value = shown.shown ? shown.shown[side] : shown.defaults[side];'
 run S57-padded-layer-without-a-saved-padding P1 src/visual.ts \
-  'this.placeContentLayer(!smMode && pad.saved ? pad : null, width, height);' 'this.placeContentLayer(!smMode ? pad : null, width, height);'
+  'this.placeContentLayer(!smMode && pad.saved && PAD_SIDES.some(side => pad[side] > 0) ? pad : null, width, height);' 'this.placeContentLayer(!smMode ? pad : null, width, height);'
 run S58-small-multiples-title-off-the-grid-edge PA1 src/visual.ts \
   'const tl = smMode && pad.edge ? pad.edge.left + pad.left : 8, tr' 'const tl = smMode && pad.edge ? pad.edge.left + pad.left + 2 : 8, tr'
 run S59-panel-grid-width-ignores-the-padding P2 src/visual.ts \

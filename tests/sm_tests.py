@@ -2216,7 +2216,8 @@ def p1(browser, g):
     c = pad_case(browser, 'single', pad(0))
     try:
         d = c.js(PAD_JS)
-        g.check('single, saved 0/0/0/0: layer is the whole viewport', d['layer'] == [0, 0, WIDE[0], WIDE[1]], d['layer'])
+        # Fix round 2: a saved 0 on every side is the unpadded chart, DOM included (no padded layer).
+        g.check('single, saved 0/0/0/0: no padded layer', d['layer'] is None, d['layer'])
         g.check('single, saved 0/0/0/0: every mark where it was', d['marks'] == base, (len(d['marks']), len(base)))
     finally:
         c.close()
@@ -2284,8 +2285,11 @@ def p3(browser, g):
             c = pad_case(browser, mode, padding)
             try:
                 d = c.js(PAD_JS)
-                got = d['layer'][0] if mode == 'single' else d['smPadding'][3]
+                # Fix round 2: the single chart has no padded layer while every side is 0 (it draws unpadded)
+                got = (d['layer'][0] if d['layer'] else 0) if mode == 'single' else d['smPadding'][3]
                 g.check(f'{mode}: left {raw!r} -> {want}', got == want, d['layer'] if mode == 'single' else d['smPadding'])
+                if mode == 'single':
+                    g.check(f'single: left {raw!r}: padded layer only while a side is non-zero', (d['layer'] is None) == (want == 0), d['layer'])
             finally:
                 c.close()
 
