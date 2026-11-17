@@ -2994,10 +2994,13 @@ def b1(browser, g):
     try:
         tl = cs.js("""() => { const m = VW.instances.host.visual.getFormattingModel(); const c = (m.cards || []).find(c => c.uid === 'background-card');
           const t = c && c.topLevelToggle; const d = t && t.control && t.control.properties && t.control.properties.descriptor;
-          return d ? [d.objectName, d.propertyName, t.control.properties.value] : null; }""")
+          return d ? [d.objectName, d.propertyName, t.control.properties.value, t.description || null] : null; }""")
     finally:
         cs.close()
-    g.check('pane: Background top-level toggle is background.show, on by default', tl == ['background', 'show', True], tl)
+    g.check('pane: Background top-level toggle is background.show, on by default', tl and tl[:3] == ['background', 'show', True], tl)
+    # Fix round 2: the host gives no page colour, so the toggle's description says when to turn it off.
+    g.check('pane: Show Background description says to turn it off only when the theme background matches the page',
+            bool(tl) and 'Turn off only when the report theme background matches the page' in (tl[3] or ''), tl)
 
 
 # B2 (amendment 2026-11-16): Show Background off, measured. Pages #e8f0e0 (light) and #101020 (dark), set as the page

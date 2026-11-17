@@ -485,6 +485,9 @@ export class VwBackgroundSettings extends BackgroundSettings {
     show = new formattingSettings.ToggleSwitch({
         name: "show",
         displayName: "Show Background",
+        // Fix round 2: off, text and marks are inked for the report theme's background colour (the host palette),
+        // not for the page canvas behind the visual, which the host does not expose.
+        description: "Off: no fill is painted and the visual is drawn for the report theme's background colour. Turn off only when the report theme background matches the page",
         value: true
     });
     topLevelSlice = this.show;
