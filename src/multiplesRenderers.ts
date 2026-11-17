@@ -29,6 +29,10 @@ type Svg = d3Selection.Selection<SVGSVGElement, unknown, null, undefined>;
 export interface SmPalette {
     positive: string; negative: string; total: string; connector: string;
     text: string; muted: string; baseline: string; track: string; surface: string;
+    /** Zero axis and zero lines (chrome, >= 1.3:1 on the surface). */
+    axis: string;
+    /** Bars against baseline: the earlier levels' fill (a graphic, >= 3:1 on the surface). */
+    driver: string;
     hc: boolean; hcFg: string; hcBg: string;
     /** Bar colour for a delivered row (fx rules resolved by visual.ts); rowIndex -1 = no source row. */
     stepColor: (kind: "positive" | "negative", rowIndex: number) => string;
@@ -788,7 +792,9 @@ function nameParts(text: string, step: number, lines: number, ctx: SmRenderConte
  *  (across the bar's thickness, a few pixels along the value axis, so it never reads as a connector or a zero
  *  step), and an en dash where its value label would go when there is room. Connectors pass it unbroken. */
 function drawGapMark(ctx: SmRenderContext, g: G, orient: "v" | "h", level: number, from: number, thickness: number,
-    room: { min: number; max: number }): void {   // room: the plot's extent along the value axis
+    room: { min: number; max: number }, avoid: number | null = null): void {   // room: the plot's extent along the value axis
+    // avoid: a line drawn across the plot after the marks (Bars against baseline's opening line); the dash glyph never
+    // sits on it, so the dash reads on the surface (fix round 2: it measured 2.77-3.93:1 where the line crossed it).
     const p = ctx.palette, f = ctx.fonts;
     const len = Math.max(6, Math.min(12, Math.round(f.valueSize * 0.9)));
     const ink = fg(p, p.muted);
@@ -799,7 +805,15 @@ function drawGapMark(ctx: SmRenderContext, g: G, orient: "v" | "h", level: numbe
         rect.attr("x", from).attr("y", level - len / 2).attr("width", Math.max(2, thickness)).attr("height", len);
         // room is the plot's vertical extent: the dash sits above the mark, else under it, else is left out.
         const top = level - len / 2 - 4, under = level + len / 2 + 2 + f.valueSize;
-        const y = top - f.valueSize >= room.min ? top : under <= room.max ? under : null;
+        let y = top - f.valueSize >= room.min ? top : under <= room.max ? under : null;
+        const hits = (v: number) => avoid !== null && avoid >= v - f.valueSize - 1 && avoid <= v + 2;
+        if (y !== null && hits(y)) {
+            // past the line on the same side of the mark, else the other candidate, else beyond the line on that side
+            const past = y === under ? avoid! + 3 + f.valueSize : avoid! - 3;
+            const other = y === under ? top : under;
+            const fits = (v: number) => v - f.valueSize >= room.min && v <= room.max && !hits(v);
+            y = fits(past) ? past : fits(other) ? other : y;
+        }
         if (y !== null) {
             g.append("text").classed("wf-sm-gap-dash", true).attr("x", from + thickness / 2).attr("y", y)
                 .attr("text-anchor", "middle").attr("font-size", `${f.valueSize}px`).attr("fill", ink).text(dash);
@@ -906,7 +920,7 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
     drawGridlines(ctx, svg, gridAt, "v", y, 0, width);
     if (domain[0] < 0 && domain[1] > 0) {
         svg.append("line").classed("wf-sm-zero", true).attr("x1", 0).attr("x2", width).attr("y1", y(0)).attr("y2", y(0))
-            .attr("stroke", fg(p, p.track)).attr("stroke-width", 1);
+            .attr("stroke", fg(p, p.axis)).attr("stroke-width", 1);
     }
     if (ctx.showConnectors) {
         for (let i = 0; i < items.length - 1; i++) {
@@ -1002,7 +1016,7 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, item
     const yOf = (i: number) => i * rowH + (rowH - barH) / 2;
     drawGridlines(ctx, svg, gridAt, "h", x, 0, height);
     svg.append("line").classed("wf-sm-axis", true).attr("x1", x(0)).attr("x2", x(0)).attr("y1", 0).attr("y2", height)
-        .attr("stroke", fg(p, p.track)).attr("stroke-width", 1);
+        .attr("stroke", fg(p, p.axis)).attr("stroke-width", 1);
     if (ctx.showConnectors) {
         for (let i = 0; i < items.length - 1; i++) {
             const lx = x(items[i].cumEnd);
@@ -1115,7 +1129,7 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
     drawGridlines(ctx, svg, gridAt, "v", y, 0, width);
     if (domain[0] < 0 && domain[1] > 0) {
         svg.append("line").classed("wf-sm-zero", true).attr("x1", 0).attr("x2", width).attr("y1", zeroY).attr("y2", zeroY)
-            .attr("stroke", fg(p, p.track)).attr("stroke-width", 1);
+            .attr("stroke", fg(p, p.axis)).attr("stroke-width", 1);
     }
     let hatch: string | null = null;
     if (p.hc && shown.some(l => l.level !== null && l.level < pm.opening)) {
@@ -1136,13 +1150,13 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
             // above it) at the running level, i.e. the last drawn level before it (the opening when it is first).
             let run = pm.opening;
             for (let k = 0; k < i; k++) { const lv = shown[k].level; if (lv !== null) run = lv; }
-            drawGapMark(ctx, g, "v", y(run), x(i), barW, { min: 0, max: plotH });
+            drawGapMark(ctx, g, "v", y(run), x(i), barW, { min: 0, max: plotH }, y(pm.opening));
             return;
         }
         const closing = i === closingIndex;
         const direction = l.level > pm.opening ? p.positive : l.level < pm.opening ? p.negative : p.total;
         const fill = p.hc ? (closing ? p.hcFg : l.level < pm.opening && hatch ? `url(#${hatch})` : p.hcBg)
-            : (closing ? direction : p.soften(p.muted));
+            : (closing ? direction : p.driver);
         const y0 = zeroY, y1 = y(l.level);
         const bar = drawBar(ctx, g, "v", x(i), Math.min(y0, y1), barW, Math.max(1, Math.abs(y1 - y0)), fill, Math.min(2, barW / 4));
         if (p.hc && !closing) bar.attr("stroke", p.hcFg).attr("stroke-width", 1.5);

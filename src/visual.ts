@@ -2205,6 +2205,10 @@ export class Visual implements IVisual {
             positive: positiveColor, negative: negativeColor, total: totalColor, connector: connectorColor,
             text: this.surfaceInk, muted: mutedInk(this.surfaceInk, surface), baseline: this.surfaceInk,
             track: surfaceTokens(this.inkTheme).track, surface, hc, hcFg, hcBg,
+            // Fix round 2: the zero axis is chrome (>= 1.3:1 on the surface) and Bars against baseline's earlier
+            // levels are graphics (>= 3:1), with the fill shown or not (the track token and a 55 % soften did not).
+            axis: this.reachOnSurface(surfaceTokens(this.inkTheme).track, 1.3),
+            driver: this.reachOnSurface(mix(mutedInk(this.surfaceInk, surface), surface, 0.55), 3),
             stepColor: (kind, rowIndex) => {
                 const base = kind === "positive" ? positiveColor : negativeColor;
                 const instance = rowIndex >= 0 ? catCol.objects?.[rowIndex] : undefined;

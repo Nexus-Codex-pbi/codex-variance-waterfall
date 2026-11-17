@@ -27,7 +27,7 @@ assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 K1 B1 B2 B3 L1 L2 PA1"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 K1 B1 B2 B3 B4 L1 L2 PA1"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -260,6 +260,12 @@ run S97-background-off-default-marks-not-stepped B3 src/visual.ts \
   'return this.bgOff ? this.reachOnSurface(def, 3) : def;' 'return def;'
 run S98-reach-on-surface-returns-the-default B3 src/visual.ts \
   'private reachOnSurface(def: string, floor: number): string {' 'private reachOnSurface(def: string, floor: number): string { return def;'
+run S99-sm-axis-raw-track B4 src/visual.ts \
+  'axis: this.reachOnSurface(surfaceTokens(this.inkTheme).track, 1.3),' 'axis: surfaceTokens(this.inkTheme).track,'
+run S100-baseline-earlier-levels-raw-muted B4 src/visual.ts \
+  'driver: this.reachOnSurface(mix(mutedInk(this.surfaceInk, surface), surface, 0.55), 3),' 'driver: mix(mutedInk(this.surfaceInk, surface), surface, 0.55),'
+run S101-baseline-blank-dash-ignores-the-opening-line B4 src/multiplesRenderers.ts \
+  'barW, { min: 0, max: plotH }, y(pm.opening));' 'barW, { min: 0, max: plotH }, null);'
 # Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
 # mutant the tests "caught". Not counted in the harness-error total above.
 printf '\nconst broken: = 5;\n' >> src/visual.ts

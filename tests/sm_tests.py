@@ -3395,6 +3395,55 @@ def b3(browser, g):
 
 
 
+def b4(browser, g):
+    """B4 Small multiples chrome and glyphs (fix round 2): the zero axis / zero lines >= 1.3:1 and Bars against
+    baseline's earlier levels >= 3:1 on the surface, fill off (three pages) and fill on (every mode); the blank-slot dash
+    never sits on the opening line. Every axis check must see at least one line (no vacuous pass)."""
+    for page in B3_PAGES:
+        for mlabel, codex in B2_MODES:
+            cs = b2_case(browser, 'sm', 'sm-horizontal', deep(B2_OBJ, {'codexTheme': codex}), page)
+            try:
+                r = cs.js(B3_JS)
+            finally:
+                cs.close()
+            a = sorted(round(b3_ratio(c, b3_rgb(page)), 2) for c in r['axes'])
+            g.check(f'fill off, page {page} sm ranked {mlabel}: {len(a)} axis lines >= 1.3:1 ({a[:1]})', a and a[0] >= 1.3, a)
+            cs = b2_case(browser, 'sm', 'sm-baseline', deep(B2_OBJ, {'codexTheme': codex}), page)
+            try:
+                r = cs.js(B3_JS)
+            finally:
+                cs.close()
+            d = sorted(round(b3_ratio(c, b3_rgb(page)), 2) for c in r['drivers'])
+            g.check(f'fill off, page {page} sm baseline {mlabel}: {len(d)} level bars >= 3:1 (min {d[:1]})', len(d) > 3 and d[0] >= 3, d[:3])
+    # Fill shown: the SM chrome and the earlier-level fill against the visual's own surface, every mode, white page.
+    for name in ('sm-baseline', 'sm-horizontal', 'sm-vertical'):
+        for mlabel, codex in B2_MODES:
+            cs = b2_case(browser, 'sm', name, deep(B2_OBJ, {'codexTheme': codex, 'background': {'show': True, 'backgroundColor': {'solid': {'color': '#ffffff'}}}}), '#ffffff')
+            try:
+                r = cs.js(B3_JS)
+            finally:
+                cs.close()
+            surf = b3_surface(r, '#ffffff')
+            a = sorted(round(b3_ratio(c, surf), 2) for c in r['axes'])
+            if name == 'sm-horizontal':
+                g.check(f'fill on, {name} {mlabel}: {len(a)} axis lines >= 1.3:1 on the surface ({a[:1]})', a and a[0] >= 1.3, (a, surf))
+            if name == 'sm-baseline':
+                d = sorted(round(b3_ratio(c, surf), 2) for c in r['drivers'])
+                g.check(f'fill on, sm-baseline {mlabel}: {len(d)} level bars >= 3:1 on the surface (min {d[:1]})', len(d) > 3 and d[0] >= 3, (d[:3], surf))
+    # The blank-slot dash in Bars against baseline never sits on the opening line (it is drawn over the dash).
+    rows, objects, _ = fx('sm-unusable')
+    for size in ((360, 260), WIDE):
+        for page in ('#101020', '#e8f0e0'):
+            c = Case(browser, rows, deep(objects, {'smallMultiples': {'style': 'baselineBars'}, 'background': {'show': False}}),
+                     size=size, extra={'pageBackground': page})
+            try:
+                r = c.js(B3_JS)
+            finally:
+                c.close()
+            g.check(f'baseline blank dash off the opening line at {size[0]}x{size[1]} page {page} ({len(r["dashes"])} dashes)',
+                    r['dashes'] and not any(d['on'] for d in r['dashes']), r['dashes'])
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -3431,6 +3480,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('K1 keep report colours', k1), ('B1 show background', b1),
           ('B2 show background off reads on the page', b2),
           ('B3 show background off: default marks read on the page', b3),
+          ('B4 small multiples axis, earlier levels, blank dash', b4),
           ('L1 compact rows fit their box', l1),
           ('L2 a lone panel uses the height', l2),
           ('PA1 padding from inside the strokes', pa1)]
