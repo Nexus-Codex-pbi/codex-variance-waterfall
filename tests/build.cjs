@@ -1,7 +1,8 @@
 // Builds ONLY this visual into a browser bundle for the test harness.
 // Output goes outside the repo ($VW_OUT, default /tmp/vw-multiples-harness) so eslint, git and
 // the .pbiviz package never see it. TypeScript runs with noEmitOnError:false, so a successful
-// build here is NOT a typecheck: run `npx tsc --noEmit -p tsconfig.json` separately.
+// build here is NOT a typecheck (tests/control.sh runs `npx tsc --noEmit -p tsconfig.json`); a SYNTAX error
+// does fail it (exit 1), so a mutant that does not parse is never scored.
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
@@ -27,6 +28,14 @@ async function build() {
         allowSyntheticDefaultImports: true,
         noEmitOnError: false,
     });
+    // Fix round 2: TypeScript emits JavaScript even for a file with syntax errors (`const broken: = 5;` emitted
+    // `const broken = 5;` and built rc 0), so a syntactically broken source must fail the harness build here.
+    // Type errors are left to `npx tsc --noEmit` (tests/control.sh runs it).
+    const syntactic = program.getSyntacticDiagnostics();
+    if (syntactic.length) {
+        const host = { getCanonicalFileName: f => f, getCurrentDirectory: () => repoRoot, getNewLine: () => '\n' };
+        throw new Error(`HARNESS BUILD: ${syntactic.length} TypeScript syntax error(s)\n` + ts.formatDiagnostics(syntactic, host));
+    }
     program.emit(undefined, (filename, contents, bom, onError, sources) => {
         for (const source of sources || []) emitted.set(source.fileName, contents);
     });

@@ -19,6 +19,9 @@ export VW_OUT="${VW_OUT:-/tmp/vw-multiples-harness}"
 mkdir -p "$VW_OUT"
 VARIANTS=("$@"); [ ${#VARIANTS[@]} -eq 0 ] && VARIANTS=(absent disabled bogus hidden)
 node "$HERE/build.cjs" > "$VW_OUT/build.log" 2>&1 || { cat "$VW_OUT/build.log"; echo "CONTROL: build failed"; exit 2; }
+# Fix round 2: the harness build emits through type errors, so the control typechecks the source itself.
+( cd "$HERE/.." && npx tsc --noEmit -p tsconfig.json ) > "$VW_OUT/tsc.log" 2>&1 || { cat "$VW_OUT/tsc.log"; echo "CONTROL: tsc --noEmit failed"; exit 2; }
+echo "CONTROL tsc --noEmit: rc 0"
 echo "CONTROL source: $(git -C "$HERE/.." rev-parse --short HEAD) worktree-dirty-src=$( [ -n "$(git -C "$HERE/.." status --porcelain -- src capabilities.json style)" ] && echo yes || echo no)"
 status=0
 for v in "${VARIANTS[@]}"; do

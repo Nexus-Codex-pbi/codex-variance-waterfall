@@ -13,6 +13,7 @@ export VW_OUT="${VW_OUT:-/tmp/vw-multiples-harness/sm-mutations}"
 mkdir -p "$VW_OUT"
 [ -z "$(git status --porcelain -- src)" ] || { echo "SM_MUTATIONS: REFUSE src is not clean"; exit 2; }
 fail=0
+harness=0
 build() { node "$HERE/build.cjs" > "$VW_OUT/build.log" 2>&1 || { tail -5 "$VW_OUT/build.log"; return 1; }; }
 mutate() {  # file anchor replacement
   local n; n=$(grep -cF -- "$2" "$1")
@@ -33,7 +34,8 @@ echo "$out" | grep -E "^GROUP|^SM_TESTS"
 run() {  # name group file anchor replacement
   local name="$1" group="$2" file="$3"
   if ! mutate "$file" "$4" "$5"; then echo "MUTATION $name: NOT INJECTED"; fail=1; return; fi
-  if ! build; then git checkout -- "$file"; echo "MUTATION $name: BUILD ERROR"; fail=1; return; fi
+  # A mutant that does not build (build.cjs fails on a TypeScript syntax error) is a HARNESS ERROR, never caught.
+  if ! build; then git checkout -- "$file"; echo "MUTATION $name: HARNESS ERROR (build failed)"; harness=$((harness+1)); fail=1; return; fi
   out=$(python3 "$HERE/sm_tests.py" --groups "$group"); rc=$?
   git checkout -- "$file"
   local line; line=$(echo "$out" | grep -E "^GROUP" | head -1)
@@ -41,7 +43,7 @@ run() {  # name group file anchor replacement
     1) echo "MUTATION $name: CAUGHT by $group ($line)"
        echo "$out" | grep -E "^  FAIL" | head -1 | cut -c1-200 ;;
     0) echo "MUTATION $name: SURVIVED $group ($line)"; fail=1 ;;
-    *) echo "MUTATION $name: HARNESS ERROR (exit $rc)"; echo "$out" | tail -3; fail=1 ;;
+    *) echo "MUTATION $name: HARNESS ERROR (exit $rc)"; echo "$out" | tail -3; harness=$((harness+1)); fail=1 ;;
   esac
   [ -z "$(git status --porcelain -- src)" ] || { echo "MUTATION $name: src not clean after revert"; fail=1; }
 }
@@ -238,7 +240,14 @@ run S90-background-off-net-figure-raw-bar-colour B2 src/visual.ts \
   'netInk: this.bgOff ? (sign' 'netInk: false ? (sign'
 run S91-keep-report-colours-ignored-on-net-figure B2 src/visual.ts \
   'return set && this.keepsReportColours(this.codex) ? c : this.pageDirectionInk(c);' 'return this.pageDirectionInk(c);'
+# Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
+# mutant the tests "caught". Not counted in the harness-error total above.
+printf '\nconst broken: = 5;\n' >> src/visual.ts
+if build; then echo "HARNESS-CHECK syntax mutant: BUILT, build.cjs passes a TypeScript syntax error"; fail=1
+else echo "HARNESS-CHECK syntax mutant: HARNESS ERROR (build failed), as required"; fi
+git checkout -- src/visual.ts
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
+echo "SM_MUTATIONS harness errors: $harness"
 echo "SM_MUTATIONS_EXIT $fail"
 exit $fail
