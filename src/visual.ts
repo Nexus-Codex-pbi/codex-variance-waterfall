@@ -1321,12 +1321,15 @@ export class Visual implements IVisual {
         const noticeHeight = this.unusableCategoryCount > 0 ? 20 : 0;
         if (noticeHeight) {
             const count = this.unusableCategoryCount;
-            this.contentLayer().append("text")
+            const notice = this.contentLayer().append("text")
                 .classed("wf-unusable-notice", true)
                 .attr("x", 8).attr("y", titleH + 14)
                 .attr("font-size", "11px")
                 .attr("fill", this.isHighContrast ? this.colorPalette.foreground.value : axisLabelColor)
                 .text(`${count} ${count === 1 ? "category" : "categories"} omitted - no numeric value; totals are partial`);
+            // Fix round 2: inside a padded layer (overflow visible) the notice ends inside the padded box, ellipsised
+            // with the full text in its title. Unpadded it is drawn exactly as the certified release draws it.
+            if (this.contentG) this.fitText(notice.node() as SVGTextElement, width - 16);
         }
 
         if (orientation === "horizontal") {

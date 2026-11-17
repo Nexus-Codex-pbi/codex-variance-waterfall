@@ -3447,6 +3447,41 @@ def b4(browser, g):
                     r['dashes'] and not any(d['on'] for d in r['dashes']), r['dashes'])
 
 
+
+# P7 (fix round 2): with a padding saved, the single chart's "N categories omitted" notice ends inside the padded
+# content box (ellipsised; the full text in its <title>). Unpadded it is drawn exactly as main (legacy_raw fixture
+# segment-nulls-h and the control prove the bytes).
+P7_JS = """() => { const n = document.querySelector('.wf-unusable-notice'); const l = document.querySelector('svg.wf-content');
+  const root = document.querySelector('#host svg'); const o = root ? root.getBoundingClientRect().left : 0;
+  if (!n) return { notice: null, box: null, text: '', title: null, nodes: document.querySelectorAll('#host svg *').length };
+  const r = n.getBoundingClientRect();
+  const b = l ? [o + (+l.getAttribute('x')), o + (+l.getAttribute('x')) + (+l.getAttribute('width'))] : null;
+  const t = n.querySelector('title');
+  return { notice: [r.left, r.right], box: b, text: n.childNodes[0] ? n.childNodes[0].textContent : '',
+           title: t ? t.textContent : null }; }"""
+
+
+def p7(browser, g):
+    """Content padding P7: the omitted-categories notice stays inside the padded box (single, both orientations)."""
+    rows = [dict(r) for r in LEGACY['horizontal']['rows']]
+    rows[2]['variance'] = None
+    for orient in ('horizontal', 'vertical'):
+        for size in ((300, 200), (480, 360)):
+            for label, padding in (('64', pad(64)), ('8/64/8/40', pad(8, 64, 8, 40))):
+                if orient == 'vertical' and size == (300, 200) and label == '64':
+                    continue   # a 172x72 content box draws no vertical chart at all (no notice to measure)
+                c = Case(browser, rows, {'waterfallSettings': {'orientation': orient}, 'contentPadding': padding}, size=size)
+                try:
+                    d = c.js(P7_JS)
+                finally:
+                    c.close()
+                ok = bool(d['notice'] and d['box']) and d['notice'][1] <= d['box'][1] + 0.5 and d['notice'][0] >= d['box'][0] - 0.5
+                g.check(f'{orient} {size[0]}x{size[1]} pad {label}: notice inside the padded box', ok, d)
+                if size == (300, 200):
+                    g.check(f'{orient} 300x200 pad {label}: notice ellipsised, full text in its title',
+                            d['text'].endswith('...') and (d['title'] or '').startswith('1 category omitted'), d)
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -3480,6 +3515,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('P1 no padding saved changes nothing', p1), ('P2 padding insets the content', p2),
           ('P3 padding clamped to 0..64', p3), ('P4 padding yields before the content starves', p4),
           ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6),
+          ('P7 omitted notice inside the padded box', p7),
           ('K1 keep report colours', k1), ('B1 show background', b1),
           ('B2 show background off reads on the page', b2),
           ('B3 show background off: default marks read on the page', b3),
