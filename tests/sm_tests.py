@@ -719,6 +719,21 @@ def g15(browser, g):
                 g.check('licence blocked: visual hidden (gate unchanged)', hidden == 'none', hidden)
         finally:
             c.close()
+    # Fix round 2 (reviewer's M5 survived): macOS multi-select is Meta (Cmd), by click and by keyboard, on a mark.
+    c = Case(browser, rows, objects)
+    try:
+        c.js("""([i]) => { const el = document.querySelectorAll('.wf-sm-mark')[i];
+            el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true })); }""", [1])
+        sel = c.receipts()['selectCalls']
+        g.check('Meta+click is a multi-select (plain click is not)', [s_['multi'] for s_ in sel] == [False, True], sel)
+        prevented = c.js("""([i]) => { const el = document.querySelectorAll('.wf-sm-mark')[i]; el.focus();
+            const e = new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true });
+            el.dispatchEvent(e); return e.defaultPrevented; }""", [2])
+        sel = c.receipts()['selectCalls']
+        g.check('Meta+Enter is a multi-select', prevented and len(sel) == 3 and sel[-1]['multi'] is True, sel[-1:])
+    finally:
+        c.close()
     c = Case(browser, rows, objects)
     try:
         i = 1
@@ -3320,6 +3335,10 @@ def main():
     ap.add_argument('--verbose', action='store_true')
     args = ap.parse_args()
     wanted = [w.strip() for w in args.groups.split(',') if w.strip()]
+    known = {n.split()[0] for n, _ in GROUPS}
+    unknown = [w for w in wanted if w not in known]
+    if unknown:  # fix round 2: a mixed list with an unknown name used to run the known groups and drop it silently
+        print(f'SM_TESTS: HARNESS ERROR unknown group(s) {unknown}'); sys.exit(2)
     selected = [(n, f) for n, f in GROUPS if not wanted or n.split()[0] in wanted]
     if not selected:
         print('SM_TESTS: HARNESS ERROR no group selected'); sys.exit(2)

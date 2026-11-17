@@ -16,7 +16,8 @@ fail=0
 harness=0
 build() { node "$HERE/build.cjs" > "$VW_OUT/build.log" 2>&1 || { tail -5 "$VW_OUT/build.log"; return 1; }; }
 mutate() {  # file anchor replacement
-  local n; n=$(grep -cF -- "$2" "$1")
+  # occurrences counted by python, so an anchor may span lines (grep -cF would count each line as a pattern)
+  local n; n=$(python3 -c 'import sys; print(open(sys.argv[1]).read().count(sys.argv[2]))' "$1" "$2")
   if [ "$n" != "1" ]; then echo "  anchor matched $n times in $1 (need exactly 1): $2"; return 1; fi
   python3 - "$1" "$2" "$3" <<'PY'
 import sys
@@ -240,6 +241,21 @@ run S90-background-off-net-figure-raw-bar-colour B2 src/visual.ts \
   'netInk: this.bgOff ? (sign' 'netInk: false ? (sign'
 run S91-keep-report-colours-ignored-on-net-figure B2 src/visual.ts \
   'return set && this.keepsReportColours(this.codex) ? c : this.pageDirectionInk(c);' 'return this.pageDirectionInk(c);'
+# Fix round 2
+run S92-sm-click-multiselect-drops-metaKey G15 src/visual.ts \
+  'if (id) {
+                this.selectionManager.select(id, e.ctrlKey || e.metaKey);' 'if (id) {
+                this.selectionManager.select(id, e.ctrlKey);'
+run S93-sm-enter-multiselect-drops-metaKey G15 src/visual.ts \
+  'e.preventDefault();
+                this.selectionManager.select(id, e.ctrlKey || e.metaKey);' 'e.preventDefault();
+                this.selectionManager.select(id, e.ctrlKey);'
+run S94-sm-on-without-panel-draws-a-state G12 src/visual.ts \
+  'if (!panelCol) {' 'if (!panelCol && !enabled) {'
+run S95-pane-hides-single-chart-controls-without-panel G12 src/visual.ts \
+  'if (on && this.panelBound) {' 'if (on) {'
+run S96-zero-padding-wraps-the-chart P1 src/visual.ts \
+  'pad.saved && PAD_SIDES.some(side => pad[side] > 0) ? pad : null' 'pad.saved ? pad : null'
 # Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
 # mutant the tests "caught". Not counted in the harness-error total above.
 printf '\nconst broken: = 5;\n' >> src/visual.ts
