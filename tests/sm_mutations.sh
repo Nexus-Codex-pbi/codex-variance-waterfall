@@ -127,7 +127,7 @@ run S37-total-label-shortened-to-coarser-number N2 src/multiplesRenderers.ts \
 run S38-hidden-steps-keep-last-level-as-closing N3 src/multiplesRenderers.ts \
   'const closingSlot = style === "baselineBars" && panels.some(pm => pm.status === "ok" && (pm.hiddenLevels > 0' 'const closingSlot = style === "baselineBars" && panels.some(pm => pm.status === "ok" && (pm.hiddenLevels < 0'
 run S39-baseline-blank-mark-back-on-the-axis N4 src/multiplesRenderers.ts \
-  'drawGapMark(ctx, g, "v", y(run), x(i), barW, { min: 0, max: plotH });' 'drawGapMark(ctx, g, "v", zeroY, x(i), barW, { min: 0, max: plotH });'
+  'drawGapMark(ctx, g, "v", y(run), x(i), barW, { min: 0, max: plotH }, y(pm.opening));' 'drawGapMark(ctx, g, "v", zeroY, x(i), barW, { min: 0, max: plotH }, y(pm.opening));'
 run S40-partial-suffix-pushes-the-number-out N5 src/multiplesRenderers.ts \
   'for (const text of suffix ? [number + suffix, number] : [number]) {' 'for (const text of [number + suffix]) {'
 run S41-scrolling-box-not-cut-to-whole-rows N9 src/multiplesRenderers.ts \
@@ -149,7 +149,7 @@ run S48-baseline-draws-slivers E3 src/multiplesRenderers.ts \
 run S49-label-mode-per-panel E4 src/multiplesRenderers.ts \
   '.filter(l => l.total ? mode.totals : mode.drivers).map(l => [l.i, l]));' '.map(l => [l.i, l]));'
 run S50-blank-dash-dropped-without-room-above E5 src/multiplesRenderers.ts \
-  'const y = top - f.valueSize >= room.min ? top : under <= room.max ? under : null;' 'const y = top - f.valueSize >= room.min ? top : null;'
+  'let y = top - f.valueSize >= room.min ? top : under <= room.max ? under : null;' 'let y = top - f.valueSize >= room.min ? top : null;'
 run S51-single-chart-not-moved-into-the-padding P2 src/visual.ts \
   '.attr("x", pad.left).attr("y", pad.top)' '.attr("x", 0).attr("y", 0)'
 run S52-panel-grid-height-ignores-the-padding P2 src/visual.ts \
