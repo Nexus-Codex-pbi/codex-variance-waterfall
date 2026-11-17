@@ -17,12 +17,30 @@ Chrome binary (`$VW_CHROME`, default `/usr/bin/google-chrome`).
 | `python3 tests/sm_overlap_check.py` | No overlapping or clipped text, and no value label crossing another mark's bar, in any Small multiples fixture at any theme/viewport (text scrolled out of the grid is clipped first). Every fixture also runs at 300x200 in light, dark and HC. A grid meant to fit must not scroll (unless its plots are at the minimum height) and must show each column's names inside the box; a grid that scrolls must show the scroll cue and cut no panel row at the box edge. Fix round 7 adds a 1024x150 case for every fixture and the guide writer's cases (`fixtures_sm_round7.json`) at 480x360, 1024x560 and 1024x150, with checks E1 (every drawn panel shows its opening and closing, unclipped), E2 (no scrolling row taller than its box), E3 (no Bars against baseline bar shorter than 16 px) and E4 (driver and total labels each all-or-none across the grid). | `SM_LAYOUT: N/N cases clean` |
 | `python3 tests/sm_timing.py` | Update cost at the 36 x 30 bound per style (repeating and distinct values; first update and 7 re-renders with medians) and the 30000-row case. Informational, no pass line. | `TIMING ...` |
 | `node tests/schema_check.cjs` | `capabilities.json` changes are additive (roles, mappings, objects: exactly `smallMultiples` and `contentPadding` added, the latter four numeric sides; and exactly two properties added to pre-existing objects, `codexTheme.keepReportColours` and `background.show`, both bool, with every pre-existing object otherwise identical including key order) and schema-valid. | `SCHEMA: 18/18 checks pass` |
+| `bash tests/package_check.sh` | `pbiviz package` in scratch copies of HEAD and main only (never the working tree): the HEAD package carries Small multiples and no harness file, the working-tree `dist/` is untouched, and (fix round 3) the package's `content.css` is non-empty and holds every class selector of `style/visual.less`. Negative control: a copy of HEAD built without `import "./../style/visual.less"` (the gap a sibling visual shipped) must FAIL that css check. Needs a clean tracked tree. | `PACKAGE_CHECK ALL OK` |
 | `python3 tests/sm_reference.py` | The independent reference's own literal self-checks. | `8/8 pass` |
 
 Intended, not a gap (fix round 2, item 9): a Small multiples panel's Opening and Actual total marks carry no selection
 id. A total is not a data row, so a click on one leaves the selection as it is (`smIdFor` returns null and the click
 handler neither selects nor clears) and its context menu opens with an empty selector (no row actions). No test treats
 this as a defect, and none should.
+
+## Owner decisions (open; behaviour unchanged until ruled)
+
+Measured findings that are a design call, not a defect. Nothing here changes until the owner rules.
+
+1. **Show Background off on a mid-tone page: marks read muddy.** With the fill off on a mid-grey page (#8c96a0),
+   the default semantic marks reach the 3:1 floor (fix round 2, B3) only by stepping very dark: dark teal totals,
+   olive increases, maroon decreases, in every Codex mode. They pass the measured floor and read muddy. Options: keep
+   (contrast first), allow a lighter step that meets 3:1 with an outline, or advise in the pane that Show Background
+   off suits light and dark pages. Sheet: `~/pbi-test-builds/2026-11-16/sheets/vw/vw-bgoff-after-852470d-mid.png`
+   (before the step: `vw-bgoff-before-f1d42d8-mid.png`).
+2. **Neon with Show Background off on a light page loses its glow.** Neon's look depends on its dark surface; with
+   the fill off on a light page (#e8f0e0) its marks and ink are re-judged against the page and read as plain
+   colours. Options: keep, keep Neon's surface when Neon is forced (Show Background off then means "no page fill"
+   only in the other modes), or note in the pane that Neon needs its background. Sheet:
+   `~/pbi-test-builds/2026-11-16/sheets/vw/vw-bgoff-after-852470d-light.png` (column Neon; before:
+   `vw-bgoff-before-f1d42d8-light.png`).
 
 Exit codes: 0 pass, 1 a check failed, 2 a build or harness error (never treated as a pass).
 
