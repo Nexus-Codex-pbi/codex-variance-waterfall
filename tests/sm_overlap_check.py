@@ -24,6 +24,16 @@ import render  # noqa: E402
 MIN_PLOT_H = 64
 # N9: the small card size added to the layout suite (the guide's 300x200 probe).
 SMALL = (300, 200)
+# Fix round 3: the round-2 reviewer's clip sizes. 200x150 joins 300x200 for every fixture in every theme, and both sizes
+# also run padded (16 px every side) and with the 64 px cap plus border and signature chrome, light theme.
+TINY = (200, 150)
+PADDED = {
+    'pad16': {'contentPadding': {k: 16 for k in ('top', 'right', 'bottom', 'left')}},
+    'pad64chrome': {'contentPadding': {k: 64 for k in ('top', 'right', 'bottom', 'left')},
+                    'visualBorder': {'show': True, 'width': 8}, 'cardSignature': {'show': True, 'style': 'glassTube'}},
+    'pad0chrome': {'contentPadding': {k: 0 for k in ('top', 'right', 'bottom', 'left')},
+                   'visualBorder': {'show': True, 'width': 8}, 'cardSignature': {'show': True, 'style': 'glassTube'}},
+}
 # Fix round 7: a short card, and the guide writer's E1-E4 fixtures (tests/fixtures_sm_round7.json).
 SHORT = (1024, 150)
 ROUND7 = json.loads((Path(__file__).resolve().parent / 'fixtures_sm_round7.json').read_text())
@@ -210,6 +220,29 @@ JS = r"""(MIN_PLOT_H) => {
       if (bare) problems.push('N1 ' + bare + ' column(s) whose bottom chart has no step names');
     }
   }
+  // Fix round 3 (G0): nothing extends past the root box at glyph level. Every line fragment of every text node (Range
+  // client rects, so a nowrap line cut by CSS ellipsis or a clamped line hidden by overflow still counts at its laid-out
+  // size) lies inside the root box. Text in the scrolling grid is clipped to the grid's visible box vertically first
+  // (scrolled-out rows are the stated fallback, not a clip); horizontally it is held to the root like the rest.
+  const host = document.getElementById('host').getBoundingClientRect();
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let tn, past = 0, pastEg = '';
+  while ((tn = walker.nextNode())) {
+    if (!tn.textContent.trim()) continue;
+    const el = tn.parentElement;
+    if (!visible(el) || el.closest('title')) continue;
+    const range = document.createRange(); range.selectNodeContents(tn);
+    for (const q of Array.from(range.getClientRects())) {
+      if (q.width < 0.5 || q.height < 0.5) continue;
+      let top = q.top, bottom = q.bottom;
+      if (view && scroller.contains(el)) { top = Math.max(top, view.top); bottom = Math.min(bottom, view.bottom); if (bottom - top <= 0.5) continue; }
+      if (q.left < host.left - 0.5 || q.right > host.right + 0.5 || top < host.top - 0.5 || bottom > host.bottom + 0.5) {
+        past++;
+        if (!pastEg) pastEg = '"' + tn.textContent.trim().slice(0, 28) + '" [' + [q.left, top, q.right, bottom].map(Math.round).join(',') + '] in [' + [host.left, host.top, host.right, host.bottom].map(Math.round).join(',') + ']';
+      }
+    }
+  }
+  if (past) problems.push('G0 ' + past + ' text fragment(s) extend past the root box, e.g. ' + pastEg);
   const rc = VW.instances.host.receipts;
   if (rc.started !== rc.finished + rc.failed.length) problems.push('terminal events ' + rc.started + ' started, ' + rc.finished + ' finished, ' + rc.failed.length + ' failed');
   if (rc.failed.length) problems.push('renderingFailed ' + JSON.stringify(rc.failed).slice(0, 120));
@@ -217,10 +250,10 @@ JS = r"""(MIN_PLOT_H) => {
 }"""
 
 
-def single_chart_case(browser, bundle, fixture, theme, width, height):
+def single_chart_case(browser, bundle, fixture, theme, width, height, extra=None):
     """Small multiples on with no Panel field: the single chart, identical (innerHTML + PNG) to the toggle off."""
     shots = {}
-    for label, overlay in (('on', None), ('off', {'smallMultiples': {'enabled': False}})):
+    for label, overlay in (('on', extra), ('off', render.deep_merge(extra or {}, {'smallMultiples': {'enabled': False}}))):
         config = render.mount_config(fixture, theme, width, height, overlay)
         ctx, page, errors = render.make_page(browser, width, height, bundle)
         try:
@@ -263,6 +296,14 @@ def main():
             # N9: the shared matrix (light/dark x narrow/wide + HC wide) plus a small card, 300x200, in every theme.
             cases = [(n, fx, th, render.VIEWPORTS[vp]) for n, fx, th, vp in render.case_matrix(fixtures)]
             cases += [(f'{fx}__{th}__small', fx, th, SMALL) for fx in fixtures for th in ('light', 'dark', 'hc')]
+            cases += [(f'{fx}__{th}__tiny', fx, th, TINY) for fx in fixtures for th in ('light', 'dark', 'hc')]
+            overlays = {}
+            for fx in list(fixtures):
+                for pn, ov in PADDED.items():
+                    for sz, (w, h) in (('tiny', TINY), ('small', SMALL)):
+                        nm = f'{fx}__light__{sz}__{pn}'
+                        cases.append((nm, fx, 'light', (w, h)))
+                        overlays[nm] = ov
             # Fix round 7: a short card (1024x150) for every fixture, and the guide writer's E1-E4 cases.
             cases += [(f'{fx}__{th}__short', fx, th, SHORT) for fx in fixtures for th in ('light', 'dark', 'hc')]
             for fx in ROUND7:
@@ -273,12 +314,12 @@ def main():
                     continue
                 width, height = size
                 if fx in NO_PANEL:
-                    out = single_chart_case(browser, bundle, fixtures[fx], theme, width, height)
+                    out = single_chart_case(browser, bundle, fixtures[fx], theme, width, height, overlays.get(name))
                     results.append(dict(out, case=name))
                     if out['problems']:
                         bad += 1
                     continue
-                config = render.mount_config(fixtures[fx], theme, width, height)
+                config = render.mount_config(fixtures[fx], theme, width, height, overlays.get(name))
                 ctx, page, errors = render.make_page(browser, width, height, bundle)
                 try:
                     page.evaluate('c => VW.mountVisual(c)', config)

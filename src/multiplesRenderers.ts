@@ -73,6 +73,8 @@ export interface SmRenderContext {
     exact: (v: number, signed: boolean) => string;
     /** Wrapping warning lines shown above the grid (overflow, partial, host-truncated, independent scale). */
     notices: string[];
+    /** The notices that are author hints (edit mode only): the first lines shed when the notices crowd the card. */
+    hintNotices?: string[];
     /** Quiet key lines under the grid (what Style A draws, the shared-scale default). */
     keyLines: string[];
     showConnectors: boolean;
@@ -127,6 +129,9 @@ const LONE_MAX_PLOT_H = 720;
 const LONE_MAX_ROW_H = 72;
 /** The key collapses to one line when it would take more than this share of the card's height. */
 const KEY_MAX_SHARE = 0.25;
+/** Past this share of the height the notices shed (fix round 3): author hints first, then each notice folds to one
+ *  shortened line (whole text in its hover title and accessible name). Warnings wrap whole below it. */
+const NOTES_MAX_SHARE = 0.5;
 /** Header: the narrowest title the net may leave beside it before it moves to its own line, and the smallest
  *  font the net is scaled to when a line of its own is still too narrow. */
 const MIN_TITLE_W = 48;
@@ -202,6 +207,56 @@ function ellipsize(text: string, width: number, size: number, family: string, we
 }
 
 /** A centred label that would cross the panel edge is pinned to that edge instead (never clipped). */
+/** The Small multiples key folded to ONE line that ends inside the key's box (fix round 3: a nowrap line cut by CSS
+ *  ellipsis still ran its glyphs past the visual at 200 x 150). Lines are kept whole in priority order (the compact
+ *  line, then the key lines as given, then the step-names line) while they fit; the first line that does not fit is
+ *  shortened at a word with a visible ellipsis, and the rest are dropped. The whole text stays as the line's accessible
+ *  name and hover title. Measured on the line itself, so the font in force is the one measured. */
+function foldKey(k: Div, lines: string[], color: string, full = lines.join(" ")): void {
+    k.selectAll("p").remove();
+    k.classed("wf-sm-key-collapsed", true);
+    const line = k.append("p").attr("role", "note").attr("aria-label", full).attr("title", full).style("color", color)
+        .style("white-space", "nowrap").style("overflow", "hidden");
+    const el = line.node() as HTMLParagraphElement;
+    const fits = (t: string): boolean => { el.textContent = t; return el.scrollWidth <= el.clientWidth + 0.5; };
+    let shown = "";
+    for (const next of lines) {
+        const joined = shown ? `${shown} ${next}` : next;
+        if (fits(joined)) { shown = joined; continue; }
+        if (!shown) {
+            // Not even the first line fits: its longest word prefix that fits with the ellipsis (at least one word).
+            const words = next.split(/\s+/).filter(Boolean);
+            let lo = 1, hi = words.length - 1;
+            while (lo <= hi) {
+                const mid = (lo + hi) >> 1;
+                if (fits(`${words.slice(0, mid).join(" ")}…`)) lo = mid + 1; else hi = mid - 1;
+            }
+            shown = `${words.slice(0, Math.max(1, hi)).join(" ")}…`;
+            if (!fits(shown)) shown = "…";
+        }
+        break;
+    }
+    el.textContent = shown;
+}
+
+/** Shorten `text` at a word, with a visible ellipsis, until it ends inside `el`'s own box (its width, and its height
+ *  when that is bounded); the whole text is kept as the hover title and accessible name. Measured on the element. */
+export function fitTextToBox(el: HTMLElement, text: string): void {
+    const fits = (t: string): boolean => { el.textContent = t; return el.scrollHeight <= el.clientHeight + 0.5 && el.scrollWidth <= el.clientWidth + 0.5; };
+    if (fits(text)) return;
+    el.setAttribute("title", text);
+    el.setAttribute("aria-label", text);
+    const words = text.split(/\s+/).filter(Boolean);
+    let lo = 1, hi = words.length - 1;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (fits(`${words.slice(0, mid).join(" ")}\u2026`)) lo = mid + 1; else hi = mid - 1;
+    }
+    let shown = `${words.slice(0, Math.max(1, hi)).join(" ")}\u2026`;
+    if (!fits(shown)) shown = fits("\u2026") ? "\u2026" : "";
+    el.textContent = shown;
+}
+
 function keepInside(cx: number, w: number, width: number): [number, "start" | "middle" | "end"] {
     if (cx - w / 2 < 0) return [0, "start"];
     if (cx + w / 2 > width) return [width, "end"];
@@ -275,8 +330,21 @@ export function renderConfigState(root: HTMLDivElement, message: string, hint: s
     family: string, color: string, hintColor: string): void {
     const box = d3Selection.select(root).append("div").classed("wf-sm-config", true).attr("role", "status")
         .style("font-family", family);
-    box.append("p").classed("wf-sm-config-msg", true).style("color", color).text(message);
+    const msg = box.append("p").classed("wf-sm-config-msg", true).style("color", color).text(message);
     if (hint) box.append("p").classed("wf-sm-config-hint", true).style("color", hintColor).text(hint);
+    // A card too short for the state (200 x 150 with a padding): the hint is shed first (its text kept as the box's
+    // hover title and accessible description), then the message is shortened to the box (whole text in its title).
+    const b = box.node() as HTMLDivElement;
+    const over = (): boolean => b.scrollHeight > b.clientHeight + 0.5;
+    if (hint && over()) {
+        box.select(".wf-sm-config-hint").remove();
+        box.attr("title", `${message} ${hint}`).attr("aria-description", hint);
+    }
+    if (over()) {
+        const m = msg.node() as HTMLParagraphElement;
+        msg.style("max-height", `${Math.max(0, b.clientHeight)}px`).style("overflow", "hidden");
+        fitTextToBox(m, message);
+    }
 }
 
 /** Render the whole Small multiples surface into ctx.root (already emptied by the caller). */
@@ -289,21 +357,39 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const subSize = Math.max(11, f.titleSize - 1);  // 11px floor for functional text (impeccable)
     // ── Notices (top: warnings) and key (bottom: quiet defaults): wrap, never truncate ──
     const notes = root.append("div").classed("wf-sm-notes", true);
-    ctx.notices.forEach(line => notes.append("p").classed("wf-sm-note", true).style("color", fg(p, p.muted)).text(line));
+    const hints = new Set(ctx.hintNotices || []);
+    ctx.notices.forEach(line => notes.append("p").classed("wf-sm-note", true).classed("wf-sm-hint", hints.has(line))
+        .style("color", fg(p, p.muted)).text(line));
+    // Notices crowding a small card (200 x 150 with a padding: 89 of 115 px) push the key and the cue past the visual.
+    // Past NOTES_MAX_SHARE the author hints go (their text kept as the notes' hover title and accessible description),
+    // then each notice folds to one line shortened at a word (whole text in its title). Warnings are never dropped.
+    const notesNode = notes.node() as HTMLDivElement;
+    if (ctx.notices.length && notesNode.getBoundingClientRect().height > ctx.height * NOTES_MAX_SHARE) {
+        const shed = notes.selectAll<HTMLParagraphElement, unknown>(".wf-sm-hint");
+        if (!shed.empty()) {
+            const text = shed.nodes().map(e => e.textContent || "").join(" ");
+            shed.remove();
+            notes.attr("title", ctx.notices.join(" ")).attr("aria-description", text);
+        }
+        if (notesNode.getBoundingClientRect().height > ctx.height * NOTES_MAX_SHARE) {
+            notes.selectAll<HTMLParagraphElement, unknown>(".wf-sm-note").each(function () {
+                const full = this.textContent || "";
+                this.style.whiteSpace = "nowrap";
+                this.style.overflow = "hidden";
+                fitTextToBox(this, full);
+            });
+        }
+    }
     const key = ctx.keyLines.length ? root.append("div").classed("wf-sm-key", true).style("font-size", `${subSize}px`) : null;
     if (key) ctx.keyLines.forEach(line => key.append("p").style("color", fg(p, p.muted)).text(line));
     // One layout read for both: the remaining height is the grid's.
-    const notesH = (notes.node() as HTMLDivElement).getBoundingClientRect().height;
+    const notesH = notesNode.getBoundingClientRect().height;
     let keyH = key ? (key.node() as HTMLDivElement).getBoundingClientRect().height : 0;
     // A short card cannot spend its height on the key (Bars against baseline at 180 x 200: key 104 px,
     // grid 72 px). Past KEY_MAX_SHARE of the height the key collapses to ONE line; its full text stays
     // as the line's accessible name and hover title, so the meaning is kept.
     if (key && keyH > ctx.height * KEY_MAX_SHARE) {
-        const full = ctx.keyLines.join(" ");
-        key.selectAll("p").remove();
-        key.classed("wf-sm-key-collapsed", true);
-        key.append("p").attr("role", "note").attr("aria-label", full).attr("title", full).style("color", fg(p, p.muted))
-            .style("white-space", "nowrap").style("overflow", "hidden").style("text-overflow", "ellipsis").text(full);
+        foldKey(key, ctx.keyLines, fg(p, p.muted));
         keyH = (key.node() as HTMLDivElement).getBoundingClientRect().height;
     }
 
@@ -523,10 +609,8 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
             const kBefore = kNode.getBoundingClientRect().height;
             const full = Array.from(kNode.querySelectorAll("p")).map(e => (e.getAttribute("aria-label") || e.textContent || "").trim()).filter(Boolean).join(" ");
             if (kNode.querySelectorAll("p").length > 1 || kNode.scrollHeight > kBefore + 0.5 || !k.classed("wf-sm-key-collapsed")) {
-                k.selectAll("p").remove();
-                k.classed("wf-sm-key-collapsed", true);
-                k.append("p").attr("role", "note").attr("aria-label", full).attr("title", full).style("color", fg(p, p.muted))
-                    .style("white-space", "nowrap").style("overflow", "hidden").style("text-overflow", "ellipsis").text(full);
+                // Shown by priority: the compact line says why there are no bars, then the key lines.
+                foldKey(k, [ctx.text.compactKey].concat(ctx.keyLines), fg(p, p.muted), full);
                 availH = Math.max(1, Math.floor(availH + kBefore - kNode.getBoundingClientRect().height));
             }
         }
@@ -623,9 +707,13 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
                 const slot = subRow ? section.select(".wf-sm-sub") : section.append("div").classed("wf-sm-sub", true)
                     .style("font-size", `${subSize}px`).style("line-height", `${subLineH}px`).style("height", `${subLineH}px`);
                 slot.selectAll("*").remove();
-                slot.classed("wf-sm-state-line", true).attr("title", msg).style("color", fg(p, p.muted))
+                const span = slot.classed("wf-sm-state-line", true).attr("title", msg).style("color", fg(p, p.muted))
                     .append("span").style("display", "-webkit-box").style("-webkit-box-orient", "vertical").style("overflow", "hidden")
+                    .style("white-space", "normal").style("max-height", `${subLineH * (subRow ? subLines : 1)}px`)
                     .style("-webkit-line-clamp", String(subRow ? subLines : 1)).text(msg);
+                // The slot is nowrap (.wf-sm-sub): the message wraps to the slot's lines and is shortened at a word to
+                // end inside them (a nowrap message ran past the visual at 200 x 150); the whole text is the title.
+                fitTextToBox(span.node() as HTMLSpanElement, msg);
             }
             return;
         }

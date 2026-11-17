@@ -2287,6 +2287,7 @@ export class Visual implements IVisual {
 
         const edit = this.isEditMode(options);
         const notices: string[] = [];
+        const hintNotices: string[] = [];
         // Quiet footer: the default-state key lines (the top line is for warnings).
         const keyLines: string[] = [];
         this.hostTruncated = !!options.dataViews?.[0]?.metadata?.segment;
@@ -2312,7 +2313,11 @@ export class Visual implements IVisual {
         }
         if (model.omittedPanels > 0) {
             notices.push(this.smFill("SM_Note_NotShown", "{0} of {1} panels not shown (Max panels {2}).", model.omittedPanels, model.totalPanels, settings.maxPanels));
-            if (edit) notices.push(this.smText("SM_Hint_Overflow", "Raise Max panels in the format pane, or sum the rest into Other when the values add up."));
+            if (edit) {
+                const hint = this.smText("SM_Hint_Overflow", "Raise Max panels in the format pane, or sum the rest into Other when the values add up.");
+                notices.push(hint);
+                hintNotices.push(hint);
+            }
         }
         if (model.summedPanels > 0) {
             // "Summed" only when Other is drawn as a sum; a "Not summed" or too-large Other must not be
@@ -2370,7 +2375,7 @@ export class Visual implements IVisual {
         const pad = this.lastPadding;
         renderMultiples({
             root, width: Math.max(0, width - pad.left - pad.right), height: Math.max(0, height - pad.top - pad.bottom), model, settings, barWidthRatio: clamp(wf.barWidth.value, 0.1, 1.0),
-            palette, fonts, format, notices, keyLines, text, partialTotals: this.hostTruncated,
+            palette, fonts, format, notices, hintNotices, keyLines, text, partialTotals: this.hostTruncated,
             showConnectors: wf.connectorLine.value, showEndTotal: wf.showEndTotal.value, quantised: wf.quantisedMode.value,
             endLabel: input.endLabel,
             exact: (v: number, signed: boolean) => this.smTipNumber(v, signed),
