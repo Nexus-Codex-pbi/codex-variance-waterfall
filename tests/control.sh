@@ -14,6 +14,8 @@
 # or harness error (a harness error is never reported as "identical").
 # Usage: bash tests/control.sh [variant ...]   (default: absent disabled bogus hidden)
 set -u
+# Every exit (pass, a difference, a build or harness error) prints its code: the README's pass line is CONTROL_EXIT 0.
+trap 'echo "CONTROL_EXIT $?"' EXIT
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export VW_OUT="${VW_OUT:-/tmp/vw-multiples-harness}"
 mkdir -p "$VW_OUT"
