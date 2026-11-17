@@ -9,8 +9,6 @@
     "Overflow_Other": "Other",
     "SM_State_PanelOff": "Small multiples are turned off, so the Panel field is not drawn.",
     "SM_Hint_PanelOff": "Turn on Small multiples in the format pane to draw one bridge per Panel value, or remove the Panel field.",
-    "SM_State_NoPanel": "Small multiples needs a Panel field.",
-    "SM_Hint_NoPanel": "Add a field to Panel to draw one bridge per value, or turn Small multiples off in the format pane.",
     "SM_Blank": "(Blank)",
     "SM_Note_Independent": "Independent scales: each panel has its own scale, so compare shapes, not bar lengths.",
     "SM_Note_Shared": "Shared scale: bar lengths are comparable across panels.",

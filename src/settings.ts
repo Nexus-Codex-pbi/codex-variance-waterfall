@@ -178,7 +178,7 @@ export class SmallMultiplesSettingsCard extends FormattingSettingsCard {
     enabled = new formattingSettings.ToggleSwitch({
         name: "enabled",
         displayName: "Small multiples",
-        description: "Draw one bridge per value of the Panel field",
+        description: "Draw one bridge per value of the Panel field. Needs a field in Panel; without one the single chart is drawn",
         value: false
     });
 

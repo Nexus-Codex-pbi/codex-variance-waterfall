@@ -118,6 +118,8 @@ export class Visual implements IVisual {
     /** The host set metadata.segment: more rows exist than this render received, so every total
      *  drawn covers only part of the data and is disclosed as such (card #1137). */
     private hostTruncated = false;
+    /** A Panel field is bound in the last update: the only thing that routes to Small multiples (fix round 2). */
+    private panelBound = false;
     private currentDisplayUnits: string = "auto";
     private currentDecimalPlaces: number = 0;
     /** The bound measure's own Power BI format string and the host locale —
@@ -2054,8 +2056,8 @@ export class Visual implements IVisual {
     }
 
     /**
-     * Decide the path. Returns false (single chart) only when the mode is off AND no Panel field is
-     * bound. Otherwise this draws either a stated configuration state or the panels and returns true;
+     * Decide the path. Returns false (single chart) whenever no Panel field is bound, whether the mode is on
+     * or off. Otherwise this draws either a stated configuration state or the panels and returns true;
      * the caller fires the one renderingFinished, and an exception reaches update()'s catch.
      */
     private dispatchSmallMultiples(options: VisualUpdateOptions, dataView: DataView | undefined,
@@ -2065,7 +2067,9 @@ export class Visual implements IVisual {
         const enabled = sm.enabled.value === true;
         const categories = dataView?.categorical?.categories || [];
         const panelCol = categories.find(c => !!c.source?.roles?.["panel"]) || null;
-        if (!enabled && !panelCol) {
+        // No Panel field bound: the single chart, exactly as with the toggle off (fix round 2 ruling). The toggle's
+        // pane description says the mode needs a Panel field.
+        if (!panelCol) {
             this.removeSmRoot();
             return false;
         }
@@ -2082,11 +2086,6 @@ export class Visual implements IVisual {
         if (!enabled) {
             state(this.smText("SM_State_PanelOff", "Small multiples are turned off, so the Panel field is not drawn."),
                 this.smText("SM_Hint_PanelOff", "Turn on Small multiples in the format pane to draw one bridge per Panel value, or remove the Panel field."));
-            return true;
-        }
-        if (!panelCol) {
-            state(this.smText("SM_State_NoPanel", "Small multiples needs a Panel field."),
-                this.smText("SM_Hint_NoPanel", "Add a field to Panel to draw one bridge per value, or turn Small multiples off in the format pane."));
             return true;
         }
         const catCol = categories.find(c => !!c.source?.roles?.["category"]) || null;
@@ -2623,10 +2622,11 @@ export class Visual implements IVisual {
      * Returns properties pane formatting model content hierarchies, properties and latest formatting values.
      */
     /** The layout path update() takes: Small multiples (its layer, also for its stated configuration states)
-     *  when the mode is on or a Panel field is bound; the single chart otherwise (dispatchSmallMultiples). */
+     *  when a Panel field is bound; the single chart otherwise, with the mode on or off (dispatchSmallMultiples). */
     private smallMultiplesMode(dataView: DataView | undefined): boolean {
         const categories = dataView?.categorical?.categories || [];
-        return this.formattingSettings.smallMultiplesCard.enabled.value === true || categories.some(c => !!c.source?.roles?.["panel"]);
+        this.panelBound = categories.some(c => !!c.source?.roles?.["panel"]);
+        return this.panelBound;
     }
 
     /** PA1: the inner edge of the border and corner-signature strokes per side, in px from the host's edge. The
@@ -2742,7 +2742,8 @@ export class Visual implements IVisual {
         const sm = fs.smallMultiplesCard;
         const on = sm.enabled.value === true;
         sm.slices.forEach(slice => { slice.visible = on; });
-        if (on) {
+        // With no Panel field bound the single chart draws, so its controls stay (fix round 2).
+        if (on && this.panelBound) {
             const style = String(sm.style.value?.value);
             sm.panelSort.visible = style !== "horizontalRanked";
             fs.waterfallCard.orientation.visible = false;

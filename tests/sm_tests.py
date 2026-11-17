@@ -631,6 +631,29 @@ def g12(browser, g):
         ok_events(c, 'mismatched lengths')
     finally:
         c.close()
+    # Fix round 2 ruling: Small multiples on with no Panel field draws the single chart exactly as with the toggle off
+    # (the legacy-raw control proves byte-identity to main for 29 fixtures); here, the same DOM as the toggle off, no
+    # SM layer, no configuration state, and the single-chart Orientation and Sort By still in the pane.
+    no_panel = fx('sm-no-panel')[0]
+    html = {}
+    for label, o in (('off', {}), ('on', sm())):
+        c = Case(browser, no_panel, o)
+        try:
+            html[label] = c.js("() => document.getElementById('host').innerHTML")
+            # a SLICE's descriptor (a card's revertToDefaultDescriptors names hidden properties too)
+            pane = c.js("""() => { const found = new Set();
+                const walk = x => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') {
+                    const d = x.control && x.control.properties && x.control.properties.descriptor;
+                    if (d && d.propertyName) found.add(d.propertyName);
+                    for (const k in x) walk(x[k]); } };
+                walk(VW.instances.host.visual.getFormattingModel());
+                return ['orientation', 'sortBy'].filter(p => found.has(p)); }""")
+            g.check(f'mode {label}, no Panel: no SM layer', c.js("() => !document.querySelector('.wf-sm')"))
+            g.check(f'mode {label}, no Panel: Orientation and Sort By in the pane', pane == ['orientation', 'sortBy'], pane)
+            ok_events(c, f'mode {label}, no Panel')
+        finally:
+            c.close()
+    g.check('mode on, no Panel: same DOM as the toggle off', html['on'] == html['off'] and 'wf-bar' in html['on'], len(html['on']))
 
 
 HC_JS = """([fg, bg]) => {
