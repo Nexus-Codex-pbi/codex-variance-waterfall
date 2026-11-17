@@ -9,7 +9,8 @@
 #   positive waterfallSettings.barWidth = 0.55 (POSITIVE CONTROL: must DIFFER, proves the diff can see a
 #            formatting-object change; used by tests/mutation_check.sh, never part of the default run)
 # Prints "CONTROL <variant>: N/M identical" and, on the default run, the pane check (tests/pane_check.py:
-# formatting models vs main's, Small multiples card excluded). Exits 1 on any difference, 2 on a build
+# formatting models vs main's, Small multiples card excluded) and the raw legacy check (tests/legacy_raw.py:
+# raw innerHTML, PNG, receipts and pane vs main's bundle, including metadata.segment fixtures). Exits 1 on any difference, 2 on a build
 # or harness error (a harness error is never reported as "identical").
 # Usage: bash tests/control.sh [variant ...]   (default: absent disabled bogus hidden)
 set -u
@@ -72,6 +73,11 @@ done
 # Format pane vs main (default run only; the positive control is about rendering)
 if [ "$#" -eq 0 ]; then
   python3 "$HERE/pane_check.py"; rc=$?
+  [ $rc -eq 2 ] && exit 2
+  [ $rc -ne 0 ] && status=1
+  # Raw innerHTML + PNG + receipts + pane vs main's live bundle, incl. metadata.segment (fix round 2)
+  python3 "$HERE/legacy_raw.py" > "$VW_OUT/legacy-raw.log" 2>&1; rc=$?
+  grep -E '^LEGACY_RAW|^  DIFF' "$VW_OUT/legacy-raw.log" | head -40
   [ $rc -eq 2 ] && exit 2
   [ $rc -ne 0 ] && status=1
 fi

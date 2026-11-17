@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Legacy parity WITHOUT normalisation: main's bundle vs this branch's bundle, same browser, same mock host.
+
+tests/control.sh compares against recorded baselines through tests/normalize.js, which rounds decimal attribute
+values to 2 dp and never mounts a fixture carrying metadata.segment. This check closes both gaps (fix round 2,
+reviewer's legacy_diff.py made a proper case): for each fixture below x light/dark x narrow/wide + high contrast
+wide (28 fixtures, 140 renders per variant) it renders main 75cda48 (git archive main, built by
+tests/pane_check.py's main_bundle) and the branch, and compares
+  dom    the host's raw innerHTML, byte for byte
+  png    the screenshot bytes
+  rec    the host receipts after a scripted interaction (hover, click, ctrl+click, context menu on a bar and on the
+         root corner, keyboard Enter / Space / ArrowRight / ContextMenu / Escape on the first focusable)
+  pane   getFormattingModel() with the declared added surface removed from both (the Small multiples and Content
+         padding cards, codexTheme.keepReportColours, background.show)
+Variants (overlay deep-merged over each fixture's objects): a saved report with any of these set must still draw
+exactly as main.
+  none             nothing new saved
+  bgshow-true      background.show = true (the default, saved explicitly)
+  keep-false       codexTheme.keepReportColours = false
+  sm-false         smallMultiples.enabled = false
+  sm-true-nopanel  smallMultiples.enabled = true with no Panel field bound (single chart, as with the toggle off)
+  pad-zero         contentPadding 0 on every side (equal to no padding)
+
+  python3 tests/legacy_raw.py [--variants a,b] [--fixtures substr,...] [--out DIR]
+Prints "LEGACY_RAW <variant>: N/M identical (dom raw, png, receipts, pane filtered)" per variant and
+"LEGACY_RAW_EXIT n". Exit 0 all identical, 1 any difference, 2 harness error (never reported as identical).
+Needs node tests/build.cjs first. Differing cases write main/branch html, png, receipts and model under --out.
+"""
+import argparse
+import copy
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import render  # noqa: E402
+import pane_check  # noqa: E402
+
+
+def rows(cats, start, var):
+    return [{'category': c, 'start': s, 'variance': v} for c, s, v in zip(cats, start, var)]
+
+
+C6 = ['Price', 'Volume', 'Mix', 'FX', 'Freight', 'Rebates']
+STEPS = [180, -95, 42, -30, 66, -12]
+FX = {}
+FX['nulls'] = {'rows': rows(C6, [1200] * 6, [180, None, 42, '@@undef', '@@NaN', -12]), 'objects': {}}
+FX['text'] = {'rows': rows(C6, [1200] * 6, [180, 'abc', '12', ' ', '1e2', -12]), 'objects': {}}
+FX['negatives'] = {'rows': rows(C6, [-500] * 6, [-180, -95, -42, -30, -66, -12]), 'objects': {}}
+FX['negatives-h'] = {'rows': rows(C6, [-500] * 6, [-180, -95, -42, -30, -66, -12]),
+                     'objects': {'waterfallSettings': {'orientation': 'horizontal'}}}
+FX['zero-total'] = {'rows': rows(C6, [0] * 6, [50, -50, 20, -20, 0, 0]), 'objects': {}}
+FX['zero-all'] = {'rows': rows(C6, [0] * 6, [0] * 6), 'objects': {}}
+FX['one-cat'] = {'rows': rows(['Only'], [100], [-25]), 'objects': {}}
+CAT200 = rows([f'c{i:03d}' for i in range(200)], [1000] * 200, [((i * 37) % 21) - 10 for i in range(200)])
+FX['cat200'] = {'rows': CAT200, 'objects': {'sortSettings': {'maxCategories': 50}}}
+FX['cat200-default'] = {'rows': CAT200, 'objects': {}}
+FX['null-category'] = {'rows': rows([None, 'B', '', 'D'], [10] * 4, [1, -2, 3, -4]), 'objects': {}}
+FX['text-start'] = {'rows': rows(C6[:3], ['x', 'x', 'x'], [1, 2, 3]), 'objects': {}}
+COND = {'categoryObjects': [
+    {'waterfallSettings': {'positiveColor': {'solid': {'color': '#2266ff'}}}, 'labelSettings': {'valueFontColor': {'solid': {'color': '#aa5500'}}}},
+    {'waterfallSettings': {'negativeColor': {'solid': {'color': '#ff8800'}}}}, None,
+    {'waterfallSettings': {'negativeColor': {'solid': {'color': '#663399'}}}}]}
+USER = {'waterfallSettings': {'positiveColor': {'solid': {'color': '#123456'}}, 'negativeColor': {'solid': {'color': '#fedcba'}},
+                              'totalColor': {'solid': {'color': '#777700'}}, 'connectorColor': {'solid': {'color': '#ff00aa'}}},
+        'labelSettings': {'valueFontColor': {'solid': {'color': '#202020'}}},
+        'axisSettings': {'axisLabelColor': {'solid': {'color': '#101010'}}, 'gridlineColor': {'solid': {'color': '#fafafa'}},
+                         'axisLineColor': {'solid': {'color': '#f0f0f0'}}},
+        'titleSettings': {'showTitle': True, 'titleText': 'Bridge', 'titleColor': {'solid': {'color': '#0a0a0a'}}}}
+for mode in ('auto', 'dark', 'light', 'neon'):
+    FX[f'mode-{mode}'] = {'rows': rows(C6, [1200] * 6, STEPS), 'objects': {'codexTheme': {'mode': mode}}}
+    FX[f'fx-{mode}'] = dict({'rows': rows(C6[:4], [1200] * 4, STEPS[:4]), 'objects': {'codexTheme': {'mode': mode}}}, **COND)
+    FX[f'user-{mode}'] = {'rows': rows(C6, [1200] * 6, STEPS), 'objects': dict(copy.deepcopy(USER), codexTheme={'mode': mode})}
+FX['chrome'] = {'rows': rows(C6, [1200] * 6, STEPS),
+                'objects': {'visualBorder': {'show': True, 'width': 6, 'radius': 10}, 'cardSignature': {'show': True, 'style': 'glassTube'},
+                            'titleSettings': {'showTitle': True, 'titleText': 'With chrome', 'titleAlign': 'right'},
+                            'background': {'transparency': 0, 'backgroundColor': {'solid': {'color': '#334455'}}}}}
+FX['flatbar'] = {'rows': rows(C6, [1200] * 6, STEPS), 'objects': {'cardSignature': {'show': True, 'style': 'flatBar'}, 'visualBorder': {'show': True}}}
+FX['percent'] = {'rows': rows(C6, [0.5] * 6, [0.1, -0.05, 0.02, -0.01, 0.003, -0.2]),
+                 'formats': {'variance': '0.0%;(0.0%)', 'start': '0.0%'}, 'objects': {}}
+# metadata.segment: the host says more rows exist. Main ignores it in the single chart; so must the branch.
+FX['segment'] = {'rows': rows(C6, [1200] * 6, STEPS), 'segment': True, 'objects': {}}
+FX['segment-nulls-h'] = {'rows': rows(C6, [1200] * 6, [180, None, 42, -30, 66, -12]), 'segment': True,
+                         'objects': {'waterfallSettings': {'orientation': 'horizontal'}}}
+FX['noninteractive'] = {'rows': rows(C6, [1200] * 6, STEPS), 'allowInteractions': False, 'objects': {}}
+
+VARIANTS = {
+    'none': {},
+    'bgshow-true': {'background': {'show': True}},
+    'keep-false': {'codexTheme': {'keepReportColours': False}},
+    'sm-false': {'smallMultiples': {'enabled': False}},
+    'sm-true-nopanel': {'smallMultiples': {'enabled': True}},
+    'pad-zero': {'contentPadding': {'top': 0, 'right': 0, 'bottom': 0, 'left': 0}},
+}
+CASES = [(t, vp) for t in ('light', 'dark') for vp in ('narrow', 'wide')] + [('hc', 'wide')]
+
+INTERACT = r"""async () => {
+  const inst = VW.instances.host; const r = inst.root; const box = r.getBoundingClientRect();
+  const fire = (el, type, x, y, extra) => el.dispatchEvent(new MouseEvent(type, Object.assign({bubbles: true, cancelable: true, clientX: x, clientY: y, view: window}, extra || {})));
+  const bars = Array.from(r.querySelectorAll('.wf-bar'));
+  for (const b of bars.slice(0, 4)) { const bb = b.getBoundingClientRect(); const x = bb.x + bb.width / 2, y = bb.y + bb.height / 2;
+    fire(document.elementFromPoint(x, y) || b, 'mousemove', x, y); }
+  if (bars[0]) { const bb = bars[0].getBoundingClientRect(); const x = bb.x + bb.width / 2, y = bb.y + bb.height / 2;
+    const el = document.elementFromPoint(x, y) || bars[0];
+    fire(el, 'click', x, y); fire(el, 'click', x, y, {ctrlKey: true}); fire(el, 'contextmenu', x, y); }
+  { const x = box.x + 2, y = box.y + 2; const el = document.elementFromPoint(x, y) || r;
+    fire(el, 'contextmenu', x, y); fire(el, 'click', x, y); fire(el, 'mousemove', x, y); }
+  const f = r.querySelector('[tabindex]');
+  if (f) { f.focus(); for (const k of ['Enter', ' ', 'ArrowRight', 'ContextMenu', 'Escape'])
+    f.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true})); }
+  await new Promise(res => setTimeout(res, 50));
+  const rc = inst.receipts; const o = {};
+  for (const k of Object.keys(rc)) if (k !== 'updateMs' && k !== 'licence') o[k] = rc[k];
+  return JSON.stringify(o);
+}"""
+
+
+def one(browser, bundle, fx, theme, vp, overlay):
+    w, h = render.VIEWPORTS[vp]
+    cfg = render.mount_config(fx, theme, w, h, overlay)
+    ctx, page, errors = render.make_page(browser, w, h, bundle)
+    try:
+        page.evaluate('c => VW.mountVisual(c)', cfg)
+        page.evaluate('VW.settle()')
+        html = page.evaluate("document.getElementById('host').innerHTML")
+        png = page.screenshot()
+        model, _removed = json.loads(page.evaluate(pane_check.MODEL_JS, [pane_check.ADDED]))
+        rec = page.evaluate(INTERACT)
+        return {'html': html, 'png': png, 'model': json.dumps(model, sort_keys=True), 'rec': rec, 'errors': list(errors)}
+    finally:
+        ctx.close()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--variants', default=','.join(VARIANTS))
+    ap.add_argument('--fixtures', default='')
+    ap.add_argument('--out', default=str(render.OUT_ROOT / 'legacy-raw'))
+    args = ap.parse_args()
+    variants = [v for v in args.variants.split(',') if v]
+    unknown = [v for v in variants if v not in VARIANTS]
+    if unknown:
+        print(f'LEGACY_RAW: HARNESS ERROR unknown variants {unknown}')
+        print('LEGACY_RAW_EXIT 2')
+        sys.exit(2)
+    filters = [f for f in args.fixtures.split(',') if f]
+    names = [n for n in FX if not filters or any(f in n for f in filters)]
+    out = Path(args.out)
+    branch = render.OUT_ROOT / 'bundle' / 'visual.js'
+    summary = {v: [0, 0] for v in variants}
+    lines = []
+    try:
+        mb, sha = pane_check.main_bundle()
+        if not branch.exists():
+            raise RuntimeError(f'missing {branch}: run node tests/build.cjs first')
+        with sync_playwright() as pw:
+            b = pw.chromium.launch(executable_path=render.CHROME, headless=True, args=['--no-sandbox'])
+            print(f'LEGACY_RAW browser {b.version} {render.CHROME}; main {sha[:7]}')
+            for name in names:
+                fx = FX[name]
+                for theme, vp in CASES:
+                    m = one(b, mb, fx, theme, vp, {})
+                    for v in variants:
+                        r = one(b, branch, fx, theme, vp, VARIANTS[v])
+                        d = [k for k in ('html', 'png', 'rec', 'model') if r[k] != m[k]]
+                        if r['errors'] or m['errors']:
+                            d.append('err:' + str(r['errors'] or m['errors'])[:120])
+                        key = f'{name}__{theme}__{vp}__{v}'
+                        summary[v][1] += 1
+                        if not d:
+                            summary[v][0] += 1
+                            continue
+                        lines.append(f'  DIFF {key} {d}')
+                        dd = out / key
+                        dd.mkdir(parents=True, exist_ok=True)
+                        for who, res in (('main', m), ('branch', r)):
+                            (dd / f'{who}.html').write_text(res['html'])
+                            (dd / f'{who}.png').write_bytes(res['png'])
+                            (dd / f'{who}.rec.json').write_text(res['rec'])
+                            (dd / f'{who}.model.json').write_text(res['model'])
+            b.close()
+    except Exception as error:  # a harness failure is never "identical"
+        print(f'LEGACY_RAW: HARNESS ERROR {error}')
+        print('LEGACY_RAW_EXIT 2')
+        sys.exit(2)
+    if not any(t for _s, t in summary.values()):
+        print('LEGACY_RAW: HARNESS ERROR nothing rendered')
+        print('LEGACY_RAW_EXIT 2')
+        sys.exit(2)
+    for line in lines[:60]:
+        print(line)
+    if len(lines) > 60:
+        print(f'  ... {len(lines) - 60} more differences')
+    for v, (s, t) in summary.items():
+        print(f'LEGACY_RAW {v}: {s}/{t} identical (dom raw, png, receipts, pane filtered)')
+    rc = 0 if not lines else 1
+    print(f'LEGACY_RAW_EXIT {rc}')
+    sys.exit(rc)
+
+
+if __name__ == '__main__':
+    main()

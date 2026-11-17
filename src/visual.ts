@@ -1134,7 +1134,9 @@ export class Visual implements IVisual {
         interface CatVar { cat: string; variance: number; catIndex: number; }
         let items: CatVar[] = [];
         this.unusableCategoryCount = 0;
-        this.hostTruncated = !!dataView.metadata?.segment;
+        // The single chart ignores metadata.segment exactly as the certified release does (fix round 2): a saved
+        // report must draw as it always has. The partial-data disclosure belongs to the Small multiples path only.
+        this.hostTruncated = false;
         for (let i = 0; i < categories.length; i++) {
             const v = asNumberOrNull(varianceCol.values[i]);
             if (v === null) {
@@ -1290,7 +1292,7 @@ export class Visual implements IVisual {
         this.lastDataSignature = dataSignature;
 
         const orientation = String(wf.orientation.value?.value || "vertical");
-        let noticeHeight = this.unusableCategoryCount > 0 ? 20 : 0;
+        const noticeHeight = this.unusableCategoryCount > 0 ? 20 : 0;
         if (noticeHeight) {
             const count = this.unusableCategoryCount;
             this.contentLayer().append("text")
@@ -1299,16 +1301,6 @@ export class Visual implements IVisual {
                 .attr("font-size", "11px")
                 .attr("fill", this.isHighContrast ? this.colorPalette.foreground.value : axisLabelColor)
                 .text(`${count} ${count === 1 ? "category" : "categories"} omitted - no numeric value; totals are partial`);
-        }
-        if (this.hostTruncated) {
-            this.contentLayer().append("text")
-                .classed("wf-unusable-notice wf-segment-notice", true)
-                .attr("x", 8).attr("y", titleH + noticeHeight + 14)
-                .attr("font-size", "11px")
-                .attr("fill", this.isHighContrast ? this.colorPalette.foreground.value : axisLabelColor)
-                .text(this.smText("Segment_Notice", "Partial data: more rows exist than this visual received"));
-            this.fitText(this.svg.select<SVGTextElement>(".wf-segment-notice").node() as SVGTextElement, Math.max(0, width - 16));
-            noticeHeight += 20;
         }
 
         if (orientation === "horizontal") {
@@ -1862,7 +1854,7 @@ export class Visual implements IVisual {
             ? statusGlyph(d.type === "positive" ? "up" : "down") + " " : "";
         const prefix = d.type !== "total" && d.value > 0 ? "+" : "";
         return glyph + prefix + this.formatMeasure(d.value, units, decimals)
-            + (d.key === "#end" && (this.unusableCategoryCount || this.hostTruncated) ? " (partial)" : "");
+            + (d.key === "#end" && this.unusableCategoryCount ? " (partial)" : "");
     }
 
     /**

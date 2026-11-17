@@ -28,7 +28,6 @@
     "SM_Tip_Note": "Note",
     "SM_Tip_Partial": "An earlier step has no numeric value; this level is partial",
     "Role_Panel": "Panel",
-    "Segment_Notice": "Partial data: more rows exist than this visual received",
     "Segment_Notice_Panels": "Partial data: more rows exist than this visual received, so panel totals cover only the rows received.",
     "SM_Key_Baseline": "Bars show the running level after each driver; the line is the opening. The last bar is the closing, coloured by its direction from the opening.",
     "SM_Panel_OtherOrder": "Not summed: the hidden panels list their steps in different orders.",
