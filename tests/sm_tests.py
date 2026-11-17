@@ -3289,6 +3289,112 @@ def pa1(browser, g):
                 g.check(f'border {bw} {style} Left {left}: title x {d[0]} == grid left {d[1]}', abs(d[0] - d[1]) < 0.5, d)
 
 
+
+
+# B3 (fix round 2): Show Background off, default semantic marks. Pages #e8f0e0, #101020 and the mid tone #8c96a0 (set
+# as page AND palette background) x Automatic / Light / Dark / Neon x the five display modes: every default bar / LED fill
+# separates from the page as a graphic (>= 3:1; Bars against baseline's earlier levels are B4's); a report-set colour and an fx rule are painted as set; high contrast is
+# unchanged by the toggle. B3_JS also reads the Small multiples axis lines, earlier-level fills and blank dashes (B4).
+B3_JS = """() => {
+  const parse = s => { const m = String(s || '').match(/rgba?\\(([^)]+)\\)/); if (!m) return null;
+    const p = m[1].split(',').map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+  const shown = el => { const r = el.getBoundingClientRect(); if (r.width < 0.5 && r.height < 0.5) return false;
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return false; } return true; };
+  const marks = [], axes = [], drivers = [], dashes = [];
+  for (const el of document.querySelectorAll('.wf-bar rect, .wf-bar path, rect.wf-sm-bar, .wf-sm-led')) {
+    const cls = el.getAttribute('class') || '';
+    if (/wf-hit|wf-label-backing|quantised/.test(cls) || !shown(el)) continue;
+    const mk = el.closest('.wf-sm-mark'); if (mk && mk.__data__ && mk.__data__.level) continue;   // baseline levels: B4
+    const c = parse(getComputedStyle(el).fill); if (!c || c[3] === 0) continue;
+    marks.push([c.slice(0, 3), cls.split(' ')[0] || el.tagName]);
+  }
+  for (const el of document.querySelectorAll('.wf-sm-axis, .wf-sm-zero')) {
+    const c = parse(getComputedStyle(el).stroke); if (c) axes.push(c.slice(0, 3));
+  }
+  for (const el of document.querySelectorAll('.wf-sm-mark')) {
+    const d = el.__data__; if (!d || !d.level || d.level.level === null) continue;
+    const bar = el.querySelector('.wf-sm-bar'); if (!bar) continue;
+    const c = parse(getComputedStyle(bar).fill); if (c) drivers.push(c.slice(0, 3));
+  }
+  for (const t of document.querySelectorAll('.wf-sm-gap-dash')) {
+    const plot = t.closest('svg'); const line = plot && plot.querySelector('.wf-sm-baseline');
+    if (!line) continue;
+    const r = t.getBoundingClientRect(), l = line.getBoundingClientRect(); const ly = l.y + l.height / 2;
+    dashes.push({ on: ly >= r.y - 1 && ly <= r.bottom + 1, dash: [r.y, r.bottom].map(Math.round), line: Math.round(ly) });
+  }
+  const bg = document.querySelector('.wf-background');
+  const bc = bg ? parse(getComputedStyle(bg).fill) : null;
+  return { marks, axes, drivers, dashes, bg: bc ? [bc, getComputedStyle(bg).fillOpacity, getComputedStyle(bg).opacity] : null };
+}"""
+B3_PAGES = ('#e8f0e0', '#101020', '#8c96a0')
+
+
+def b3_lum(c):
+    f = lambda v: (v / 255) / 12.92 if v / 255 <= 0.03928 else (((v / 255) + 0.055) / 1.055) ** 2.4
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+
+
+def b3_ratio(a, b):
+    x, y = b3_lum(a), b3_lum(b)
+    return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+
+
+def b3_rgb(h):
+    return [int(h[i:i + 2], 16) for i in (1, 3, 5)]
+
+
+def b3_surface(r, page):
+    """The colour marks sit on: the painted background (opaque, as B3's fill-on cases paint it) or the page."""
+    if r['bg']:
+        a = r['bg'][0][3] * float(r['bg'][1] or 1) * float(r['bg'][2] or 1)
+        fill, pg = r['bg'][0][:3], b3_rgb(page)
+        return [fill[i] * a + pg[i] * (1 - a) for i in range(3)]
+    return b3_rgb(page)
+
+
+def b3(browser, g):
+    """B3 Show Background off: default marks >= 3:1 on the page (three pages, every mode and display mode); a set
+    colour and an fx rule painted as set; high contrast unchanged by the toggle."""
+    for page in B3_PAGES:
+        for dlabel, kind, name in (d for d in B2_DISPLAYS if d[2] != 'sm-baseline'):   # baseline levels: B4
+            for mlabel, codex in B2_MODES:
+                cs = b2_case(browser, kind, name, deep(B2_OBJ, {'codexTheme': codex}), page)
+                try:
+                    r = cs.js(B3_JS)
+                finally:
+                    cs.close()
+                pg = b3_rgb(page)
+                m = sorted((round(b3_ratio(c, pg), 2), n, c) for c, n in r['marks'])
+                g.check(f'fill off, page {page} {dlabel} {mlabel}: {len(m)} default marks >= 3:1 (min {m[0][0] if m else None})',
+                        len(m) > 3 and m[0][0] >= 3, m[:2])
+    # A report-set colour and an fx rule are painted as set with the fill off, forced Dark, light page.
+    C6 = ['Price', 'Volume', 'Mix', 'FX']
+    rows6 = [{'category': k, 'start': 1200, 'variance': v} for k, v in zip(C6, [180, -95, 42, -30])]
+    for label, objs, extra, want in (
+            ('set Increase #8aff2b', {'waterfallSettings': {'positiveColor': {'solid': {'color': '#8aff2b'}}}}, {}, [138, 255, 43]),
+            ('fx rule #2266ff', {}, {'categoryObjects': [{'waterfallSettings': {'positiveColor': {'solid': {'color': '#2266ff'}}}}, None, None, None]}, [34, 102, 255])):
+        c = Case(browser, rows6, deep(objs, {'background': {'show': False}, 'codexTheme': {'mode': 'dark'}}),
+                 extra=dict(extra, pageBackground='#e8f0e0'))
+        try:
+            r = c.js(B3_JS)
+        finally:
+            c.close()
+        fills = [m[0] for m in r['marks']]
+        g.check(f'fill off, forced Dark: {label} painted as set', want in fills, fills[:6])
+    # High contrast: the toggle changes nothing.
+    html = {}
+    for show in (True, False):
+        c = Case(browser, rows6, {'background': {'show': show}}, theme='hc')
+        try:
+            html[show] = c.js("() => document.getElementById('host').innerHTML")
+        finally:
+            c.close()
+    g.check('high contrast: Show Background off draws the same DOM as on', html[True] == html[False], (len(html[True]), len(html[False])))
+
+
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -3324,6 +3430,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6),
           ('K1 keep report colours', k1), ('B1 show background', b1),
           ('B2 show background off reads on the page', b2),
+          ('B3 show background off: default marks read on the page', b3),
           ('L1 compact rows fit their box', l1),
           ('L2 a lone panel uses the height', l2),
           ('PA1 padding from inside the strokes', pa1)]

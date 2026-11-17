@@ -426,6 +426,26 @@ export class Visual implements IVisual {
         return mutedInk(this.surfaceInk, page);
     }
 
+    /** `def` stepped toward the surface ink until it reaches `floor` against the surface (a colour that already does,
+     *  or is not hex, is returned verbatim). */
+    private reachOnSurface(def: string, floor: number): string {
+        const page = this.surfaceHex;
+        if (!/^#[0-9a-f]{6}$/i.test(def) || !/^#[0-9a-f]{6}$/i.test(page) || contrastRatio(def, page) >= floor) return def;
+        for (let step = 1; step <= 20; step++) {
+            const c = mix(def, this.surfaceInk, step / 20);
+            if (contrastRatio(c, page) >= floor) return c;
+        }
+        return this.surfaceInk;
+    }
+
+    /** Show Background off (fix round 2): an untouched DEFAULT semantic mark colour (increase, decrease, total) sits on
+     *  the bare page, so it must separate from it as a graphic (>= 3:1); it steps toward the page ink until it does.
+     *  A report-set swatch or an fx rule never comes through here (painted as set); with the fill shown this is the
+     *  identity, so those renders are unchanged; high contrast never reaches it (the fill-off flag is off under HC). */
+    private pageMark(def: string): string {
+        return this.bgOff ? this.reachOnSurface(def, 3) : def;
+    }
+
     /** Show Background off: a direction colour used as TEXT on the bare page, stepped toward the page ink until it
      *  reads (>= 4.5:1), the value-label ladder. */
     private pageDirectionInk(direction: string): string {
@@ -629,7 +649,9 @@ export class Visual implements IVisual {
      *  double the halo on the same pixels. */
     private glowFor(base: string): string {
         if (this.codex && this.codex.neon) return "";
-        return this.hc.active || this.theme === "light"
+        // Show Background off on a light page: no halo even in a dark mode (a dark-mode halo of a mark stepped to read
+        // on a light page smudges the page under the value labels; fix round 2). The gate only ever removes a halo.
+        return this.hc.active || this.theme === "light" || (this.bgOff && this.inkTheme === "light")
             ? ""
             : `drop-shadow(0 0 9px color-mix(in srgb, ${base} 50%, transparent))`;
     }
@@ -644,6 +666,7 @@ export class Visual implements IVisual {
     private barGroupGlow(base: string): string {
         const codex = this.codex;
         if (!codex || !codex.neon || this.hc.active) return "";
+        if (this.bgOff && this.inkTheme === "light") return "";   // fill off on a light page: no halo (see glowFor)
         const flare = neonFilter(base, codex.glow);
         return flare === "none" ? "" : flare;
     }
@@ -993,13 +1016,13 @@ export class Visual implements IVisual {
         // subtotals in cyan (accentToken — never a driver colour).
         const positiveColor = wf.positiveColor.value.value !== POSITIVE_COLOR_DEFAULT
             ? wf.positiveColor.value.value
-            : directionColor(1, this.theme);
+            : this.pageMark(directionColor(1, this.theme));
         const negativeColor = wf.negativeColor.value.value !== NEGATIVE_COLOR_DEFAULT
             ? wf.negativeColor.value.value
-            : directionColor(-1, this.theme);
+            : this.pageMark(directionColor(-1, this.theme));
         const totalColor = wf.totalColor.value.value !== TOTAL_COLOR_DEFAULT
             ? wf.totalColor.value.value
-            : accentToken(this.theme);
+            : this.pageMark(accentToken(this.theme));
         const showConnectors = wf.connectorLine.value;
         // Connectors: 1.5px hairlines in the muted foreground (board) —
         // chrome, so a forced mode's default is that mode's own muted token
@@ -2160,9 +2183,9 @@ export class Visual implements IVisual {
         const codex = this.inkCodex || this.codex;   // ink and chrome guards (Show Background off: the page's)
 
         // The single chart's colour resolution, repeated for this path (it never shares state with it).
-        const positiveColor = wf.positiveColor.value.value !== POSITIVE_COLOR_DEFAULT ? wf.positiveColor.value.value : directionColor(1, this.theme);
-        const negativeColor = wf.negativeColor.value.value !== NEGATIVE_COLOR_DEFAULT ? wf.negativeColor.value.value : directionColor(-1, this.theme);
-        const totalColor = wf.totalColor.value.value !== TOTAL_COLOR_DEFAULT ? wf.totalColor.value.value : accentToken(this.theme);
+        const positiveColor = wf.positiveColor.value.value !== POSITIVE_COLOR_DEFAULT ? wf.positiveColor.value.value : this.pageMark(directionColor(1, this.theme));
+        const negativeColor = wf.negativeColor.value.value !== NEGATIVE_COLOR_DEFAULT ? wf.negativeColor.value.value : this.pageMark(directionColor(-1, this.theme));
+        const totalColor = wf.totalColor.value.value !== TOTAL_COLOR_DEFAULT ? wf.totalColor.value.value : this.pageMark(accentToken(this.theme));
         const setConnector = wf.connectorColor.value.value;
         const connectorDefault = surfaceTokens(this.inkTheme).muted;
         const connectorColor = setConnector === CONNECTOR_COLOR_DEFAULT
