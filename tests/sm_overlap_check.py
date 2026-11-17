@@ -5,7 +5,8 @@ no two visible text boxes overlap, no text leaves its panel or the card horizont
 truncated, no value label crosses another mark's bar, no NaN/Infinity in geometry or text, the grid never
 scrolls sideways, and every started update ended in exactly one terminal rendering event. Text inside the
 scrolling grid is clipped to the grid's visible box first (scrolled-out text is not on screen). Truncated NAMES (ellipsis by design, full text on hover)
-are counted, not failed.
+are counted, not failed. Fixtures in NO_PANEL (Small multiples on with no Panel field) draw the single chart by design and
+are held to "no .wf-sm layer, host innerHTML and screenshot identical to the same fixture with Small multiples off".
 
   python3 tests/sm_overlap_check.py      (needs node tests/build.cjs first)
 Exit 1 on any problem, 2 on a harness error.
@@ -26,6 +27,11 @@ SMALL = (300, 200)
 # Fix round 7: a short card, and the guide writer's E1-E4 fixtures (tests/fixtures_sm_round7.json).
 SHORT = (1024, 150)
 ROUND7 = json.loads((Path(__file__).resolve().parent / 'fixtures_sm_round7.json').read_text())
+# Fix round 2 ruling: Small multiples on with no Panel field draws the SINGLE chart, exactly as with the toggle off.
+# These fixtures are held to that (fix round 3): no .wf-sm layer, a drawn single chart, and the host's innerHTML and
+# the screenshot byte-identical to the same fixture rendered with smallMultiples.enabled = false.
+NO_PANEL = {'sm-no-panel'}
+SINGLE_JS = "() => ({ html: document.getElementById('host').innerHTML, sm: !!document.querySelector('.wf-sm'), bars: document.querySelectorAll('.wf-bar').length })"
 
 JS = r"""(MIN_PLOT_H) => {
   const root = document.querySelector('.wf-sm');
@@ -211,6 +217,41 @@ JS = r"""(MIN_PLOT_H) => {
 }"""
 
 
+def single_chart_case(browser, bundle, fixture, theme, width, height):
+    """Small multiples on with no Panel field: the single chart, identical (innerHTML + PNG) to the toggle off."""
+    shots = {}
+    for label, overlay in (('on', None), ('off', {'smallMultiples': {'enabled': False}})):
+        config = render.mount_config(fixture, theme, width, height, overlay)
+        ctx, page, errors = render.make_page(browser, width, height, bundle)
+        try:
+            page.evaluate('c => VW.mountVisual(c)', config)
+            page.evaluate('VW.settle()')
+            got = page.evaluate(SINGLE_JS)
+            got['png'] = page.screenshot()
+            got['errors'] = errors
+            rc = page.evaluate('({started: VW.instances.host.receipts.started, finished: VW.instances.host.receipts.finished, failed: VW.instances.host.receipts.failed})')
+            got['terminal'] = rc['started'] == rc['finished'] + len(rc['failed']) and not rc['failed']
+        finally:
+            ctx.close()
+        shots[label] = got
+    on, off = shots['on'], shots['off']
+    problems = []
+    if on['sm']:
+        problems.append('SM on, no Panel: a .wf-sm layer was drawn (expected the single chart)')
+    if not on['bars']:
+        problems.append('SM on, no Panel: no single-chart .wf-bar drawn')
+    if on['html'] != off['html']:
+        problems.append(f'SM on, no Panel: host innerHTML differs from Small multiples off ({len(on["html"])} vs {len(off["html"])} chars)')
+    if on['png'] != off['png']:
+        problems.append('SM on, no Panel: screenshot differs from Small multiples off')
+    if not on['terminal'] or not off['terminal']:
+        problems.append('SM on/off, no Panel: rendering events not one terminal each')
+    for label in ('on', 'off'):
+        if shots[label]['errors']:
+            problems.append(f'page errors ({label}) {shots[label]["errors"]}')
+    return {'problems': problems, 'texts': 0, 'truncatedNames': 0, 'floorRows': 0, 'singleChart': True}
+
+
 def main():
     bundle = render.OUT_ROOT / 'bundle' / 'visual.js'
     fixtures = render.load_fixtures('fixtures_sm.json')
@@ -231,6 +272,12 @@ def main():
                 if only and not any(o in name for o in only):
                     continue
                 width, height = size
+                if fx in NO_PANEL:
+                    out = single_chart_case(browser, bundle, fixtures[fx], theme, width, height)
+                    results.append(dict(out, case=name))
+                    if out['problems']:
+                        bad += 1
+                    continue
                 config = render.mount_config(fixtures[fx], theme, width, height)
                 ctx, page, errors = render.make_page(browser, width, height, bundle)
                 try:
@@ -254,6 +301,8 @@ def main():
     texts = sum(r['texts'] for r in results)
     names = sum(r['truncatedNames'] for r in results)
     floor = [r['case'] for r in results if r.get('floorRows')]
+    single = [r for r in results if r.get('singleChart')]
+    print(f'single chart (SM on, no Panel) identical to SM off: {sum(1 for r in single if not r["problems"])}/{len(single)} case(s)')
     print(f'compact rows taller than their box (below the floor): {len(floor)} case(s) {floor[:6]}')
     print(f'SM_LAYOUT: {len(results) - bad}/{len(results)} cases clean; {texts} text boxes checked; {names} names ellipsized (by design)')
     sys.exit(1 if bad else 0)
