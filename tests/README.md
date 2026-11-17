@@ -41,6 +41,19 @@ Measured findings that are a design call, not a defect. Nothing here changes unt
    only in the other modes), or note in the pane that Neon needs its background. Sheet:
    `~/pbi-test-builds/2026-11-16/sheets/vw/vw-bgoff-after-852470d-light.png` (column Neon; before:
    `vw-bgoff-before-f1d42d8-light.png`).
+3. **Show Background off on a page painted differently from the report theme (fix round 3, the reviewer's
+   contrast probe, scenario "white").** Power BI gives a visual the theme's background (`colorPalette.background`),
+   not the canvas colour a page paints over it, so with the fill off every ink is judged against a page the visual
+   cannot see. Probe run (theme background #ffffff, pages #e8f0e0 / #101020 / #8c96a0, four modes, nine fixtures,
+   720x400 and 360x260): 28860 items, 578 failing (group, kind, class, page, mode) keys, all with the fill off:
+   Small multiples 80 on the light page (worst: the zero axis at 1.19:1 against a 1.3 floor; text 4.39:1 against
+   4.5), 208 on the dark page and 208 on the mid page; the single chart 10 / 36 / 36. The dark and mid pages cannot
+   be fixed without knowing the page (an ink that reads on white is the wrong ink on #101020); the light-page near
+   misses could be covered by judging fill-off inks with a margin (about 1.2x the floor), which darkens every
+   fill-off ink and deepens decision 1. The pane already says to turn the fill off only when the theme background
+   matches the page (fix round 2). Options: keep, add the margin, or set the fill-off ink from a user-chosen page
+   colour. No fill-on case is probed (the probe forces `background.show = false`), so the certified fill-on single
+   chart is not implicated. Log: `~/pbi-test-builds/2026-11-16/sheets/vw/vw-contrast-white-r3.log`.
 
 Exit codes: 0 pass, 1 a check failed, 2 a build or harness error (never treated as a pass).
 
