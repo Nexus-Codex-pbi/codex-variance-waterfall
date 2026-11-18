@@ -141,7 +141,7 @@ run S39-baseline-blank-mark-back-on-the-axis N4 src/multiplesRenderers.ts \
 run S40-partial-suffix-pushes-the-number-out N5 src/multiplesRenderers.ts \
   'for (const text of suffix ? [number + suffix, number] : [number]) {' 'for (const text of [number + suffix]) {'
 run S41-scrolling-box-not-cut-to-whole-rows N9 src/multiplesRenderers.ts \
-  'if (whole.length) scroller.style("flex", "0 0 auto").style("height", `${Math.floor(Math.max(...whole))}px`);' 'if (whole.length) scroller.style("flex", "0 0 auto");'
+  'scroller.style("flex", "0 0 auto").style("height", `${Math.floor(Math.max(...whole))}px`);' 'scroller.style("flex", "0 0 auto");'
 run S42-cut-flat-names-never-turn N8 src/multiplesRenderers.ts \
   'const turnWhole = flatCut && longestTurned <= f.axisSize * ROT_NAME_BUDGET' 'const turnWhole = false && flatCut && longestTurned <= f.axisSize * ROT_NAME_BUDGET'
 run S43-scrolling-rows-left-at-the-minimum-height N9 src/multiplesRenderers.ts \
