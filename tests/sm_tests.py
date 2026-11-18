@@ -3706,6 +3706,21 @@ def w6(browser, g):
                     if 'Running Total' in t:
                         running[k] = t['Running Total']
             plain = lambda v: v.replace(' (partial)', '').lstrip('+')
+
+            # Fix round 5 (review 5 item 1): where the grid raised its precision so two endpoints read apart, the
+            # tooltip keeps that precision (never coarser than the mark's label), dropping only the zero decimals the
+            # raise added. So a value either prints as the single chart prints it, or carries no trailing zero decimal
+            # and rounds to the single chart's number at the single chart's precision ("1.2K" beside "1K", never "1.0K").
+            def same(v, s):
+                if plain(v) == plain(s):
+                    return True
+                import re
+                a, b = y_num(plain(v)), y_num(plain(s))
+                m = re.search(r'\.([0-9]+)', plain(s))
+                unit = {'K': 1e3, 'M': 1e6, 'bn': 1e9}.get(re.sub(r'[^A-Za-z]', '', plain(s)), 1)
+                step = unit / (10 ** (len(m.group(1)) if m else 0))
+                return (a is not None and b is not None and not re.search(r'\.[0-9]*0(?![0-9])', plain(v))
+                        and abs(round(a / step) * step - b) < step / 1000)
             bad = []
             for (pn, kind, rw), t in tips.items():
                 if pn != panel:
@@ -3717,10 +3732,10 @@ def w6(browser, g):
                     # chart may order its steps differently). Bars against baseline: a level item is a running
                     # total, so its step is compared through Change.
                     if style == 'baselineBars':
-                        if 'Change' in t and k in running and plain(t['Change']) != plain(value[k]): bad.append(('Change', t['Change'], value[k]))
-                    elif plain(v) != plain(value[k]):
+                        if 'Change' in t and k in running and not same(t['Change'], value[k]): bad.append(('Change', t['Change'], value[k]))
+                    elif not same(v, value[k]):
                         bad.append((k, v, value[k]))
-            g.check(f'{style} {panel}: every value in the tooltip prints as the single chart prints it', not bad and bool(tips), bad[:4] or tips)
+            g.check(f'{style} {panel}: every value in the tooltip prints as the single chart prints it, or at the grid\'s raised precision with no zero decimals', not bad and bool(tips), bad[:4] or tips)
         price = [t.get('Change' if style == 'baselineBars' else 'Price') for (pn, kind, rw), t in tips.items() if 'Price' in t]
         g.check(f'{style}: the Price step 1,000 reads "+1K" in the tooltip (never "+1.0K"/"+1.00K")',
                 bool(price) and all(v == '+1K' for v in price), price)
@@ -3747,6 +3762,221 @@ def w6(browser, g):
     finally:
         c.close()
     g.check('pane: Max panels says Sum into Other keeps at least 2', bool(desc) and 'at least 2' in desc and 'Sum into Other' in desc, desc)
+
+
+Y_MARKS_JS = """() => Array.from(document.querySelectorAll('.wf-sm-mark')).map(m => { const d = m.__data__;
+  const lab = m.querySelector('text.wf-sm-value'); const r = VW.instances.host.receipts; const n = r.tooltipShows.length;
+  const b = m.getBoundingClientRect();
+  m.dispatchEvent(new MouseEvent('mousemove', {bubbles: true, cancelable: true, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2}));
+  const s = r.tooltipShows.slice(n);
+  return {panel: d.panel.label, kind: d.step ? d.step.kind : d.level ? 'level' : 'panel', name: d.step ? d.step.label : d.level ? d.level.label : null,
+          label: lab ? lab.textContent : null, aria: m.getAttribute('aria-label'), tip: s.length ? s[s.length - 1].items : null}; })"""
+Y_UNITS = {'': 1, 'K': 1e3, 'M': 1e6, 'bn': 1e9, 'B': 1e9, 'T': 1e12}
+
+
+def y_num(text):
+    """The number a label or tooltip value reads as ('1.02K' -> 1020.0, '+30' -> 30.0, '($875.0)K' -> -875000.0)."""
+    import re
+    t = (text or '').replace(' (partial)', '').replace('−', '-').strip()
+    m = re.fullmatch(r'([+-]?)\(?\$?([+-]?)([0-9][0-9,]*(?:\.[0-9]+)?)\)?\s*(K|M|bn|B|T)?', t)
+    if not m:
+        return None
+    neg = m.group(1) == '-' or m.group(2) == '-' or t.startswith('(') or t.startswith('-(') or t.startswith('($')
+    return (-1 if neg else 1) * float(m.group(3).replace(',', '')) * Y_UNITS[m.group(4) or '']
+
+
+def y1(browser, g):
+    """Fix round 5 Y1 (review 5 item 1, and its R5M5). A tooltip and a mark's accessible name are never coarser than
+    the mark's own label: at 305b0a9 the Vertical bridge's closing label read "1.02K" while its tooltip said "Actual:
+    1K" (the configured places, below the grid's raised precision). The tooltip keeps the grid's precision and drops
+    only the zero decimals the raise added ("1.00K" -> "1K"). A zero change reads "0", never "+0"."""
+    rows = [row(c, p, s, v) for p, s in (('A', 1000), ('B', 1200)) for c, v in (('Up', 30), ('Down', -12))]
+    for style in STYLES:
+        c = Case(browser, rows, sm(style=style), size=(800, 400))
+        try:
+            marks = c.js(Y_MARKS_JS)
+        finally:
+            c.close()
+        bad, n = [], 0
+        for m in marks:
+            if not m['label'] or not m['tip'] or len(m['tip']) < 2:
+                continue
+            n += 1
+            want = y_num(m['label'])
+            tip = y_num(m['tip'][1][1])
+            aria = m['aria'].split(', ')[1].split(': ', 1)[1] if m['aria'] and ', ' in m['aria'] else None
+            if want is None or tip is None or abs(tip - want) > 1e-9 or y_num(aria) is None or abs(y_num(aria) - want) > 1e-9:
+                bad.append((m['panel'], m['kind'], m['label'], m['tip'][1], aria))
+        g.check(f'{style} 800x400: {n} labelled marks, the tooltip and aria number of each equal its label',
+                n >= (2 if style == 'baselineBars' else 4) and not bad, bad[:4])
+        if style == 'verticalBridge':
+            tips = {(m['panel'], m['kind']): dict((k, v) for k, v in m['tip']) for m in marks if m['tip']}
+            want = {('A', 'start'): ('Forecast', '1K'), ('A', 'positive'): ('Running Total', '1.03K'),
+                    ('A', 'negative'): ('Running Total', '1.02K'), ('A', 'end'): ('Actual', '1.02K'),
+                    ('B', 'start'): ('Forecast', '1.2K'), ('B', 'end'): ('Actual', '1.22K')}
+            got = {k: tips.get(k, {}).get(v[0]) for k, v in want.items()}
+            g.check('verticalBridge literals: Forecast 1K / 1.2K, Running Total 1.03K / 1.02K, Actual 1.02K / 1.22K',
+                    all(got[k] == v[1] for k, v in want.items()), got)
+    flat = [row(c, p, 500, v) for p in ('A', 'B') for c, v in (('Flat', 0), ('Up', 20))]
+    for style in STYLES:
+        c = Case(browser, flat, sm(style=style), size=(800, 400))
+        try:
+            marks = c.js(Y_MARKS_JS)
+        finally:
+            c.close()
+        key = 'Change' if style == 'baselineBars' else 'Flat'
+        vals = [dict((k, v) for k, v in m['tip']).get(key) for m in marks if m['tip'] and m['name'] == 'Flat']
+        arias = [m['aria'] for m in marks if m['name'] == 'Flat']
+        g.check(f'{style}: a zero change reads "0" in the tooltip and the accessible name, never "+0"',
+                len(vals) == 2 and all(v == '0' for v in vals) and arias and all(f'{key}: 0' in a and '+0' not in a for a in arias),
+                (vals, arias))
+
+
+Y2_SUB_JS = """() => { const subs = Array.from(document.querySelectorAll('.wf-sm-panel')).map(p => {
+    const pb = p.getBoundingClientRect(); const s = p.querySelector('.wf-sm-sub'); if (!s) return null;
+    const rects = []; const w = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.textContent.trim()) continue; const r = document.createRange(); r.selectNodeContents(n);
+      Array.from(r.getClientRects()).forEach(q => { if (q.width > 0.5) rects.push([q.left, q.top, q.right, q.bottom]); }); }
+    return {text: s.textContent, panel: [pb.left, pb.right], rects, wrap: s.classList.contains('wf-sm-sub-wrap')}; });
+  return subs; }"""
+
+
+def y2(browser, g):
+    """Fix round 5 Y2 (review 5 item 2). Horizontal ranked with aligned steps narrows its panels by the shared names
+    gutter; the one-line sub-line test measured against the width before that gutter, so at 360x520 the two panels'
+    "($875.0)K -> ($831.2)K (partial)" and "$2.0M -> $2.1M (partial)" overlapped. Every sub-line fragment ends inside
+    its own panel and meets no other panel's, in light, dark and high contrast and in both document modes."""
+    steps = [('Freight', None), ('Rates', 61250.25), ('Promos', None), ('Returns', -18400), ('Fees', 990.5)]
+    rows = [row(c, p, s, v) for p, s in (('Retail', -875000), ('Online', 2040000)) for c, v in steps]
+    fmt = {'formats': {'variance': '$#,0.00;($#,0.00)', 'startValue': '$#,0.00;($#,0.00)'}}
+    for docmode in ('standards', 'quirks'):
+        for theme in ('light', 'dark', 'hc'):
+            for size in ((360, 520), (300, 200), (480, 260), (640, 360)):
+                c = Case(browser, rows, sm(style='horizontalRanked'), theme=theme, size=size, extra=fmt, docmode=docmode)
+                try:
+                    subs = [s for s in c.js(Y2_SUB_JS) if s]
+                finally:
+                    c.close()
+                inside = all(s['panel'][0] - 0.5 <= r[0] and r[2] <= s['panel'][1] + 0.5 for s in subs for r in s['rects'])
+                meet = [(a['text'], b['text']) for i, a in enumerate(subs) for b in subs[i + 1:]
+                        if any(min(p[2], q[2]) - max(p[0], q[0]) > 0 and min(p[3], q[3]) - max(p[1], q[1]) > 0 for p in a['rects'] for q in b['rects'])]
+                g.check(f'{docmode} {theme} {size[0]}x{size[1]}: two sub-lines, each inside its panel, none meeting another',
+                        len(subs) == 2 and inside and not meet, (meet[:2], [(s['text'], s['panel'], s['rects'][:3]) for s in subs]))
+
+
+Y3_BAND_JS = """() => { const root = document.querySelector('.wf-sm'); const sc = root.querySelector('.wf-sm-scroll');
+  const card = root.getBoundingClientRect(); const cs = getComputedStyle(root);
+  const contentBottom = card.bottom - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth);
+  const lowest = Math.max(...Array.from(root.children).map(e => e.getBoundingClientRect().bottom + parseFloat(getComputedStyle(e).marginBottom)));
+  const s = sc.getBoundingClientRect(); const ps = Array.from(sc.querySelectorAll('.wf-sm-panel')).map(p => p.getBoundingClientRect());
+  const cue = root.querySelector('.wf-sm-scroll-cue');
+  return {unused: contentBottom - lowest, rowH: ps[0].height, box: sc.clientHeight, scrolls: sc.scrollHeight > sc.clientHeight + 0.5,
+          whole: ps.filter(r => r.top >= s.top - 0.5 && r.bottom <= s.bottom + 0.5).length,
+          cut: ps.filter(r => r.top < s.bottom - 0.5 && r.bottom > s.bottom + 0.5).length, cue: !!(cue && cue.textContent.trim()),
+          snap: sc.classList.contains('wf-sm-snap')}; }"""
+
+
+def y3(browser, g):
+    """Fix round 5 Y3 (review 5 item 4). A grid that scrolls by whole rows gives its spare height to the rows it shows:
+    at 305b0a9 twelve stores at 480x260 Horizontal ranked drew one 108 px row in a 112 px box with 96 px empty under the
+    key. Under every scrolling grid here: no more than half a row pitch unused, no row cut, the scroll cue shown."""
+    stores = [row(c, f'Shop {i + 1}', 4000 + 211 * i, v) for i in range(12) for c, v in (('Footfall', 120 - 23 * i), ('Basket', -40 + 9 * (i % 4)), ('Shrink', -7 - i))]
+    for style, size in (('horizontalRanked', (480, 260)), ('horizontalRanked', (360, 520)), ('horizontalRanked', (300, 200)),
+                        ('horizontalRanked', (640, 360)), ('baselineBars', (480, 260)), ('verticalBridge', (480, 260)),
+                        ('baselineBars', (360, 520)), ('verticalBridge', (360, 520))):
+        for docmode in ('standards', 'quirks'):
+            c = Case(browser, stores, sm(style=style), size=size, docmode=docmode)
+            try:
+                b = c.js(Y3_BAND_JS)
+            finally:
+                c.close()
+            g.check(f'{style} {size[0]}x{size[1]} {docmode}: scrolls by whole rows with at most half a row pitch unused, none cut, cue shown',
+                    b['scrolls'] and b['snap'] and b['whole'] >= 1 and b['cut'] == 0 and b['cue'] and b['unused'] <= (b['rowH'] + 12) / 2 + 0.5, b)
+    # Two panels of seven Horizontal rows at 200x350 fit at the minimum plot height but not at one text line per row:
+    # the grid scrolled without planning to (no cue reserved, 110 px unused under one 138 px row at 305b0a9).
+    steps = [('Freight', None), ('Rates', 61250.25), ('Promos', None), ('Returns', -18400), ('Fees', 990.5)]
+    duo = [row(c, p, s, v) for p, s in (('Retail', -875000), ('Online', 2040000)) for c, v in steps]
+    for size in ((200, 350), (280, 310), (280, 350)):
+        c = Case(browser, duo, sm(style='horizontalRanked'), size=size,
+                 extra={'formats': {'variance': '$#,0.00;($#,0.00)', 'startValue': '$#,0.00;($#,0.00)'}})
+        try:
+            b = c.js(Y3_BAND_JS)
+        finally:
+            c.close()
+        g.check(f'two-panel currency data, horizontalRanked {size[0]}x{size[1]}: at most half a row pitch unused, none cut, cue shown when it scrolls',
+                b['cut'] == 0 and (not b['scrolls'] or (b['snap'] and b['cue'])) and b['unused'] <= (b['rowH'] + 12) / 2 + 0.5, b)
+
+
+
+Y4_GAP_JS = """() => { const out = {dashes: [], boxes: []};
+  document.querySelectorAll('svg.wf-sm-plot').forEach(svg => {
+    const labs = Array.from(svg.querySelectorAll('text.wf-sm-value, text.wf-sm-name')).map(e => [e.textContent, e.getBoundingClientRect()]);
+    const gapOf = (b, l) => Math.max(l.left - b.right, b.left - l.right, l.top - b.bottom, b.top - l.bottom);
+    svg.querySelectorAll('text.wf-sm-gap-dash').forEach(d => { const b = d.getBoundingClientRect();
+      const near = labs.map(([t, l]) => [t, +gapOf(b, l).toFixed(3)]).sort((x, y) => x[1] - y[1])[0] || null;
+      out.dashes.push(near); });
+    svg.querySelectorAll('rect.wf-sm-gap').forEach(r => { const b = r.getBoundingClientRect();
+      const below = labs.filter(([t, l]) => l.left < b.right + 3 && b.left < l.right + 3 && l.top >= b.top && l.top - b.bottom < 3)
+        .map(([t, l]) => [t, +(l.top - b.bottom).toFixed(3)]);
+      out.boxes.push({h: +r.getAttribute('height'), below}); });
+  });
+  return out; }"""
+
+
+def y4(browser, g):
+    """Fix round 5 Y4 (review 5 item 3): named cases for the reviewer's surviving mutants of the blank-step marks.
+    R5M4: a blank step's dashed box with a value label just below it is TRIMMED (its bottom comes up 2 px clear of
+    the label, its top stays at the running level), never moved up whole: the two-panel currency data, Bars against
+    baseline 360x520 ("($831.2)K (partial)" under Online's Promos box). R5M2: a dash keeps a 1 px clearance from every
+    label: cases where, without it, the dash would stand 0.2 to 0.7 px from a label (Bars against baseline)."""
+    steps = [('Freight', None), ('Rates', 61250.25), ('Promos', None), ('Returns', -18400), ('Fees', 990.5)]
+    duo = [row(c, p, s, v) for p, s in (('Retail', -875000), ('Online', 2040000)) for c, v in steps]
+    fmt = {'formats': {'variance': '$#,0.00;($#,0.00)', 'startValue': '$#,0.00;($#,0.00)'}}
+    c = Case(browser, duo, sm(style='baselineBars'), size=(360, 520), extra=fmt)
+    try:
+        t = c.js(Y4_GAP_JS)
+    finally:
+        c.close()
+    full = max([b['h'] for b in t['boxes']] or [0])
+    trimmed = [b for b in t['boxes'] if b['below']]
+    g.check('R5M4 baselineBars 360x520: a box with a label just below is trimmed (shorter than an untouched box, at least 4 px, 2 px clear)',
+            len(t['boxes']) == 4 and len(trimmed) >= 1 and all(4 <= b['h'] < full and min(x[1] for x in b['below']) >= 2 - 0.01 for b in trimmed), t['boxes'])
+    tail = [row(c, p, s, v) for p, s, vs in (('North', 98000, (4100, -2500, None)), ('South', 101500, (-3900, 2200, None)))
+            for c, v in zip(('Price', 'Volume', 'Adj'), vs)]
+    brief = [row(c, p, s, v) for p, s in (('FY24', 1.25e6), ('FY25', 1.31e6)) for c, v in (('Price', 52000.5), ('Volume', -31000), ('Mix', 7000), ('Other', None))]
+    for name, rows, size in (('tail', tail, (422, 360)), ('tail', tail, (418, 520)), ('brief', brief, (278, 260)), ('brief', brief, (550, 260))):
+        c = Case(browser, rows, sm(style='baselineBars'), size=size)
+        try:
+            t = c.js(Y4_GAP_JS)
+        finally:
+            c.close()
+        near = [d for d in t['dashes'] if d and d[1] < 1]
+        g.check(f'R5M2 {name} baselineBars {size[0]}x{size[1]}: every drawn dash stands at least 1 px from every label', not near, t['dashes'])
+    # R5M1 (the vertical bridge's clearGapDashes call) has no named case: see tests/README.md, fix round 5, R5M1.
+
+
+Y5_BARS_JS = """() => ({compact: document.querySelectorAll('.wf-sm-panel.wf-sm-compact').length,
+  plots: document.querySelectorAll('svg.wf-sm-plot').length,
+  tallest: Math.max(0, ...Array.from(document.querySelectorAll('.wf-sm-bar')).map(e => e.getBoundingClientRect().height))})"""
+
+
+def y5(browser, g):
+    """Fix round 5 Y5 (found by review 5's two-panel currency data in the overlap sweep). Bars against baseline's 40 px
+    floor counted the plot, not the span left for its bars once the value-label room is taken: at 280x190 the shared
+    scale (openings -875K and 2.04M) drew a 50 px plot whose tallest bar was 11.3 px. A scale that cannot draw a 16 px
+    bar goes compact; one that can keeps its plot."""
+    steps = [('Freight', None), ('Rates', 61250.25), ('Promos', None), ('Returns', -18400), ('Fees', 990.5)]
+    rows = [row(c, p, s, v) for p, s in (('Retail', -875000), ('Online', 2040000)) for c, v in steps]
+    fmt = {'formats': {'variance': '$#,0.00;($#,0.00)', 'startValue': '$#,0.00;($#,0.00)'}}
+    for size in ((280, 190), (200, 190), (360, 230), (640, 360), (1024, 560)):
+        c = Case(browser, rows, sm(style='baselineBars'), size=size, extra=fmt)
+        try:
+            t = c.js(Y5_BARS_JS)
+        finally:
+            c.close()
+        g.check(f'baselineBars {size[0]}x{size[1]}: compact, or the tallest bar is at least 16 px', (t['compact'] > 0 and t['plots'] == 0) or (t['plots'] > 0 and t['tallest'] >= 16), t)
+        if size in ((640, 360), (1024, 560)):
+            g.check(f'baselineBars {size[0]}x{size[1]}: room for bars, so the plots are drawn', t['plots'] == 2 and t['compact'] == 0, t)
 
 
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
@@ -3794,7 +4024,12 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('W2 standards-mode names column', w2),
           ('W3 nothing half-drawn at the box edge', w3),
           ('W4 text fitting named cases', w4),
-          ('W6 tooltip numbers and the Other minimum', w6)]
+          ('W6 tooltip numbers and the Other minimum', w6),
+          ('Y1 tooltip as precise as the label', y1),
+          ('Y2 header sub-lines after the names gutter', y2),
+          ('Y3 scrolling grid uses its height', y3),
+          ('Y4 blank-step marks, review 5 mutants', y4),
+          ('Y5 baseline bars get their span', y5)]
 
 
 def main():

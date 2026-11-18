@@ -1,0 +1,902 @@
+{
+ "r5-duo-baseline": {
+  "rows": [
+   {
+    "panel": "Retail",
+    "category": "Freight",
+    "start": -875000,
+    "variance": null
+   },
+   {
+    "panel": "Retail",
+    "category": "Rates",
+    "start": -875000,
+    "variance": 61250.25
+   },
+   {
+    "panel": "Retail",
+    "category": "Promos",
+    "start": -875000,
+    "variance": null
+   },
+   {
+    "panel": "Retail",
+    "category": "Returns",
+    "start": -875000,
+    "variance": -18400
+   },
+   {
+    "panel": "Retail",
+    "category": "Fees",
+    "start": -875000,
+    "variance": 990.5
+   },
+   {
+    "panel": "Online",
+    "category": "Freight",
+    "start": 2040000,
+    "variance": null
+   },
+   {
+    "panel": "Online",
+    "category": "Rates",
+    "start": 2040000,
+    "variance": 61250.25
+   },
+   {
+    "panel": "Online",
+    "category": "Promos",
+    "start": 2040000,
+    "variance": null
+   },
+   {
+    "panel": "Online",
+    "category": "Returns",
+    "start": 2040000,
+    "variance": -18400
+   },
+   {
+    "panel": "Online",
+    "category": "Fees",
+    "start": 2040000,
+    "variance": 990.5
+   }
+  ],
+  "formats": {
+   "variance": "$#,0.00;($#,0.00)",
+   "startValue": "$#,0.00;($#,0.00)"
+  },
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "baselineBars"
+   }
+  }
+ },
+ "r5-duo-vertical": {
+  "rows": [
+   {
+    "panel": "Retail",
+    "category": "Freight",
+    "start": -875000,
+    "variance": null
+   },
+   {
+    "panel": "Retail",
+    "category": "Rates",
+    "start": -875000,
+    "variance": 61250.25
+   },
+   {
+    "panel": "Retail",
+    "category": "Promos",
+    "start": -875000,
+    "variance": null
+   },
+   {
+    "panel": "Retail",
+    "category": "Returns",
+    "start": -875000,
+    "variance": -18400
+   },
+   {
+    "panel": "Retail",
+    "category": "Fees",
+    "start": -875000,
+    "variance": 990.5
+   },
+   {
+    "panel": "Online",
+    "category": "Freight",
+    "start": 2040000,
+    "variance": null
+   },
+   {
+    "panel": "Online",
+    "category": "Rates",
+    "start": 2040000,
+    "variance": 61250.25
+   },
+   {
+    "panel": "Online",
+    "category": "Promos",
+    "start": 2040000,
+    "variance": null
+   },
+   {
+    "panel": "Online",
+    "category": "Returns",
+    "start": 2040000,
+    "variance": -18400
+   },
+   {
+    "panel": "Online",
+    "category": "Fees",
+    "start": 2040000,
+    "variance": 990.5
+   }
+  ],
+  "formats": {
+   "variance": "$#,0.00;($#,0.00)",
+   "startValue": "$#,0.00;($#,0.00)"
+  },
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "verticalBridge"
+   }
+  }
+ },
+ "r5-duo-horizontal": {
+  "rows": [
+   {
+    "panel": "Retail",
+    "category": "Freight",
+    "start": -875000,
+    "variance": null
+   },
+   {
+    "panel": "Retail",
+    "category": "Rates",
+    "start": -875000,
+    "variance": 61250.25
+   },
+   {
+    "panel": "Retail",
+    "category": "Promos",
+    "start": -875000,
+    "variance": null
+   },
+   {
+    "panel": "Retail",
+    "category": "Returns",
+    "start": -875000,
+    "variance": -18400
+   },
+   {
+    "panel": "Retail",
+    "category": "Fees",
+    "start": -875000,
+    "variance": 990.5
+   },
+   {
+    "panel": "Online",
+    "category": "Freight",
+    "start": 2040000,
+    "variance": null
+   },
+   {
+    "panel": "Online",
+    "category": "Rates",
+    "start": 2040000,
+    "variance": 61250.25
+   },
+   {
+    "panel": "Online",
+    "category": "Promos",
+    "start": 2040000,
+    "variance": null
+   },
+   {
+    "panel": "Online",
+    "category": "Returns",
+    "start": 2040000,
+    "variance": -18400
+   },
+   {
+    "panel": "Online",
+    "category": "Fees",
+    "start": 2040000,
+    "variance": 990.5
+   }
+  ],
+  "formats": {
+   "variance": "$#,0.00;($#,0.00)",
+   "startValue": "$#,0.00;($#,0.00)"
+  },
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "horizontalRanked"
+   }
+  }
+ },
+ "r5-stores12-baseline": {
+  "rows": [
+   {
+    "panel": "Shop 1",
+    "category": "Footfall",
+    "start": 4000,
+    "variance": 120
+   },
+   {
+    "panel": "Shop 1",
+    "category": "Basket",
+    "start": 4000,
+    "variance": -40
+   },
+   {
+    "panel": "Shop 1",
+    "category": "Shrink",
+    "start": 4000,
+    "variance": -7
+   },
+   {
+    "panel": "Shop 2",
+    "category": "Footfall",
+    "start": 4211,
+    "variance": 97
+   },
+   {
+    "panel": "Shop 2",
+    "category": "Basket",
+    "start": 4211,
+    "variance": -31
+   },
+   {
+    "panel": "Shop 2",
+    "category": "Shrink",
+    "start": 4211,
+    "variance": -8
+   },
+   {
+    "panel": "Shop 3",
+    "category": "Footfall",
+    "start": 4422,
+    "variance": 74
+   },
+   {
+    "panel": "Shop 3",
+    "category": "Basket",
+    "start": 4422,
+    "variance": -22
+   },
+   {
+    "panel": "Shop 3",
+    "category": "Shrink",
+    "start": 4422,
+    "variance": -9
+   },
+   {
+    "panel": "Shop 4",
+    "category": "Footfall",
+    "start": 4633,
+    "variance": 51
+   },
+   {
+    "panel": "Shop 4",
+    "category": "Basket",
+    "start": 4633,
+    "variance": -13
+   },
+   {
+    "panel": "Shop 4",
+    "category": "Shrink",
+    "start": 4633,
+    "variance": -10
+   },
+   {
+    "panel": "Shop 5",
+    "category": "Footfall",
+    "start": 4844,
+    "variance": 28
+   },
+   {
+    "panel": "Shop 5",
+    "category": "Basket",
+    "start": 4844,
+    "variance": -40
+   },
+   {
+    "panel": "Shop 5",
+    "category": "Shrink",
+    "start": 4844,
+    "variance": -11
+   },
+   {
+    "panel": "Shop 6",
+    "category": "Footfall",
+    "start": 5055,
+    "variance": 5
+   },
+   {
+    "panel": "Shop 6",
+    "category": "Basket",
+    "start": 5055,
+    "variance": -31
+   },
+   {
+    "panel": "Shop 6",
+    "category": "Shrink",
+    "start": 5055,
+    "variance": -12
+   },
+   {
+    "panel": "Shop 7",
+    "category": "Footfall",
+    "start": 5266,
+    "variance": -18
+   },
+   {
+    "panel": "Shop 7",
+    "category": "Basket",
+    "start": 5266,
+    "variance": -22
+   },
+   {
+    "panel": "Shop 7",
+    "category": "Shrink",
+    "start": 5266,
+    "variance": -13
+   },
+   {
+    "panel": "Shop 8",
+    "category": "Footfall",
+    "start": 5477,
+    "variance": -41
+   },
+   {
+    "panel": "Shop 8",
+    "category": "Basket",
+    "start": 5477,
+    "variance": -13
+   },
+   {
+    "panel": "Shop 8",
+    "category": "Shrink",
+    "start": 5477,
+    "variance": -14
+   },
+   {
+    "panel": "Shop 9",
+    "category": "Footfall",
+    "start": 5688,
+    "variance": -64
+   },
+   {
+    "panel": "Shop 9",
+    "category": "Basket",
+    "start": 5688,
+    "variance": -40
+   },
+   {
+    "panel": "Shop 9",
+    "category": "Shrink",
+    "start": 5688,
+    "variance": -15
+   },
+   {
+    "panel": "Shop 10",
+    "category": "Footfall",
+    "start": 5899,
+    "variance": -87
+   },
+   {
+    "panel": "Shop 10",
+    "category": "Basket",
+    "start": 5899,
+    "variance": -31
+   },
+   {
+    "panel": "Shop 10",
+    "category": "Shrink",
+    "start": 5899,
+    "variance": -16
+   },
+   {
+    "panel": "Shop 11",
+    "category": "Footfall",
+    "start": 6110,
+    "variance": -110
+   },
+   {
+    "panel": "Shop 11",
+    "category": "Basket",
+    "start": 6110,
+    "variance": -22
+   },
+   {
+    "panel": "Shop 11",
+    "category": "Shrink",
+    "start": 6110,
+    "variance": -17
+   },
+   {
+    "panel": "Shop 12",
+    "category": "Footfall",
+    "start": 6321,
+    "variance": -133
+   },
+   {
+    "panel": "Shop 12",
+    "category": "Basket",
+    "start": 6321,
+    "variance": -13
+   },
+   {
+    "panel": "Shop 12",
+    "category": "Shrink",
+    "start": 6321,
+    "variance": -18
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "baselineBars"
+   }
+  }
+ },
+ "r5-stores12-vertical": {
+  "rows": [
+   {
+    "panel": "Shop 1",
+    "category": "Footfall",
+    "start": 4000,
+    "variance": 120
+   },
+   {
+    "panel": "Shop 1",
+    "category": "Basket",
+    "start": 4000,
+    "variance": -40
+   },
+   {
+    "panel": "Shop 1",
+    "category": "Shrink",
+    "start": 4000,
+    "variance": -7
+   },
+   {
+    "panel": "Shop 2",
+    "category": "Footfall",
+    "start": 4211,
+    "variance": 97
+   },
+   {
+    "panel": "Shop 2",
+    "category": "Basket",
+    "start": 4211,
+    "variance": -31
+   },
+   {
+    "panel": "Shop 2",
+    "category": "Shrink",
+    "start": 4211,
+    "variance": -8
+   },
+   {
+    "panel": "Shop 3",
+    "category": "Footfall",
+    "start": 4422,
+    "variance": 74
+   },
+   {
+    "panel": "Shop 3",
+    "category": "Basket",
+    "start": 4422,
+    "variance": -22
+   },
+   {
+    "panel": "Shop 3",
+    "category": "Shrink",
+    "start": 4422,
+    "variance": -9
+   },
+   {
+    "panel": "Shop 4",
+    "category": "Footfall",
+    "start": 4633,
+    "variance": 51
+   },
+   {
+    "panel": "Shop 4",
+    "category": "Basket",
+    "start": 4633,
+    "variance": -13
+   },
+   {
+    "panel": "Shop 4",
+    "category": "Shrink",
+    "start": 4633,
+    "variance": -10
+   },
+   {
+    "panel": "Shop 5",
+    "category": "Footfall",
+    "start": 4844,
+    "variance": 28
+   },
+   {
+    "panel": "Shop 5",
+    "category": "Basket",
+    "start": 4844,
+    "variance": -40
+   },
+   {
+    "panel": "Shop 5",
+    "category": "Shrink",
+    "start": 4844,
+    "variance": -11
+   },
+   {
+    "panel": "Shop 6",
+    "category": "Footfall",
+    "start": 5055,
+    "variance": 5
+   },
+   {
+    "panel": "Shop 6",
+    "category": "Basket",
+    "start": 5055,
+    "variance": -31
+   },
+   {
+    "panel": "Shop 6",
+    "category": "Shrink",
+    "start": 5055,
+    "variance": -12
+   },
+   {
+    "panel": "Shop 7",
+    "category": "Footfall",
+    "start": 5266,
+    "variance": -18
+   },
+   {
+    "panel": "Shop 7",
+    "category": "Basket",
+    "start": 5266,
+    "variance": -22
+   },
+   {
+    "panel": "Shop 7",
+    "category": "Shrink",
+    "start": 5266,
+    "variance": -13
+   },
+   {
+    "panel": "Shop 8",
+    "category": "Footfall",
+    "start": 5477,
+    "variance": -41
+   },
+   {
+    "panel": "Shop 8",
+    "category": "Basket",
+    "start": 5477,
+    "variance": -13
+   },
+   {
+    "panel": "Shop 8",
+    "category": "Shrink",
+    "start": 5477,
+    "variance": -14
+   },
+   {
+    "panel": "Shop 9",
+    "category": "Footfall",
+    "start": 5688,
+    "variance": -64
+   },
+   {
+    "panel": "Shop 9",
+    "category": "Basket",
+    "start": 5688,
+    "variance": -40
+   },
+   {
+    "panel": "Shop 9",
+    "category": "Shrink",
+    "start": 5688,
+    "variance": -15
+   },
+   {
+    "panel": "Shop 10",
+    "category": "Footfall",
+    "start": 5899,
+    "variance": -87
+   },
+   {
+    "panel": "Shop 10",
+    "category": "Basket",
+    "start": 5899,
+    "variance": -31
+   },
+   {
+    "panel": "Shop 10",
+    "category": "Shrink",
+    "start": 5899,
+    "variance": -16
+   },
+   {
+    "panel": "Shop 11",
+    "category": "Footfall",
+    "start": 6110,
+    "variance": -110
+   },
+   {
+    "panel": "Shop 11",
+    "category": "Basket",
+    "start": 6110,
+    "variance": -22
+   },
+   {
+    "panel": "Shop 11",
+    "category": "Shrink",
+    "start": 6110,
+    "variance": -17
+   },
+   {
+    "panel": "Shop 12",
+    "category": "Footfall",
+    "start": 6321,
+    "variance": -133
+   },
+   {
+    "panel": "Shop 12",
+    "category": "Basket",
+    "start": 6321,
+    "variance": -13
+   },
+   {
+    "panel": "Shop 12",
+    "category": "Shrink",
+    "start": 6321,
+    "variance": -18
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "verticalBridge"
+   }
+  }
+ },
+ "r5-stores12-horizontal": {
+  "rows": [
+   {
+    "panel": "Shop 1",
+    "category": "Footfall",
+    "start": 4000,
+    "variance": 120
+   },
+   {
+    "panel": "Shop 1",
+    "category": "Basket",
+    "start": 4000,
+    "variance": -40
+   },
+   {
+    "panel": "Shop 1",
+    "category": "Shrink",
+    "start": 4000,
+    "variance": -7
+   },
+   {
+    "panel": "Shop 2",
+    "category": "Footfall",
+    "start": 4211,
+    "variance": 97
+   },
+   {
+    "panel": "Shop 2",
+    "category": "Basket",
+    "start": 4211,
+    "variance": -31
+   },
+   {
+    "panel": "Shop 2",
+    "category": "Shrink",
+    "start": 4211,
+    "variance": -8
+   },
+   {
+    "panel": "Shop 3",
+    "category": "Footfall",
+    "start": 4422,
+    "variance": 74
+   },
+   {
+    "panel": "Shop 3",
+    "category": "Basket",
+    "start": 4422,
+    "variance": -22
+   },
+   {
+    "panel": "Shop 3",
+    "category": "Shrink",
+    "start": 4422,
+    "variance": -9
+   },
+   {
+    "panel": "Shop 4",
+    "category": "Footfall",
+    "start": 4633,
+    "variance": 51
+   },
+   {
+    "panel": "Shop 4",
+    "category": "Basket",
+    "start": 4633,
+    "variance": -13
+   },
+   {
+    "panel": "Shop 4",
+    "category": "Shrink",
+    "start": 4633,
+    "variance": -10
+   },
+   {
+    "panel": "Shop 5",
+    "category": "Footfall",
+    "start": 4844,
+    "variance": 28
+   },
+   {
+    "panel": "Shop 5",
+    "category": "Basket",
+    "start": 4844,
+    "variance": -40
+   },
+   {
+    "panel": "Shop 5",
+    "category": "Shrink",
+    "start": 4844,
+    "variance": -11
+   },
+   {
+    "panel": "Shop 6",
+    "category": "Footfall",
+    "start": 5055,
+    "variance": 5
+   },
+   {
+    "panel": "Shop 6",
+    "category": "Basket",
+    "start": 5055,
+    "variance": -31
+   },
+   {
+    "panel": "Shop 6",
+    "category": "Shrink",
+    "start": 5055,
+    "variance": -12
+   },
+   {
+    "panel": "Shop 7",
+    "category": "Footfall",
+    "start": 5266,
+    "variance": -18
+   },
+   {
+    "panel": "Shop 7",
+    "category": "Basket",
+    "start": 5266,
+    "variance": -22
+   },
+   {
+    "panel": "Shop 7",
+    "category": "Shrink",
+    "start": 5266,
+    "variance": -13
+   },
+   {
+    "panel": "Shop 8",
+    "category": "Footfall",
+    "start": 5477,
+    "variance": -41
+   },
+   {
+    "panel": "Shop 8",
+    "category": "Basket",
+    "start": 5477,
+    "variance": -13
+   },
+   {
+    "panel": "Shop 8",
+    "category": "Shrink",
+    "start": 5477,
+    "variance": -14
+   },
+   {
+    "panel": "Shop 9",
+    "category": "Footfall",
+    "start": 5688,
+    "variance": -64
+   },
+   {
+    "panel": "Shop 9",
+    "category": "Basket",
+    "start": 5688,
+    "variance": -40
+   },
+   {
+    "panel": "Shop 9",
+    "category": "Shrink",
+    "start": 5688,
+    "variance": -15
+   },
+   {
+    "panel": "Shop 10",
+    "category": "Footfall",
+    "start": 5899,
+    "variance": -87
+   },
+   {
+    "panel": "Shop 10",
+    "category": "Basket",
+    "start": 5899,
+    "variance": -31
+   },
+   {
+    "panel": "Shop 10",
+    "category": "Shrink",
+    "start": 5899,
+    "variance": -16
+   },
+   {
+    "panel": "Shop 11",
+    "category": "Footfall",
+    "start": 6110,
+    "variance": -110
+   },
+   {
+    "panel": "Shop 11",
+    "category": "Basket",
+    "start": 6110,
+    "variance": -22
+   },
+   {
+    "panel": "Shop 11",
+    "category": "Shrink",
+    "start": 6110,
+    "variance": -17
+   },
+   {
+    "panel": "Shop 12",
+    "category": "Footfall",
+    "start": 6321,
+    "variance": -133
+   },
+   {
+    "panel": "Shop 12",
+    "category": "Basket",
+    "start": 6321,
+    "variance": -13
+   },
+   {
+    "panel": "Shop 12",
+    "category": "Shrink",
+    "start": 6321,
+    "variance": -18
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "horizontalRanked"
+   }
+  }
+ }
+}

@@ -41,6 +41,8 @@ ROUND7 = json.loads((Path(__file__).resolve().parent / 'fixtures_sm_round7.json'
 FIX4 = json.loads((Path(__file__).resolve().parent / 'fixtures_sm_fix4.json').read_text())
 FIX4_SIZES = [(200, 150), (300, 200), (360, 520), (480, 260), (640, 360), (1024, 560), (1280, 720)]
 FIX4_SWEEP = [(w, h) for w in range(200, 681, 80) for h in range(150, 391, 40)]
+# Fix round 5: review 5's fixtures (tests/fixtures_sm_fix5.json) at the same sizes.
+FIX5 = json.loads((Path(__file__).resolve().parent / 'fixtures_sm_fix5.json').read_text())
 # Fix round 2 ruling: Small multiples on with no Panel field draws the SINGLE chart, exactly as with the toggle off.
 # These fixtures are held to that (fix round 3): no .wf-sm layer, a drawn single chart, and the host's innerHTML and
 # the screenshot byte-identical to the same fixture rendered with smallMultiples.enabled = false.
@@ -123,13 +125,16 @@ JS = r"""(MIN_PLOT_H) => {
     const minPitch = isC ? Math.max(Math.ceil(axis * 1.3) + 2, Math.floor(MIN_PLOT_H / cRows)) : MIN_PLOT_H;
     const tall = scroller.scrollHeight > scroller.clientHeight + 0.5;
     let atMin = hits.length > 0 && Math.min(...hits) <= minPitch + 0.5;
-    if (!isC && tall && hits.length && !atMin) {
+    if (tall && hits.length && !atMin) {
       // A/B: a scrolling grid fills its box with whole rows, so its plots may exceed the minimum. It was still meant
       // to scroll only if every row at the minimum plot height (plus the gaps) is taller than the box plus the cue.
+      // Fix round 5 (review 5 item 4): C's scrolling rows share the box too, so C is held to the same test, each row
+      // at its minimum pitch (its plot is its step rows: rows x pitch).
       const rows = new Map();
       plots.forEach(s => { const pnl = s.closest('.wf-sm-panel'), r = pnl.getBoundingClientRect(), k = Math.round(r.top + scroller.scrollTop);
-        const hit = +s.querySelector('.wf-sm-hit').getAttribute('height');
-        rows.set(k, Math.max(rows.get(k) || 0, r.height - hit + MIN_PLOT_H)); });
+        const plotH = isC ? +s.getAttribute('height') : +s.querySelector('.wf-sm-hit').getAttribute('height');
+        const minH = isC ? s.querySelectorAll('.wf-sm-hit').length * minPitch : MIN_PLOT_H;
+        rows.set(k, Math.max(rows.get(k) || 0, r.height - plotH + minH)); });
       const tops = Array.from(rows.keys()).sort((x, y) => x - y);
       const gap = parseFloat(getComputedStyle(scroller.querySelector('.wf-sm-grid')).rowGap) || 0;
       const need = Array.from(rows.values()).reduce((t, h) => t + h, 0) + gap * (tops.length - 1);
@@ -308,6 +313,20 @@ JS = r"""(MIN_PLOT_H) => {
     }
   }
   if (half) problems.push('W3 ' + half + ' text fragment(s) half-drawn by a clipping box, e.g. ' + halfEg);
+  // Fix round 5 (Y3, review 5 item 4): a grid that scrolls by whole rows leaves no band of more than half a row pitch
+  // unused under its last element (12 stores at 480x260 Horizontal: one 108 px row in a 112 px box, 96 px empty under
+  // the key). Measured from the root's content box (inside its padding) to the lowest child's margin box. A row
+  // taller than its box (the compact floor) is exempt: no state shows less; so is a compact grid (headers only: no
+  // plot to give the room to, and a header row is never stretched).
+  if (scroller && scroller.classList.contains('wf-sm-snap') && !scroller.querySelector('.wf-sm-compact')) {
+    const cs = getComputedStyle(root);
+    const contentBottom = card.bottom - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth);
+    const lowest = Math.max(...Array.from(root.children).map(e => e.getBoundingClientRect().bottom + parseFloat(getComputedStyle(e).marginBottom)));
+    const first = scroller.querySelector('.wf-sm-panel');
+    const ph = first ? first.getBoundingClientRect().height : 0;
+    const unused = contentBottom - lowest;
+    if (ph > 0 && ph <= scroller.clientHeight + 0.5 && unused > (ph + 12) / 2 + 0.5) problems.push('Y3 scrolling grid leaves ' + Math.round(unused) + ' px unused under it (row pitch ' + Math.round(ph + 12) + ')');
+  }
   const rc = VW.instances.host.receipts;
   if (rc.started !== rc.finished + rc.failed.length) problems.push('terminal events ' + rc.started + ' started, ' + rc.finished + ' finished, ' + rc.failed.length + ' failed');
   if (rc.failed.length) problems.push('renderingFailed ' + JSON.stringify(rc.failed).slice(0, 120));
@@ -381,6 +400,14 @@ def main():
                 fixtures[fx] = FIX4[fx]
                 cases += [(f'{fx}__{th}__{w}x{h}', fx, th, (w, h)) for th in ('light', 'dark', 'hc') for w, h in FIX4_SIZES]
                 if fx.startswith('r4-two-'):
+                    cases += [(f'{fx}__light__sweep{w}x{h}', fx, 'light', (w, h)) for w, h in FIX4_SWEEP if (w, h) not in FIX4_SIZES]
+            # Fix round 5: review 5's two-panel currency data (item 2: the Horizontal sub-lines at 360x520 overlapped once
+            # the shared-names gutter narrowed the panels) and its 12-store data (item 4: the band under a scrolling
+            # grid), three styles, review 4's sizes in every theme, plus the same light sweep for the two-panel data.
+            for fx in FIX5:
+                fixtures[fx] = FIX5[fx]
+                cases += [(f'{fx}__{th}__{w}x{h}', fx, th, (w, h)) for th in ('light', 'dark', 'hc') for w, h in FIX4_SIZES]
+                if fx.startswith('r5-duo-'):
                     cases += [(f'{fx}__light__sweep{w}x{h}', fx, 'light', (w, h)) for w, h in FIX4_SWEEP if (w, h) not in FIX4_SIZES]
             for name, fx, theme, size in cases:
                 if only and not any(o in name for o in only):

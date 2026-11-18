@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (one hundred and fourteen) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (one hundred and twenty-two run; S68, S116 and S118 kept as comments, not run) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once (a HARNESS ERROR, counted), or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -302,7 +302,40 @@ run S111-hint-not-marked-as-a-hint W4 src/visual.ts \
   '                hintNotices.push(hint);' '                void hint;'
 # Review 4 item 6: tooltip numbers as the single chart prints them; Sum into Other keeps at least 2
 run S112-tooltip-uses-header-precision W6 src/visual.ts \
-  'const body = asSingle ? this.smFmt(v, this.currentDisplayUnits, this.currentDecimalPlaces) : this.smFormat(v);' 'const body = this.smFormat(v);'
+  'const body = asSingle ? this.smTipBody(v) : this.smFormat(v);' 'const body = this.smFormat(v);'
+# Fix round 5 (review 5 item 3): the reviewer's surviving mutants R5M1 to R5M5, with their exact anchors.
+# S116 (R5M1, the vertical bridge's clearGapDashes call dropped) is NOT RUN as an equivalent mutant: a vertical bridge's
+# dash sits inside its own step slot above the box, and no label reaches it: 0 of 4,200 vertical cases differ from
+# the clean bundle in the fix-round-5 sweep, and 0 dashes meet a label in 3 targeted searches (README, fix round 5).
+# The call is kept as a guard. Kept here, not run.
+# run S116-vertical-dash-not-cleared Y4 src/multiplesRenderers.ts \
+#   $'        drawNames(svg, items.map(b => rot ? [b.label] : nameParts(b.label, step, nameLines, ctx)), items.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, items.map(b => b.label), rot);\n    }\n    clearGapDashes(svg);' \
+#   $'        drawNames(svg, items.map(b => rot ? [b.label] : nameParts(b.label, step, nameLines, ctx)), items.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, items.map(b => b.label), rot);\n    }'
+run S117-dash-clearance-negative Y4 src/multiplesRenderers.ts \
+  'const meets = labels.some(l => b.left < l.right + 1 && l.left < b.right + 1 && b.top < l.bottom + 1 && l.top < b.bottom + 1);' 'const meets = labels.some(l => b.left < l.right - 1 && l.left < b.right - 1 && b.top < l.bottom - 1 && l.top < b.bottom - 1);'
+# S118 (R5M3, the box-edge snap loop limited to one pass) is NOT RUN: no case found where a second pass moves the edge.
+# A second pass matters only when a text line later in DOM order starts inside an earlier line and ends below it
+# (side-by-side columns whose lines are offset by less than a line height). Differential sweeps, clean vs R5M3,
+# scroller box compared: 0 of 29,559 cases differ, at least 2,523 of them inside the no-whole-row branch (README, fix round 5).
+# Kept here, not run.
+# run S118-snap-loop-one-pass Y3 src/multiplesRenderers.ts \
+#   $'            for (let moved = true; moved;) {\n                moved = false;' $'            for (let moved = true, once = true; moved && once; once = false) {\n                moved = false;'
+run S119-gap-box-moved-not-trimmed Y4 src/multiplesRenderers.ts \
+  'if (h - cut >= 4) rect.setAttribute("height", String(h - cut)); else rect.setAttribute("y", String(y - cut));' 'if (h - cut >= 4000) rect.setAttribute("height", String(h - cut)); else rect.setAttribute("y", String(y - cut));'
+# Fix round 5 items 2 and 4, and the sliver floor found by the new overlap fixture
+run S122-sub-lines-measured-before-the-gutter Y2 src/multiplesRenderers.ts \
+  'f.family) <= subPanelW);' 'f.family) <= grid.panelWidth);'
+run S123-scrolling-horizontal-keeps-min-pitch Y3 src/multiplesRenderers.ts \
+  '    const rowH = grid.scrolls && style === "horizontalRanked"' '    const rowH = false && style === "horizontalRanked"'
+run S124-unplanned-horizontal-scroll Y3 src/multiplesRenderers.ts \
+  'if (style === "horizontalRanked" && !grid.scrolls && grid.rows * (rowChrome + cRows * rowH0)' 'if (false && !grid.scrolls && grid.rows * (rowChrome + cRows * rowH0)'
+run S125-baseline-sliver-bars-kept Y5 src/multiplesRenderers.ts \
+  '(grid.plotHeight < MIN_BASELINE_PLOT_H || slivers)) || minRowH > availH;' '(grid.plotHeight < MIN_BASELINE_PLOT_H || (false && slivers))) || minRowH > availH;'
+# Fix round 5 (review 5): R5M5, and item 1's own catch (a tooltip coarser than the label, as 305b0a9 printed it)
+run S120-zero-change-signed Y1 src/visual.ts \
+  'const s = (signed && v > 0 ? "+" : "") + body;' 'const s = (signed && v >= 0 ? "+" : "") + body;'
+run S121-tooltip-at-the-configured-places Y1 src/visual.ts \
+  'const body = asSingle ? this.smTipBody(v) : this.smFormat(v);' 'const body = asSingle ? this.smFmt(v, this.currentDisplayUnits, this.currentDecimalPlaces) : this.smFormat(v);'
 run S113-sum-other-max-panels-not-clamped W6 src/multiples.ts \
   'maxPanels: overflow === "sumOther" ? Math.max(2, maxPanels) : maxPanels,' 'maxPanels,'
 run S114-pane-omits-the-other-minimum W6 src/settings.ts \
