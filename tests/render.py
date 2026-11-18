@@ -20,6 +20,9 @@ from playwright.sync_api import sync_playwright
 HERE = Path(__file__).resolve().parent
 OUT_ROOT = Path(os.environ.get('VW_OUT', '/tmp/vw-multiples-harness'))
 CHROME = os.environ.get('VW_CHROME', '/usr/bin/google-chrome')
+# Document mode of the harness page (fix round 4): 'standards' writes <!doctype html> first (Power BI hosts a visual in
+# a standards-mode iframe); 'quirks' omits it (every round before fix round 4). VW_DOCMODE overrides the default.
+DOCMODE = os.environ.get('VW_DOCMODE', 'quirks')
 
 VIEWPORTS = {'narrow': (360, 520), 'wide': (1024, 560)}
 THEMES = {
@@ -64,12 +67,15 @@ def load_fixtures(name='fixtures.json'):
     return json.loads((HERE / name).read_text())
 
 
-def make_page(browser, width, height, bundle):
+def make_page(browser, width, height, bundle, docmode=None):
     context = browser.new_context(viewport={'width': width, 'height': height}, device_scale_factor=1, reduced_motion='reduce')
     page = context.new_page()
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    page.set_content('<html><head></head><body style="margin:0"></body></html>')
+    mode = docmode or DOCMODE
+    if mode not in ('standards', 'quirks'):
+        raise ValueError(f'VW_DOCMODE must be standards or quirks, not {mode!r}')
+    page.set_content(('<!doctype html>' if mode == 'standards' else '') + '<html><head></head><body style="margin:0"></body></html>')
     page.add_script_tag(path=str(bundle))
     page.add_script_tag(path=str(HERE / 'host.js'))
     page.add_script_tag(path=str(HERE / 'normalize.js'))

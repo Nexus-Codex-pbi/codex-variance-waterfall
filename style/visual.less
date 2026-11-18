@@ -213,6 +213,13 @@
         overflow: visible;
     }
 
+    // Fix round 4: the Horizontal grid's shared names column is an inline svg; in a standards-mode document (Power BI's
+    // iframe) an inline svg sits on the text baseline and its cell grew a 4 px gap under it (names 209 px, grid 205 px),
+    // so the grid scrolled and cut its last row. Block, like .wf-sm-plot.
+    .wf-sm-names svg {
+        display: block;
+    }
+
     .wf-sm-mark {
         cursor: pointer;
         outline: none;

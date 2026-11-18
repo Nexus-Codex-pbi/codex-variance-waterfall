@@ -51,13 +51,13 @@ def jskey(k):
 
 
 class Case:
-    def __init__(self, browser, rows, objects, theme='light', size=WIDE, extra=None):
+    def __init__(self, browser, rows, objects, theme='light', size=WIDE, extra=None, docmode=None):
         width, height = size
         fixture = {'rows': rows, 'objects': objects}
         fixture.update({k: v for k, v in (extra or {}).items() if k in render.PASSTHROUGH})
         self.config = render.mount_config(fixture, theme, width, height, None,
                                           {k: v for k, v in (extra or {}).items() if k not in render.PASSTHROUGH})
-        self.ctx, self.page, self.errors = render.make_page(browser, width, height, render.OUT_ROOT / 'bundle' / 'visual.js')
+        self.ctx, self.page, self.errors = render.make_page(browser, width, height, render.OUT_ROOT / 'bundle' / 'visual.js', docmode)
         self.page.evaluate('c => VW.mountVisual(c)', self.config)
         self.page.evaluate('VW.settle()')
 
@@ -3524,6 +3524,33 @@ def w1(browser, g):
                 c.close()
 
 
+W2_JS = """() => ({ mode: document.compatMode, names: Array.from(document.querySelectorAll('.wf-sm-names')).map(e =>
+  [e.getBoundingClientRect().height, e.querySelector('svg').getBoundingClientRect().height]) })"""
+
+
+def w2(browser, g):
+    """Fix round 4 W2 (review 4 F2): in a standards-mode document (Power BI's iframe) the Horizontal grid's shared
+    names column (an inline svg in div.wf-sm-names) took a text-baseline gap under the svg (names 209 px against a
+    205 px grid at 480x260), so the grid scrolled and cut its Actual row. In both document modes the names cell is
+    exactly its svg's height and nothing is half-drawn or cut by the box."""
+    cases = [('r4-two-horizontal', fx4('r4-two-horizontal')), ('r4-stores12-horizontal', fx4('r4-stores12-horizontal')),
+             ('sm-horizontal', fx('sm-horizontal')[:2])]
+    for docmode, compat in (('quirks', 'BackCompat'), ('standards', 'CSS1Compat')):
+        for name, (rows, objects) in cases:
+            for size in ((480, 260), (640, 360), (1024, 560)):
+                c = Case(browser, rows, objects, size=size, docmode=docmode)
+                try:
+                    t = c.js(W2_JS)
+                    out = c.js(LAYOUT_JS, MIN_PLOT_H)
+                finally:
+                    c.close()
+                label = f'{docmode} {name} {size[0]}x{size[1]}'
+                g.check(f'{label}: the page is in {docmode} mode', t['mode'] == compat, t['mode'])
+                g.check(f'{label}: the shared names cell is the height of its svg', all(a <= b + 0.5 for a, b in t['names']), t['names'])
+                mine = [x for x in out['problems'] if x.split()[0] in ('W3', 'N1', 'E2', 'N9', 'G0')]
+                g.check(f'{label}: no row cut or half-drawn', not mine, mine[:3])
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -3565,7 +3592,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('L1 compact rows fit their box', l1),
           ('L2 a lone panel uses the height', l2),
           ('PA1 padding from inside the strokes', pa1),
-          ('W1 blank-step dash meets no label', w1)]
+          ('W1 blank-step dash meets no label', w1),
+          ('W2 standards-mode names column', w2)]
 
 
 def main():
