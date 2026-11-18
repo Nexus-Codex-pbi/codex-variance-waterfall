@@ -21,8 +21,9 @@ HERE = Path(__file__).resolve().parent
 OUT_ROOT = Path(os.environ.get('VW_OUT', '/tmp/vw-multiples-harness'))
 CHROME = os.environ.get('VW_CHROME', '/usr/bin/google-chrome')
 # Document mode of the harness page (fix round 4): 'standards' writes <!doctype html> first (Power BI hosts a visual in
-# a standards-mode iframe); 'quirks' omits it (every round before fix round 4). VW_DOCMODE overrides the default.
-DOCMODE = os.environ.get('VW_DOCMODE', 'quirks')
+# a standards-mode iframe), the default since every suite was run once in each mode with identical results; 'quirks'
+# omits it (every round before fix round 4). VW_DOCMODE overrides the default.
+DOCMODE = os.environ.get('VW_DOCMODE', 'standards')
 
 VIEWPORTS = {'narrow': (360, 520), 'wide': (1024, 560)}
 THEMES = {
