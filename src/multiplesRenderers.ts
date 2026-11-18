@@ -562,7 +562,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // The grid is attempted whole while every row fits at the minimum plot height. Below that it scrolls by whole
     // panel rows (see the end of this function), so a row must read alone: aligned names go on every row.
     const namesAllRows = style !== "horizontalRanked" && namesFit && aligned && grid.scrolls;
-    const cueTaken = grid.scrolls;
+    let cueTaken = grid.scrolls;
     if (cueTaken) availH = Math.max(1, availH - (subLineH + 4));
     if (namesAllRows) {
         grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, maxPlotH, rowChrome + namesH);
@@ -581,7 +581,21 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const cRows = Math.max(1, ...panels.map(pm => bridgeOf(pm).length));
     const cFree = Math.floor((availH - GAP * (grid.rows - 1)) / grid.rows) - rowChrome;
     const cRoom = grid.scrolls ? Math.min(Math.max(grid.plotHeight, cFree), availH - rowChrome) : Math.max(grid.plotHeight, cFree);
-    const rowH = Math.max(Math.ceil(f.axisSize * 1.3) + 2, Math.min(maxRowH, Math.floor(cRoom / cRows)));
+    const rowH0 = Math.max(Math.ceil(f.axisSize * 1.3) + 2, Math.min(maxRowH, Math.floor(cRoom / cRows)));
+    // Fix round 5 (review 5 item 4): a scrolling Horizontal grid kept the minimum pitch, so its box held one 108 px
+    // row and left 96 px empty under the cue (12 stores at 480 x 260). As Bars against baseline and Vertical bridge
+    // do above, it shows as many whole rows as fit at that pitch and shares the room among them, up to maxRowH.
+    // A grid whose rows fit at the minimum plot height but not at C's minimum pitch (one text line per step: two
+    // panels of 7 steps at 200 x 350) scrolled without being planned to: it now takes the cue line and shares too.
+    if (style === "horizontalRanked" && !grid.scrolls && grid.rows * (rowChrome + cRows * rowH0) + GAP * (grid.rows - 1) > availH) {
+        cueTaken = true;
+        availH = Math.max(1, availH - (subLineH + 4));
+        grid = Object.assign({}, grid, { scrolls: true });
+    }
+    const cShown = grid.scrolls ? Math.max(1, Math.min(grid.rows, Math.floor((availH + GAP) / (rowChrome + cRows * rowH0 + GAP)))) : 0;
+    const rowH = grid.scrolls && style === "horizontalRanked"
+        ? Math.max(rowH0, Math.min(maxRowH, Math.floor((Math.floor((availH - GAP * (cShown - 1)) / cShown) - rowChrome) / cRows)))
+        : rowH0;
     // A grid goes compact (every panel keeps its header: name, net, opening -> closing, and its footer; no plot,
     // no names; the key says why) when Bars against baseline is too short to read its levels, or when a card is
     // too short to show even one row whole at the scrolling minimum (a row taller than its box is never seen whole).
