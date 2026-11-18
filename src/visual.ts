@@ -2421,11 +2421,33 @@ export class Visual implements IVisual {
      *  (a subnormal reads "+0" on the canvas); then the real value. `asSingle` (the tooltip and the marks'
      *  accessible names, fix round 4) formats as the single chart's tooltip does, with the configured units and
      *  places: the headers' raised Auto precision ("1.2K -> 1.3K", so two endpoints never read alike) printed
-     *  "1.00K" in a tooltip where the single chart prints "1K". */
+     *  "1.00K" in a tooltip where the single chart prints "1K". Fix round 5 (review 5 item 1): formatting at the
+     *  configured places made a tooltip coarser than the mark's own label ("1K" beside a label reading "1.02K"), so
+     *  `asSingle` keeps the grid's precision and strips only the trailing zero decimals the raise added ("1.00K" ->
+     *  "1K", "1.02K" stays), never below the configured places. */
     private smTipNumber(v: number, signed: boolean, asSingle = false): string {
-        const body = asSingle ? this.smFmt(v, this.currentDisplayUnits, this.currentDecimalPlaces) : this.smFormat(v);
+        const body = asSingle ? this.smTipBody(v) : this.smFormat(v);
         const s = (signed && v > 0 ? "+" : "") + body;
         return v !== 0 && !/[1-9]/.test(s) ? (signed && v > 0 ? "+" : "") + String(v) : s;
+    }
+
+    /** The grid's number (smFormat) with the zero decimals beyond the configured places removed. Equal to the
+     *  configured format when the grid did not raise its precision, so the single chart's reading is kept there. */
+    private smTipBody(v: number): string {
+        const grid = this.smFormat(v);
+        const single = this.smFmt(v, this.currentDisplayUnits, this.currentDecimalPlaces);
+        if (grid === single) return single;
+        const sep = (1.5).toLocaleString(this.hostLocale || undefined).replace(/[0-9]/g, "").charAt(0) || ".";
+        const keep = this.currentDecimalPlaces;
+        let done = false;
+        return grid.replace(/[0-9]+/g, (digits, at: number) => {
+            // The first digit run after the decimal separator is the fraction; trim its trailing zeros.
+            if (done || at === 0 || grid.charAt(at - 1) !== sep || !/[0-9]/.test(grid.charAt(at - 2))) return digits;
+            done = true;
+            let k = digits.length;
+            while (k > keep && digits.charAt(k - 1) === "0") k--;
+            return digits.slice(0, k);
+        }).replace(new RegExp(`(\\d)${sep.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\d)`), "$1");
     }
 
     private smTooltipItems(d: SmMarkDatum): VisualTooltipDataItem[] {
