@@ -954,6 +954,26 @@ function drawGapMark(ctx: SmRenderContext, g: G, orient: "v" | "h", level: numbe
  *  the plot is drawn; the step keeps its hollow mark, its tooltip and its accessible name. */
 function clearGapDashes(svg: Svg): void {
     const node = svg.node() as SVGSVGElement;
+    // A blank step's dashed box that meets or touches a value label gives way: the label keeps its place (one label
+    // mode per grid) and the box's edge toward the label moves 2 px clear of it (its stroke included), keeping at
+    // least 4 px of box at the running level, else the whole box moves past the label (fix round 4: Bars against
+    // baseline's closing label, pinned to the panel edge, ran across the box at 300x200 and butted it at 640x360).
+    const values = Array.from(node.querySelectorAll<SVGTextElement>("text.wf-sm-value")).map(e => e.getBoundingClientRect());
+    node.querySelectorAll<SVGRectElement>("rect.wf-sm-gap").forEach(rect => {
+        for (const l of values) {
+            const r = rect.getBoundingClientRect();
+            if (!(l.left <= r.right + 1 && r.left <= l.right + 1 && l.top <= r.bottom + 1 && r.top <= l.bottom + 1)) continue;
+            const y = Number(rect.getAttribute("y")), h = Number(rect.getAttribute("height"));
+            if ((l.top + l.bottom) / 2 < (r.top + r.bottom) / 2) {
+                const cut = l.bottom + 2 - r.top;   // the label is above: the box's top comes down (trimmed, else moved)
+                rect.setAttribute("y", String(y + cut));
+                if (h - cut >= 4) rect.setAttribute("height", String(h - cut));
+            } else {
+                const cut = r.bottom - (l.top - 2);   // below: the box's bottom comes up (trimmed, else moved)
+                if (h - cut >= 4) rect.setAttribute("height", String(h - cut)); else rect.setAttribute("y", String(y - cut));
+            }
+        }
+    });
     // Client boxes (one frame for every text, turned names included); a 1 px clearance so the dash never touches.
     const labels = Array.from(node.querySelectorAll<SVGTextElement>("text.wf-sm-value, text.wf-sm-name")).map(e => e.getBoundingClientRect());
     node.querySelectorAll<SVGTextElement>("text.wf-sm-gap-dash").forEach(d => {

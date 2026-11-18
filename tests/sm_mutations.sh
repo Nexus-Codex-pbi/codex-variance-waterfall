@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (one hundred and thirteen) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (one hundred and fourteen) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once (a HARNESS ERROR, counted), or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -281,6 +281,8 @@ run S102-padded-omitted-notice-not-fitted P7 src/visual.ts \
 # Fix round 4 (review 4): each item's catch.
 run S103-blank-dash-kept-under-a-label W1 src/multiplesRenderers.ts \
   'if (meets) d.remove();' 'if (false) d.remove();'
+run S115-blank-box-not-moved-off-a-label-above W1 src/multiplesRenderers.ts \
+  '                rect.setAttribute("y", String(y + cut));' '                void cut;'
 run S104-names-svg-inline-in-standards-mode W2 style/visual.less \
   '.wf-sm-names svg {' '.wf-sm-names-x svg {'
 run S105-names-gutter-adds-a-row W3 src/multiplesRenderers.ts \

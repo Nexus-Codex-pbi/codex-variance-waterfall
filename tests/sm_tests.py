@@ -3510,7 +3510,7 @@ def w1(browser, g):
             try:
                 out = c.js(LAYOUT_JS, MIN_PLOT_H)
                 mine = [x for x in out['problems'] if x.startswith('W1') or x.startswith('overlap')]
-                g.check(f'{theme} {size[0]}x{size[1]}: the blank-step dash meets no label', not mine, mine[:3])
+                g.check(f'{theme} {size[0]}x{size[1]}: the blank-step dash and box meet no label', not mine, mine[:3])
                 t = c.js(W1_JS)
                 g.check(f'{theme} {size[0]}x{size[1]}: both closing labels read without a leading dash',
                         all(not l.startswith('–') for l in t['labels']) and any(l.startswith('1.28M') for l in t['labels']), t['labels'])

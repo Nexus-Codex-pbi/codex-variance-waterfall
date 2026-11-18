@@ -263,6 +263,20 @@ JS = r"""(MIN_PLOT_H) => {
       if (ox > 0 && oy > 0) problems.push('W1 blank-step dash meets "' + o.textContent.trim().slice(0, 24) + '" (' + ox.toFixed(1) + 'x' + oy.toFixed(1) + ')');
     }
   }
+  // Fix round 4 (W1 box): a blank step's hollow dashed box never meets or touches a text box either (the contact sheet
+  // after the dash fix: Bars against baseline's closing label, pinned to the panel edge, ran across the box at 300x200
+  // and butted its right edge at 640x360). Edges in contact count.
+  const gapBoxes = Array.from(root.querySelectorAll('rect.wf-sm-gap')).filter(e => visible(e));
+  for (const d of gapBoxes) {
+    const a = clip(d, d.getBoundingClientRect());
+    if (a.height <= 0) continue;
+    for (const o of others) {
+      const b = clip(o, o.getBoundingClientRect());
+      if (b.height <= 0 || b.width <= 0) continue;
+      const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left), oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (ox >= 0 && oy >= 0) problems.push('W1 blank-step box meets "' + o.textContent.trim().slice(0, 24) + '" (' + ox.toFixed(1) + 'x' + oy.toFixed(1) + ')');
+    }
+  }
   // Fix round 4 (W3): nothing is half-drawn. A text fragment partly visible must be whole inside every clipping
   // ancestor (overflow not visible, the scroll box included): review 4 F3, the Horizontal grid's "1.28M" at
   // [248,153,278,165] under a scroll box ending at 154. A fragment wholly scrolled out is not on screen and is skipped.
