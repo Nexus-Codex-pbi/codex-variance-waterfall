@@ -950,14 +950,17 @@ def f2(browser, g):
     """Codex round 2 #2: the overflow fallback must keep a representable remainder. Five panels open at 0,
     one step each: 1e308, 1e308, -1e308, -1e308, 1e-310, all summed into Other."""
     vals = [1e308, 1e308, -1e308, -1e308, 1e-310]
-    rows = [row('s0', f'P{i}', 0, v) for i, v in enumerate(vals)]
+    # Fix round 4: with Sum into Other, Max panels is at least 2 (one panel and Other), so a panel L stays out and Other
+    # sums the five (the case used Max panels 1 to put every panel into Other). L is first in data order and, with the
+    # largest net change (1.5e308), first in the Horizontal grid's ranked order too.
+    rows = [row('s0', 'L', 0, 1.5e308)] + [row('s0', f'P{i}', 0, v) for i, v in enumerate(vals)]
     exact = float(sum((Fraction(v) for v in vals), Fraction(0)))   # literal reference, no production code
-    want = ref.multiples(rows, max_panels=1, overflow='sumOther')['other']
+    want = ref.multiples(rows, max_panels=2, overflow='sumOther')['other']
     g.check('exact-fraction reference is the subnormal 1e-310 (not zero)', exact == 1e-310 and float(want['net']) == exact, (exact, float(want['net'])))
     for style in STYLES:
-        c = Case(browser, rows, sm(maxPanels=1, panelOverflow='sumOther', style=style))
+        c = Case(browser, rows, sm(maxPanels=2, panelOverflow='sumOther', style=style))
         try:
-            p = c.model()['panels']
+            p = [x for x in c.model()['panels'] if x['isOther']]
             other = p[0] if p else {}
             g.check(f'{style}: Other drawn as a valid aggregate', other.get('isOther') and other.get('status') == 'ok', other.get('status'))
             g.check(f'{style}: net and closing equal the reference 1e-310, not zero', other.get('net') == exact and other.get('closing') == exact
@@ -967,9 +970,9 @@ def f2(browser, g):
         finally:
             c.close()
     # The earlier overflow case keeps passing: [1e308, 1e308, -1e308] -> 1e308.
-    c = Case(browser, [row('a', 'A', 1e308, 0), row('a', 'B', 1e308, 0), row('a', 'C', -1e308, 0)], sm(maxPanels=1, panelOverflow='sumOther'))
+    c = Case(browser, [row('a', 'L', 1, 0), row('a', 'A', 1e308, 0), row('a', 'B', 1e308, 0), row('a', 'C', -1e308, 0)], sm(maxPanels=2, panelOverflow='sumOther'))
     try:
-        p = c.model()['panels']
+        p = [x for x in c.model()['panels'] if x['isOther']]
         g.check('openings [1e308, 1e308, -1e308] still aggregate to 1e308', p and p[0]['status'] == 'ok' and p[0]['closing'] == 1e308, p and p[0]['closing'])
     finally:
         c.close()
