@@ -26,6 +26,12 @@ s = open(p).read()
 assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
+  # Fix round 4 (review 4 item 5): the harness build emits through type errors (build.cjs fails on syntax only), so a
+  # mutant that does not typecheck would be scored on a bundle no release could ship. It is typechecked here and a
+  # type failure is returned as 2: a HARNESS ERROR in run(), never caught.
+  if ! (npx tsc --noEmit -p tsconfig.json > "$VW_OUT/tsc.log" 2>&1); then
+    echo "  mutant does not typecheck: $(grep -m1 'error TS' "$VW_OUT/tsc.log" | cut -c1-160)"; return 2
+  fi
 }
 SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1 W2 W3 W4"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
@@ -36,7 +42,9 @@ run() {  # name group file anchor replacement
   local name="$1" group="$2" file="$3"
   # An anchor that does not match exactly once (0 = rotted by a later edit) injects nothing: a HARNESS ERROR, never
   # "not injected" and never caught (fix round 3).
-  if ! mutate "$file" "$4" "$5"; then echo "MUTATION $name: HARNESS ERROR (anchor did not match exactly once)"; harness=$((harness+1)); fail=1; return; fi
+  mutate "$file" "$4" "$5"; local m=$?
+  if [ $m -eq 2 ]; then git checkout -- "$file"; echo "MUTATION $name: HARNESS ERROR (type error: tsc --noEmit failed)"; harness=$((harness+1)); fail=1; return; fi
+  if [ $m -ne 0 ]; then echo "MUTATION $name: HARNESS ERROR (anchor did not match exactly once)"; harness=$((harness+1)); fail=1; return; fi
   # A mutant that does not build (build.cjs fails on a TypeScript syntax error) is a HARNESS ERROR, never caught.
   if ! build; then git checkout -- "$file"; echo "MUTATION $name: HARNESS ERROR (build failed)"; harness=$((harness+1)); fail=1; return; fi
   out=$(python3 "$HERE/sm_tests.py" --groups "$group"); rc=$?
@@ -302,6 +310,17 @@ zero=$(run SELFCHECK-zero-anchor G6 src/multiples.ts 'VW_NO_SUCH_ANCHOR_r3_9f2' 
 if echo "$zero" | grep -q "MUTATION SELFCHECK-zero-anchor: HARNESS ERROR (anchor did not match exactly once)" && echo "$zero" | grep -q "anchor matched 0 times"; then
   echo "HARNESS-CHECK zero-match anchor: HARNESS ERROR, as required"
 else echo "HARNESS-CHECK zero-match anchor: NOT reported as a harness error: $zero"; fail=1; fi
+# Harness self-checks (fix round 4, review 4 item 5): a type-only mutant (behaviour unchanged) and a type error that also
+# changes behaviour (the G6 arithmetic) must each be a HARNESS ERROR (type error), never caught or survived. Run in
+# subshells so they are not counted above.
+t1=$(run SELFCHECK-type-only G6 src/multiples.ts 'const value = sum + c;' 'const value: string = sum + c;')
+if echo "$t1" | grep -q "MUTATION SELFCHECK-type-only: HARNESS ERROR (type error: tsc --noEmit failed)"; then
+  echo "HARNESS-CHECK type-only mutant: HARNESS ERROR (type error), as required"
+else echo "HARNESS-CHECK type-only mutant: NOT reported as a type error: $t1"; fail=1; fi
+t2=$(run SELFCHECK-type-and-behaviour G6 src/multiples.ts 'const value = sum + c;' 'const value: string = sum;')
+if echo "$t2" | grep -q "MUTATION SELFCHECK-type-and-behaviour: HARNESS ERROR (type error: tsc --noEmit failed)"; then
+  echo "HARNESS-CHECK type-error-plus-behaviour mutant: HARNESS ERROR (type error), as required"
+else echo "HARNESS-CHECK type-error-plus-behaviour mutant: NOT reported as a type error: $t2"; fail=1; fi
 build || { echo "SM_MUTATIONS: final rebuild failed"; fail=1; }
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "SM_MUTATIONS: src not clean"; fail=1; }
 echo "SM_MUTATIONS harness errors: $harness"
