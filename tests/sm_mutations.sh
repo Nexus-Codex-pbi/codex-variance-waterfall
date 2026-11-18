@@ -33,7 +33,7 @@ PY
     echo "  mutant does not typecheck: $(grep -m1 'error TS' "$VW_OUT/tsc.log" | cut -c1-160)"; return 2
   fi
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1 W2 W3 W4 W6"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1 W2 W3 W4 W6 Y1 Y2 Y3 Y4 Y5"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -155,7 +155,7 @@ run S46-panel-footer-not-clamped E2 src/multiplesRenderers.ts \
 run S47-scrolling-rows-without-footer-room E2 src/multiplesRenderers.ts \
   '} else if (footNeeded && grid.scrolls) {' '} else if (false) {'
 run S48-baseline-draws-slivers E3 src/multiplesRenderers.ts \
-  'const compact = (style === "baselineBars" && grid.plotHeight < MIN_BASELINE_PLOT_H) || minRowH > availH;' 'const compact = minRowH > availH;'
+  'const compact = (style === "baselineBars" && (grid.plotHeight < MIN_BASELINE_PLOT_H || slivers)) || minRowH > availH;' 'const compact = (false && slivers) || minRowH > availH;'
 run S49-label-mode-per-panel E4 src/multiplesRenderers.ts \
   '.filter(l => l.total ? mode.totals : mode.drivers).map(l => [l.i, l]));' '.map(l => [l.i, l]));'
 run S50-blank-dash-dropped-without-room-above E5 src/multiplesRenderers.ts \
