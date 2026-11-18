@@ -263,6 +263,37 @@ JS = r"""(MIN_PLOT_H) => {
       if (ox > 0 && oy > 0) problems.push('W1 blank-step dash meets "' + o.textContent.trim().slice(0, 24) + '" (' + ox.toFixed(1) + 'x' + oy.toFixed(1) + ')');
     }
   }
+  // Fix round 4 (W3): nothing is half-drawn. A text fragment partly visible must be whole inside every clipping
+  // ancestor (overflow not visible, the scroll box included): review 4 F3, the Horizontal grid's "1.28M" at
+  // [248,153,278,165] under a scroll box ending at 154. A fragment wholly scrolled out is not on screen and is skipped.
+  const clipOf = el => { let bx = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
+    for (let e = el.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+      if (getComputedStyle(e).overflow === 'visible') continue;
+      const q = e.getBoundingClientRect();
+      bx = { l: Math.max(bx.l, q.left), t: Math.max(bx.t, q.top), r: Math.min(bx.r, q.right), b: Math.min(bx.b, q.bottom) };
+    }
+    return bx; };
+  const hw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let half = 0, halfEg = '';
+  while ((tn = hw.nextNode())) {
+    if (!tn.textContent.trim()) continue;
+    const el = tn.parentElement;
+    if (!visible(el) || el.closest('title, desc, style')) continue;
+    let qs;
+    if (el instanceof SVGElement) qs = [(el.closest('text') || el).getBoundingClientRect()];
+    else { const rg = document.createRange(); rg.selectNodeContents(tn); qs = Array.from(rg.getClientRects()); }
+    const cb = clipOf(el);
+    for (const q of qs) {
+      if (q.width < 0.5 || q.height < 0.5) continue;
+      const vw = Math.min(q.right, cb.r) - Math.max(q.left, cb.l), vh = Math.min(q.bottom, cb.b) - Math.max(q.top, cb.t);
+      if (vw <= 0.5 || vh <= 0.5) continue;
+      if (q.left < cb.l - 0.5 || q.right > cb.r + 0.5 || q.top < cb.t - 0.5 || q.bottom > cb.b + 0.5) {
+        half++;
+        if (!halfEg) halfEg = '"' + tn.textContent.trim().slice(0, 28) + '" [' + [q.left, q.top, q.right, q.bottom].map(Math.round).join(',') + '] clip [' + [cb.l, cb.t, cb.r, cb.b].map(Math.round).join(',') + ']';
+      }
+    }
+  }
+  if (half) problems.push('W3 ' + half + ' text fragment(s) half-drawn by a clipping box, e.g. ' + halfEg);
   const rc = VW.instances.host.receipts;
   if (rc.started !== rc.finished + rc.failed.length) problems.push('terminal events ' + rc.started + ' started, ' + rc.finished + ' finished, ' + rc.failed.length + ' failed');
   if (rc.failed.length) problems.push('renderingFailed ' + JSON.stringify(rc.failed).slice(0, 120));
@@ -331,7 +362,7 @@ def main():
                 cases += [(f'{fx}__{th}__{w}x{h}', fx, th, (w, h)) for th in ('light', 'dark', 'hc') for w, h in ((480, 360), (1024, 560), SHORT)]
             # Fix round 4: review 4's two-panel data (a blank last driver; F1 dash, F2/F3 Horizontal rows) and its
             # 12-store data, all three styles, at the review's sizes in every theme, plus a size sweep from 200x150
-            # (light) for the two-panel data: W1 (dash vs label) holds at every size.
+            # (light) for the two-panel data: W1 (dash vs label) and W3 (nothing half-drawn) hold at every size.
             for fx in FIX4:
                 fixtures[fx] = FIX4[fx]
                 cases += [(f'{fx}__{th}__{w}x{h}', fx, th, (w, h)) for th in ('light', 'dark', 'hc') for w, h in FIX4_SIZES]

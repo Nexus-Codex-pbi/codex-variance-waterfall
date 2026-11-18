@@ -21,7 +21,7 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render  # noqa: E402
 import sm_reference as ref  # noqa: E402
-from sm_overlap_check import JS as LAYOUT_JS, MIN_PLOT_H  # noqa: E402
+from sm_overlap_check import JS as LAYOUT_JS, MIN_PLOT_H, PADDED  # noqa: E402
 
 FIX = render.load_fixtures('fixtures_sm.json')
 WIDE = (1024, 560)
@@ -3551,6 +3551,36 @@ def w2(browser, g):
                 g.check(f'{label}: no row cut or half-drawn', not mine, mine[:3])
 
 
+def w3(browser, g):
+    """Fix round 4 W3 (review 4 F3): Horizontal ranked, two panels at 300x200: the shared names gutter pushed the
+    second panel onto its own row after the row pitch was set for one row, so the grid scrolled with its Actual row
+    cut ("1.28M" [248,153,278,165] under a box ending at 154). The columns now stay as laid out (each panel keeps
+    its own names) and nothing is half-drawn; on a card below the floor, where no row fits whole, the scroll box
+    ends at the last whole text line."""
+    rows, objects = fx4('r4-two-horizontal')
+    for docmode in ('quirks', 'standards'):
+        for theme in ('light', 'dark', 'hc'):
+            c = Case(browser, rows, objects, theme=theme, size=(300, 200), docmode=docmode)
+            try:
+                out = c.js(LAYOUT_JS, MIN_PLOT_H)
+                labels = c.js("() => Array.from(document.querySelectorAll('.wf-sm-sub')).map(e => e.textContent)")
+            finally:
+                c.close()
+            mine = [x for x in out['problems'] if x.split()[0] in ('W3', 'N1', 'E1', 'E2', 'N9', 'G0')]
+            g.check(f'{docmode} {theme} 300x200: no row cut or half-drawn', not mine, mine[:3])
+            g.check(f'{docmode} {theme} 300x200: both headers state opening and closing', any('1.28M' in l for l in labels) and any('1.34M' in l for l in labels), labels)
+    for name, size, pad in (('sm-independent', (200, 150), 'pad16'), ('sm-unusable', (200, 150), 'pad64chrome'),
+                            ('sm-disclose', (300, 200), 'pad64chrome'), ('sm-extreme', (300, 200), 'pad64chrome')):
+        rows, objects, _ = fx(name)
+        c = Case(browser, rows, render.deep_merge(objects, PADDED[pad]), size=size)
+        try:
+            out = c.js(LAYOUT_JS, MIN_PLOT_H)
+        finally:
+            c.close()
+        mine = [x for x in out['problems'] if x.startswith('W3')]
+        g.check(f'{name} {size[0]}x{size[1]} {pad} (below the floor): nothing half-drawn at the box edge', not mine, mine[:3])
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -3593,7 +3623,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('L2 a lone panel uses the height', l2),
           ('PA1 padding from inside the strokes', pa1),
           ('W1 blank-step dash meets no label', w1),
-          ('W2 standards-mode names column', w2)]
+          ('W2 standards-mode names column', w2),
+          ('W3 nothing half-drawn at the box edge', w3)]
 
 
 def main():

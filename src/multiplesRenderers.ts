@@ -626,9 +626,16 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const cLabelW = style === "horizontalRanked"
         ? Math.min(grid.panelWidth * 0.38, 6 + Math.max(0, ...panels.map(pm => Math.max(0, ...bridgeOf(pm).map(b => measureText(b.label, f.axisSize, f.family))))))
         : 0;
-    const sharedNames = style === "horizontalRanked" && aligned && grid.columns > 1 && !compact;
+    let sharedNames = style === "horizontalRanked" && aligned && grid.columns > 1 && !compact;
+    if (sharedNames) {
+        // The row pitch, the compact rule and the scroll cue above were set for grid.rows rows. A names gutter that
+        // pushes a panel onto another row would overflow that budget (review 4 F3: 300 x 200, two panels side by
+        // side became one column of two 141 px rows in a 127 px box, the Actual row cut). Then the columns stay as
+        // laid out and every panel keeps its own names.
+        const withGutter = computeGrid(availW - Math.ceil(cLabelW) - GAP, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, maxPlotH, rowChrome);
+        if (withGutter.rows === grid.rows) grid = withGutter; else sharedNames = false;
+    }
     const gutter = sharedNames ? Math.ceil(cLabelW) : 0;
-    if (sharedNames) grid = computeGrid(availW - gutter - GAP, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, maxPlotH, rowChrome);
 
     const gridEl = scroller.append("div").classed("wf-sm-grid", true)
         .style("grid-template-columns", (sharedNames ? `${gutter}px ` : "") + `repeat(${grid.columns}, minmax(0, 1fr))`)
@@ -771,7 +778,30 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         });
         const room = sc.clientHeight;
         const whole = Array.from(rowEnds.values()).filter(b => b <= room + 0.5);
-        if (whole.length) scroller.style("flex", "0 0 auto").style("height", `${Math.floor(Math.max(...whole))}px`);
+        if (whole.length) {
+            scroller.style("flex", "0 0 auto").style("height", `${Math.floor(Math.max(...whole))}px`);
+        } else {
+            // No row fits whole (a card below the floor: 200 x 150 with a 64 px padding leaves a 22 px box for a
+            // 40 px compact row). The box ends at the last text line that fits whole, so no line is half-drawn
+            // at its edge (fix round 4); the cue says the rest scrolls.
+            const scTop = sc.getBoundingClientRect().top;
+            const lines: Array<[number, number]> = [];
+            const walker = document.createTreeWalker(gridEl.node() as HTMLDivElement, NodeFilter.SHOW_TEXT);
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                if (!(n.textContent || "").trim()) continue;
+                const host = n.parentElement;
+                if (!host || host.closest("title")) continue;
+                const rects = host instanceof SVGElement ? [(host.closest("text") || host).getBoundingClientRect()]
+                    : (() => { const r = document.createRange(); r.selectNodeContents(n); return Array.from(r.getClientRects()); })();
+                rects.forEach(q => { if (q.width >= 0.5 && q.height >= 0.5) lines.push([q.top - scTop, q.bottom - scTop]); });
+            }
+            let end = room;
+            for (let moved = true; moved;) {
+                moved = false;
+                for (const [t, b] of lines) if (t < end - 0.5 && b > end + 0.5) { end = Math.max(0, t); moved = true; }
+            }
+            if (end < room - 0.5) scroller.style("flex", "0 0 auto").style("height", `${Math.floor(end)}px`);
+        }
     }
 
     // Roving focus: one tab stop per panel plot.
