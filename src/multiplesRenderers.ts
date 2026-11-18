@@ -141,6 +141,8 @@ const MIN_SCROLL_PLOT_H = 24;
  *  13.7 px bars whose levels differ by under 1 px, a 24 px plot 3 to 4 px slivers; 56 px draws 28 to 30 px bars.
  *  Below it the grid goes compact (headers with opening -> closing and net, no plot). */
 const MIN_BASELINE_PLOT_H = 40;
+/** The tallest level bar a Bars against baseline scale must be able to draw (tests/sm_overlap_check.py E3). */
+const MIN_BASELINE_BAR_H = 16;
 const MIN_NET_SIZE = 9;
 /** Turned step names: the narrowest column (in name lines) that still takes one, and the longest name (in
  *  font sizes) before it is ellipsized. */
@@ -602,7 +604,17 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const minRowH = style === "horizontalRanked"
         ? rowChrome + cRows * rowH
         : rowChrome + (namesEveryRow || namesAllRows ? namesH : 0) + grid.plotHeight;
-    const compact = (style === "baselineBars" && grid.plotHeight < MIN_BASELINE_PLOT_H) || minRowH > availH;
+    // Fix round 5: the 40 px floor counted the plot, not the span its bars get once the value-label room above (and,
+    // with a negative level, below) is taken. Review 5's two-panel currency data at 280 x 190 (openings -875K and
+    // 2.04M on one scale) drew a 50 px plot whose tallest bar was 11.3 px. Bars against baseline also goes compact
+    // when the tallest bar a scale can draw is under MIN_BASELINE_BAR_H.
+    const baselineTallest = (d: [number, number]): number => {
+        const span = grid.plotHeight - (f.valueSize + 6) - (d[0] < 0 ? f.valueSize + 6 : 2), range = d[1] - d[0];
+        return range > 0 ? span * Math.max(Math.abs(d[0]), Math.abs(d[1])) / range : span;
+    };
+    const slivers = style === "baselineBars" && panels.some(pm => drawable(pm)
+        && baselineTallest(independent(pm) ? pm.domain : model.sharedDomain) < MIN_BASELINE_BAR_H);
+    const compact = (style === "baselineBars" && (grid.plotHeight < MIN_BASELINE_PLOT_H || slivers)) || minRowH > availH;
     if (compact) {
         if (cueTaken) availH += subLineH + 4;
         const k = keyEl || root.append("div").classed("wf-sm-key", true).style("font-size", `${subSize}px`);
