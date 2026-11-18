@@ -27,7 +27,7 @@ assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1 W2 W3"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1 W2 W3 W4"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -279,6 +279,17 @@ run S105-names-gutter-adds-a-row W3 src/multiplesRenderers.ts \
   'if (withGutter.rows === grid.rows) grid = withGutter; else sharedNames = false;' 'grid = withGutter;'
 run S106-below-floor-box-not-snapped-to-a-line W3 src/multiplesRenderers.ts \
   'if (end < room - 0.5) scroller' 'if (false) scroller'
+# Review 4 M1-M5: the round-3 text fitting
+run S107-notes-never-shed W4 src/multiplesRenderers.ts \
+  'const NOTES_MAX_SHARE = 0.5;' 'const NOTES_MAX_SHARE = 5;'
+run S108-folded-key-never-shortened W4 src/multiplesRenderers.ts \
+  '        if (fits(joined)) { shown = joined; continue; }' '        if (true) { shown = joined; continue; }'
+run S109-fit-text-ignores-height W4 src/multiplesRenderers.ts \
+  'el.textContent = t; return el.scrollHeight <= el.clientHeight + 0.5 && el.scrollWidth <= el.clientWidth + 0.5; };' 'el.textContent = t; return el.scrollWidth <= el.clientWidth + 0.5; };'
+run S110-config-hint-never-shed W4 src/multiplesRenderers.ts \
+  '    if (hint && over()) {' '    if (false && hint && over()) {'
+run S111-hint-not-marked-as-a-hint W4 src/visual.ts \
+  '                hintNotices.push(hint);' '                void hint;'
 # Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
 # mutant the tests "caught". Not counted in the harness-error total above.
 printf '\nconst broken: = 5;\n' >> src/visual.ts

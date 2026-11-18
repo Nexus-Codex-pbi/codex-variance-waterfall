@@ -3581,6 +3581,83 @@ def w3(browser, g):
         g.check(f'{name} {size[0]}x{size[1]} {pad} (below the floor): nothing half-drawn at the box edge', not mine, mine[:3])
 
 
+W4_JS = """() => { const box = document.querySelector('.wf-sm-config'), notes = document.querySelector('.wf-sm-notes');
+  const msg = box && box.querySelector('.wf-sm-config-msg'), hint = box && box.querySelector('.wf-sm-config-hint');
+  const key = document.querySelector('.wf-sm-key.wf-sm-key-collapsed p');
+  return { msg: msg ? msg.textContent : null, msgFits: msg ? msg.scrollHeight <= msg.clientHeight + 0.5 && msg.scrollWidth <= msg.clientWidth + 0.5 : null,
+    msgTitle: msg ? msg.getAttribute('title') : null, hint: hint ? hint.textContent : null,
+    boxTitle: box ? box.getAttribute('title') : null, boxDesc: box ? box.getAttribute('aria-description') : null,
+    boxOver: box ? box.scrollHeight - box.clientHeight : null,
+    notes: notes ? Array.from(notes.querySelectorAll('p')).map(p => ({ cls: p.className, text: p.textContent,
+      fits: p.scrollWidth <= p.clientWidth + 0.5 && p.scrollHeight <= p.clientHeight + 0.5 })) : null,
+    notesH: notes ? notes.getBoundingClientRect().height : null, notesDesc: notes ? notes.getAttribute('aria-description') : null,
+    key: key ? { text: key.textContent, fits: key.scrollWidth <= key.clientWidth + 0.5, title: key.getAttribute('title') } : null }; }"""
+W4_WARN = '16 of 20 panels not shown (Max panels 4).'
+W4_HINT = 'Raise Max panels in the format pane, or sum the rest into Other when the values add up.'
+W4_MSG = 'Small multiples are turned off, so the Panel field is not drawn.'
+W4_CFG_HINT = 'Turn on Small multiples in the format pane to draw one bridge per Panel value, or remove the Panel field.'
+
+
+def w4(browser, g):
+    """Fix round 4 W4 (review 4 F4, mutants M1-M5): the round-3 text fitting, by named cases.
+    M5/M1: at 200x150, padding 16, edit mode, 20 panels over Max panels 4, the author hint is shed first (its text kept
+    as the notes' accessible description) and the warning keeps its whole sentence; at 300x200 both lines show.
+    M4: a configuration state with its author hint at 200x150, padding 16: the hint is shed (kept as the box's title
+    and accessible description) and the message shows whole. M3: at 140x80 the message is shortened at a word to the
+    box's HEIGHT (it wraps, so a width-only fit never shortens it and its lower lines were clipped mid-line), the
+    whole text in its title. M2: a key folded to one line ends inside its box."""
+    rows, objects = fx4('r4-edit-overflow20')
+    c = Case(browser, rows, objects, size=(200, 150), extra={'editMode': True})
+    try:
+        t = c.js(W4_JS)
+        out = c.js(LAYOUT_JS, MIN_PLOT_H)
+    finally:
+        c.close()
+    notes = t['notes'] or []
+    g.check('edit-overflow 200x150 pad16: the warning keeps "16 of 20 panels not shown (Max panels 4)." whole',
+            any(n['text'] == W4_WARN and n['fits'] for n in notes), notes)
+    g.check('edit-overflow 200x150 pad16: the author hint is shed first (no hint line drawn)', not any('wf-sm-hint' in n['cls'] for n in notes), notes)
+    g.check('edit-overflow 200x150 pad16: the shed hint stays as the notes\' accessible description', t['notesDesc'] == W4_HINT, t['notesDesc'])
+    g.check('edit-overflow 200x150 pad16: the notes take at most half the card', t['notesH'] is not None and t['notesH'] <= 75, t['notesH'])
+    mine = [x for x in out['problems'] if x.split()[0] in ('G0', 'W3', 'overlap')]
+    g.check('edit-overflow 200x150 pad16: nothing past the visual or half-drawn', not mine, mine[:3])
+    c = Case(browser, rows, objects, size=(300, 200), extra={'editMode': True})
+    try:
+        t = c.js(W4_JS)
+    finally:
+        c.close()
+    texts = [n['text'] for n in (t['notes'] or [])]
+    g.check('edit-overflow 300x200 pad16: room for both, warning then hint, both whole', texts == [W4_WARN, W4_HINT], texts)
+    rows, objects, extra = fx('sm-panel-off-edit')
+    c = Case(browser, rows, render.deep_merge(objects, PADDED['pad16']), size=(200, 150), extra=extra)
+    try:
+        t = c.js(W4_JS)
+    finally:
+        c.close()
+    g.check('config state 200x150 pad16 (edit): the hint is shed', t['hint'] is None, t)
+    g.check('config state 200x150 pad16 (edit): the hint is kept as the title and accessible description',
+            t['boxTitle'] == f'{W4_MSG} {W4_CFG_HINT}' and t['boxDesc'] == W4_CFG_HINT, t)
+    g.check('config state 200x150 pad16 (edit): the message shows whole and fits', t['msg'] == W4_MSG and t['msgFits'], t)
+    rows, objects, extra = fx('sm-panel-off')
+    c = Case(browser, rows, objects, size=(140, 80), extra=extra)
+    try:
+        t = c.js(W4_JS)
+    finally:
+        c.close()
+    g.check('config state 140x80: the message is shortened at a word to the box height (ends "...", fits)',
+            bool(t['msg']) and t['msg'].endswith('\u2026') and t['msg'] != W4_MSG and t['msgFits'], t)
+    g.check('config state 140x80: the whole message is its title', t['msgTitle'] == W4_MSG, t)
+    rows, objects, _ = fx('sm-baseline')
+    for size in ((300, 200), (200, 150)):
+        c = Case(browser, rows, objects, size=size)
+        try:
+            t = c.js(W4_JS)
+        finally:
+            c.close()
+        g.check(f'sm-baseline {size[0]}x{size[1]}: the key folds to one line that ends inside its box',
+                t['key'] is not None and t['key']['fits'] and bool(t['key']['title']), t['key'])
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -3624,7 +3701,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('PA1 padding from inside the strokes', pa1),
           ('W1 blank-step dash meets no label', w1),
           ('W2 standards-mode names column', w2),
-          ('W3 nothing half-drawn at the box edge', w3)]
+          ('W3 nothing half-drawn at the box edge', w3),
+          ('W4 text fitting named cases', w4)]
 
 
 def main():

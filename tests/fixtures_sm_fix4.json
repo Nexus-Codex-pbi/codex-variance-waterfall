@@ -850,5 +850,382 @@
     "style": "horizontalRanked"
    }
   }
+ },
+ "r4-edit-overflow20": {
+  "rows": [
+   {
+    "panel": "P00",
+    "category": "Price",
+    "start": 100,
+    "variance": -3
+   },
+   {
+    "panel": "P00",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P00",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P01",
+    "category": "Price",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P01",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P01",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P02",
+    "category": "Price",
+    "start": 100,
+    "variance": -1
+   },
+   {
+    "panel": "P02",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P02",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P03",
+    "category": "Price",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P03",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P03",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P04",
+    "category": "Price",
+    "start": 100,
+    "variance": 1
+   },
+   {
+    "panel": "P04",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P04",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P05",
+    "category": "Price",
+    "start": 100,
+    "variance": -3
+   },
+   {
+    "panel": "P05",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P05",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P06",
+    "category": "Price",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P06",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P06",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P07",
+    "category": "Price",
+    "start": 100,
+    "variance": -1
+   },
+   {
+    "panel": "P07",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P07",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P08",
+    "category": "Price",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P08",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P08",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P09",
+    "category": "Price",
+    "start": 100,
+    "variance": 1
+   },
+   {
+    "panel": "P09",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P09",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P10",
+    "category": "Price",
+    "start": 100,
+    "variance": -3
+   },
+   {
+    "panel": "P10",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P10",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P11",
+    "category": "Price",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P11",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P11",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P12",
+    "category": "Price",
+    "start": 100,
+    "variance": -1
+   },
+   {
+    "panel": "P12",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P12",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P13",
+    "category": "Price",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P13",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P13",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P14",
+    "category": "Price",
+    "start": 100,
+    "variance": 1
+   },
+   {
+    "panel": "P14",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P14",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P15",
+    "category": "Price",
+    "start": 100,
+    "variance": -3
+   },
+   {
+    "panel": "P15",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P15",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P16",
+    "category": "Price",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P16",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P16",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P17",
+    "category": "Price",
+    "start": 100,
+    "variance": -1
+   },
+   {
+    "panel": "P17",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P17",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P18",
+    "category": "Price",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P18",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P18",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   },
+   {
+    "panel": "P19",
+    "category": "Price",
+    "start": 100,
+    "variance": 1
+   },
+   {
+    "panel": "P19",
+    "category": "Volume",
+    "start": 100,
+    "variance": -2
+   },
+   {
+    "panel": "P19",
+    "category": "Mix",
+    "start": 100,
+    "variance": 0
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "maxPanels": 4
+   },
+   "contentPadding": {
+    "top": 16,
+    "right": 16,
+    "bottom": 16,
+    "left": 16
+   }
+  },
+  "editMode": true
  }
 }
