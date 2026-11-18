@@ -1,0 +1,854 @@
+{
+ "r4-two-baseline": {
+  "rows": [
+   {
+    "panel": "FY24",
+    "category": "Price",
+    "start": 1250000.0,
+    "variance": 52000.5
+   },
+   {
+    "panel": "FY24",
+    "category": "Volume",
+    "start": 1250000.0,
+    "variance": -31000
+   },
+   {
+    "panel": "FY24",
+    "category": "Mix",
+    "start": 1250000.0,
+    "variance": 7000
+   },
+   {
+    "panel": "FY24",
+    "category": "Other",
+    "start": 1250000.0,
+    "variance": null
+   },
+   {
+    "panel": "FY25",
+    "category": "Price",
+    "start": 1310000.0,
+    "variance": 52000.5
+   },
+   {
+    "panel": "FY25",
+    "category": "Volume",
+    "start": 1310000.0,
+    "variance": -31000
+   },
+   {
+    "panel": "FY25",
+    "category": "Mix",
+    "start": 1310000.0,
+    "variance": 7000
+   },
+   {
+    "panel": "FY25",
+    "category": "Other",
+    "start": 1310000.0,
+    "variance": null
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "baselineBars"
+   }
+  }
+ },
+ "r4-two-vertical": {
+  "rows": [
+   {
+    "panel": "FY24",
+    "category": "Price",
+    "start": 1250000.0,
+    "variance": 52000.5
+   },
+   {
+    "panel": "FY24",
+    "category": "Volume",
+    "start": 1250000.0,
+    "variance": -31000
+   },
+   {
+    "panel": "FY24",
+    "category": "Mix",
+    "start": 1250000.0,
+    "variance": 7000
+   },
+   {
+    "panel": "FY24",
+    "category": "Other",
+    "start": 1250000.0,
+    "variance": null
+   },
+   {
+    "panel": "FY25",
+    "category": "Price",
+    "start": 1310000.0,
+    "variance": 52000.5
+   },
+   {
+    "panel": "FY25",
+    "category": "Volume",
+    "start": 1310000.0,
+    "variance": -31000
+   },
+   {
+    "panel": "FY25",
+    "category": "Mix",
+    "start": 1310000.0,
+    "variance": 7000
+   },
+   {
+    "panel": "FY25",
+    "category": "Other",
+    "start": 1310000.0,
+    "variance": null
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "verticalBridge"
+   }
+  }
+ },
+ "r4-two-horizontal": {
+  "rows": [
+   {
+    "panel": "FY24",
+    "category": "Price",
+    "start": 1250000.0,
+    "variance": 52000.5
+   },
+   {
+    "panel": "FY24",
+    "category": "Volume",
+    "start": 1250000.0,
+    "variance": -31000
+   },
+   {
+    "panel": "FY24",
+    "category": "Mix",
+    "start": 1250000.0,
+    "variance": 7000
+   },
+   {
+    "panel": "FY24",
+    "category": "Other",
+    "start": 1250000.0,
+    "variance": null
+   },
+   {
+    "panel": "FY25",
+    "category": "Price",
+    "start": 1310000.0,
+    "variance": 52000.5
+   },
+   {
+    "panel": "FY25",
+    "category": "Volume",
+    "start": 1310000.0,
+    "variance": -31000
+   },
+   {
+    "panel": "FY25",
+    "category": "Mix",
+    "start": 1310000.0,
+    "variance": 7000
+   },
+   {
+    "panel": "FY25",
+    "category": "Other",
+    "start": 1310000.0,
+    "variance": null
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "horizontalRanked"
+   }
+  }
+ },
+ "r4-stores12-baseline": {
+  "rows": [
+   {
+    "panel": "Store 00",
+    "category": "A",
+    "start": 500,
+    "variance": 40
+   },
+   {
+    "panel": "Store 00",
+    "category": "B",
+    "start": 500,
+    "variance": -12
+   },
+   {
+    "panel": "Store 00",
+    "category": "C",
+    "start": 500,
+    "variance": 9
+   },
+   {
+    "panel": "Store 01",
+    "category": "A",
+    "start": 513,
+    "variance": 33
+   },
+   {
+    "panel": "Store 01",
+    "category": "B",
+    "start": 513,
+    "variance": -12
+   },
+   {
+    "panel": "Store 01",
+    "category": "C",
+    "start": 513,
+    "variance": 9
+   },
+   {
+    "panel": "Store 02",
+    "category": "A",
+    "start": 526,
+    "variance": 26
+   },
+   {
+    "panel": "Store 02",
+    "category": "B",
+    "start": 526,
+    "variance": -12
+   },
+   {
+    "panel": "Store 02",
+    "category": "C",
+    "start": 526,
+    "variance": 9
+   },
+   {
+    "panel": "Store 03",
+    "category": "A",
+    "start": 539,
+    "variance": 19
+   },
+   {
+    "panel": "Store 03",
+    "category": "B",
+    "start": 539,
+    "variance": -12
+   },
+   {
+    "panel": "Store 03",
+    "category": "C",
+    "start": 539,
+    "variance": 9
+   },
+   {
+    "panel": "Store 04",
+    "category": "A",
+    "start": 552,
+    "variance": 12
+   },
+   {
+    "panel": "Store 04",
+    "category": "B",
+    "start": 552,
+    "variance": -12
+   },
+   {
+    "panel": "Store 04",
+    "category": "C",
+    "start": 552,
+    "variance": 9
+   },
+   {
+    "panel": "Store 05",
+    "category": "A",
+    "start": 565,
+    "variance": 5
+   },
+   {
+    "panel": "Store 05",
+    "category": "B",
+    "start": 565,
+    "variance": -12
+   },
+   {
+    "panel": "Store 05",
+    "category": "C",
+    "start": 565,
+    "variance": 9
+   },
+   {
+    "panel": "Store 06",
+    "category": "A",
+    "start": 578,
+    "variance": -2
+   },
+   {
+    "panel": "Store 06",
+    "category": "B",
+    "start": 578,
+    "variance": -12
+   },
+   {
+    "panel": "Store 06",
+    "category": "C",
+    "start": 578,
+    "variance": 9
+   },
+   {
+    "panel": "Store 07",
+    "category": "A",
+    "start": 591,
+    "variance": -9
+   },
+   {
+    "panel": "Store 07",
+    "category": "B",
+    "start": 591,
+    "variance": -12
+   },
+   {
+    "panel": "Store 07",
+    "category": "C",
+    "start": 591,
+    "variance": 9
+   },
+   {
+    "panel": "Store 08",
+    "category": "A",
+    "start": 604,
+    "variance": -16
+   },
+   {
+    "panel": "Store 08",
+    "category": "B",
+    "start": 604,
+    "variance": -12
+   },
+   {
+    "panel": "Store 08",
+    "category": "C",
+    "start": 604,
+    "variance": 9
+   },
+   {
+    "panel": "Store 09",
+    "category": "A",
+    "start": 617,
+    "variance": -23
+   },
+   {
+    "panel": "Store 09",
+    "category": "B",
+    "start": 617,
+    "variance": -12
+   },
+   {
+    "panel": "Store 09",
+    "category": "C",
+    "start": 617,
+    "variance": 9
+   },
+   {
+    "panel": "Store 10",
+    "category": "A",
+    "start": 630,
+    "variance": -30
+   },
+   {
+    "panel": "Store 10",
+    "category": "B",
+    "start": 630,
+    "variance": -12
+   },
+   {
+    "panel": "Store 10",
+    "category": "C",
+    "start": 630,
+    "variance": 9
+   },
+   {
+    "panel": "Store 11",
+    "category": "A",
+    "start": 643,
+    "variance": -37
+   },
+   {
+    "panel": "Store 11",
+    "category": "B",
+    "start": 643,
+    "variance": -12
+   },
+   {
+    "panel": "Store 11",
+    "category": "C",
+    "start": 643,
+    "variance": 9
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "baselineBars"
+   }
+  }
+ },
+ "r4-stores12-vertical": {
+  "rows": [
+   {
+    "panel": "Store 00",
+    "category": "A",
+    "start": 500,
+    "variance": 40
+   },
+   {
+    "panel": "Store 00",
+    "category": "B",
+    "start": 500,
+    "variance": -12
+   },
+   {
+    "panel": "Store 00",
+    "category": "C",
+    "start": 500,
+    "variance": 9
+   },
+   {
+    "panel": "Store 01",
+    "category": "A",
+    "start": 513,
+    "variance": 33
+   },
+   {
+    "panel": "Store 01",
+    "category": "B",
+    "start": 513,
+    "variance": -12
+   },
+   {
+    "panel": "Store 01",
+    "category": "C",
+    "start": 513,
+    "variance": 9
+   },
+   {
+    "panel": "Store 02",
+    "category": "A",
+    "start": 526,
+    "variance": 26
+   },
+   {
+    "panel": "Store 02",
+    "category": "B",
+    "start": 526,
+    "variance": -12
+   },
+   {
+    "panel": "Store 02",
+    "category": "C",
+    "start": 526,
+    "variance": 9
+   },
+   {
+    "panel": "Store 03",
+    "category": "A",
+    "start": 539,
+    "variance": 19
+   },
+   {
+    "panel": "Store 03",
+    "category": "B",
+    "start": 539,
+    "variance": -12
+   },
+   {
+    "panel": "Store 03",
+    "category": "C",
+    "start": 539,
+    "variance": 9
+   },
+   {
+    "panel": "Store 04",
+    "category": "A",
+    "start": 552,
+    "variance": 12
+   },
+   {
+    "panel": "Store 04",
+    "category": "B",
+    "start": 552,
+    "variance": -12
+   },
+   {
+    "panel": "Store 04",
+    "category": "C",
+    "start": 552,
+    "variance": 9
+   },
+   {
+    "panel": "Store 05",
+    "category": "A",
+    "start": 565,
+    "variance": 5
+   },
+   {
+    "panel": "Store 05",
+    "category": "B",
+    "start": 565,
+    "variance": -12
+   },
+   {
+    "panel": "Store 05",
+    "category": "C",
+    "start": 565,
+    "variance": 9
+   },
+   {
+    "panel": "Store 06",
+    "category": "A",
+    "start": 578,
+    "variance": -2
+   },
+   {
+    "panel": "Store 06",
+    "category": "B",
+    "start": 578,
+    "variance": -12
+   },
+   {
+    "panel": "Store 06",
+    "category": "C",
+    "start": 578,
+    "variance": 9
+   },
+   {
+    "panel": "Store 07",
+    "category": "A",
+    "start": 591,
+    "variance": -9
+   },
+   {
+    "panel": "Store 07",
+    "category": "B",
+    "start": 591,
+    "variance": -12
+   },
+   {
+    "panel": "Store 07",
+    "category": "C",
+    "start": 591,
+    "variance": 9
+   },
+   {
+    "panel": "Store 08",
+    "category": "A",
+    "start": 604,
+    "variance": -16
+   },
+   {
+    "panel": "Store 08",
+    "category": "B",
+    "start": 604,
+    "variance": -12
+   },
+   {
+    "panel": "Store 08",
+    "category": "C",
+    "start": 604,
+    "variance": 9
+   },
+   {
+    "panel": "Store 09",
+    "category": "A",
+    "start": 617,
+    "variance": -23
+   },
+   {
+    "panel": "Store 09",
+    "category": "B",
+    "start": 617,
+    "variance": -12
+   },
+   {
+    "panel": "Store 09",
+    "category": "C",
+    "start": 617,
+    "variance": 9
+   },
+   {
+    "panel": "Store 10",
+    "category": "A",
+    "start": 630,
+    "variance": -30
+   },
+   {
+    "panel": "Store 10",
+    "category": "B",
+    "start": 630,
+    "variance": -12
+   },
+   {
+    "panel": "Store 10",
+    "category": "C",
+    "start": 630,
+    "variance": 9
+   },
+   {
+    "panel": "Store 11",
+    "category": "A",
+    "start": 643,
+    "variance": -37
+   },
+   {
+    "panel": "Store 11",
+    "category": "B",
+    "start": 643,
+    "variance": -12
+   },
+   {
+    "panel": "Store 11",
+    "category": "C",
+    "start": 643,
+    "variance": 9
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "verticalBridge"
+   }
+  }
+ },
+ "r4-stores12-horizontal": {
+  "rows": [
+   {
+    "panel": "Store 00",
+    "category": "A",
+    "start": 500,
+    "variance": 40
+   },
+   {
+    "panel": "Store 00",
+    "category": "B",
+    "start": 500,
+    "variance": -12
+   },
+   {
+    "panel": "Store 00",
+    "category": "C",
+    "start": 500,
+    "variance": 9
+   },
+   {
+    "panel": "Store 01",
+    "category": "A",
+    "start": 513,
+    "variance": 33
+   },
+   {
+    "panel": "Store 01",
+    "category": "B",
+    "start": 513,
+    "variance": -12
+   },
+   {
+    "panel": "Store 01",
+    "category": "C",
+    "start": 513,
+    "variance": 9
+   },
+   {
+    "panel": "Store 02",
+    "category": "A",
+    "start": 526,
+    "variance": 26
+   },
+   {
+    "panel": "Store 02",
+    "category": "B",
+    "start": 526,
+    "variance": -12
+   },
+   {
+    "panel": "Store 02",
+    "category": "C",
+    "start": 526,
+    "variance": 9
+   },
+   {
+    "panel": "Store 03",
+    "category": "A",
+    "start": 539,
+    "variance": 19
+   },
+   {
+    "panel": "Store 03",
+    "category": "B",
+    "start": 539,
+    "variance": -12
+   },
+   {
+    "panel": "Store 03",
+    "category": "C",
+    "start": 539,
+    "variance": 9
+   },
+   {
+    "panel": "Store 04",
+    "category": "A",
+    "start": 552,
+    "variance": 12
+   },
+   {
+    "panel": "Store 04",
+    "category": "B",
+    "start": 552,
+    "variance": -12
+   },
+   {
+    "panel": "Store 04",
+    "category": "C",
+    "start": 552,
+    "variance": 9
+   },
+   {
+    "panel": "Store 05",
+    "category": "A",
+    "start": 565,
+    "variance": 5
+   },
+   {
+    "panel": "Store 05",
+    "category": "B",
+    "start": 565,
+    "variance": -12
+   },
+   {
+    "panel": "Store 05",
+    "category": "C",
+    "start": 565,
+    "variance": 9
+   },
+   {
+    "panel": "Store 06",
+    "category": "A",
+    "start": 578,
+    "variance": -2
+   },
+   {
+    "panel": "Store 06",
+    "category": "B",
+    "start": 578,
+    "variance": -12
+   },
+   {
+    "panel": "Store 06",
+    "category": "C",
+    "start": 578,
+    "variance": 9
+   },
+   {
+    "panel": "Store 07",
+    "category": "A",
+    "start": 591,
+    "variance": -9
+   },
+   {
+    "panel": "Store 07",
+    "category": "B",
+    "start": 591,
+    "variance": -12
+   },
+   {
+    "panel": "Store 07",
+    "category": "C",
+    "start": 591,
+    "variance": 9
+   },
+   {
+    "panel": "Store 08",
+    "category": "A",
+    "start": 604,
+    "variance": -16
+   },
+   {
+    "panel": "Store 08",
+    "category": "B",
+    "start": 604,
+    "variance": -12
+   },
+   {
+    "panel": "Store 08",
+    "category": "C",
+    "start": 604,
+    "variance": 9
+   },
+   {
+    "panel": "Store 09",
+    "category": "A",
+    "start": 617,
+    "variance": -23
+   },
+   {
+    "panel": "Store 09",
+    "category": "B",
+    "start": 617,
+    "variance": -12
+   },
+   {
+    "panel": "Store 09",
+    "category": "C",
+    "start": 617,
+    "variance": 9
+   },
+   {
+    "panel": "Store 10",
+    "category": "A",
+    "start": 630,
+    "variance": -30
+   },
+   {
+    "panel": "Store 10",
+    "category": "B",
+    "start": 630,
+    "variance": -12
+   },
+   {
+    "panel": "Store 10",
+    "category": "C",
+    "start": 630,
+    "variance": 9
+   },
+   {
+    "panel": "Store 11",
+    "category": "A",
+    "start": 643,
+    "variance": -37
+   },
+   {
+    "panel": "Store 11",
+    "category": "B",
+    "start": 643,
+    "variance": -12
+   },
+   {
+    "panel": "Store 11",
+    "category": "C",
+    "start": 643,
+    "variance": 9
+   }
+  ],
+  "objects": {
+   "smallMultiples": {
+    "enabled": true,
+    "style": "horizontalRanked"
+   }
+  }
+ }
+}

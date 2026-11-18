@@ -3482,6 +3482,48 @@ def p7(browser, g):
                             d['text'].endswith('...') and (d['title'] or '').startswith('1 category omitted'), d)
 
 
+FIX4 = render.load_fixtures('fixtures_sm_fix4.json')
+W1_JS = """() => { const dash = Array.from(document.querySelectorAll('.wf-sm-gap-dash')).map(e => e.textContent);
+  const items = Array.from(document.querySelectorAll('.wf-sm-mark')).map((el, i) => { const d = el.__data__;
+    return { i, panel: d.panel.label, blank: d.level ? d.level.level === null : d.step ? d.step.kind === 'gap' : false,
+             label: d.level ? d.level.label : d.step ? d.step.label : null, aria: el.getAttribute('aria-label') }; });
+  const labels = Array.from(document.querySelectorAll('.wf-sm-value')).map(e => e.textContent);
+  return { dash, items, labels }; }"""
+
+
+def fx4(name):
+    f = FIX4[name]
+    return f['rows'], json.loads(json.dumps(f['objects']))
+
+
+def w1(browser, g):
+    """Fix round 4 W1 (review 4 F1): Bars against baseline with a blank last driver ("Other") gives the closing its
+    own slot; the blank step's en dash sat under the closing label, so "1.28M" read "-1.28M" (300x200, 360x520,
+    480x260). The dash never meets a label: where it would, it is left out, and the step stays reachable by its
+    tooltip and accessible name. At 640x360 there is room and the dash stays."""
+    rows, objects = fx4('r4-two-baseline')
+    for theme in ('light', 'dark', 'hc'):
+        for size in ((300, 200), (360, 520), (480, 260), (640, 360)):
+            c = Case(browser, rows, objects, theme=theme, size=size)
+            try:
+                out = c.js(LAYOUT_JS, MIN_PLOT_H)
+                mine = [x for x in out['problems'] if x.startswith('W1') or x.startswith('overlap')]
+                g.check(f'{theme} {size[0]}x{size[1]}: the blank-step dash meets no label', not mine, mine[:3])
+                t = c.js(W1_JS)
+                g.check(f'{theme} {size[0]}x{size[1]}: both closing labels read without a leading dash',
+                        all(not l.startswith('–') for l in t['labels']) and any(l.startswith('1.28M') for l in t['labels']), t['labels'])
+                blanks = [m for m in t['items'] if m['blank']]
+                g.check(f'{theme} {size[0]}x{size[1]}: each panel keeps its blank "Other" mark with an accessible name',
+                        len(blanks) == 2 and all(m['label'] == 'Other' and 'Other' in (m['aria'] or '') for m in blanks), blanks)
+                if blanks:
+                    tip = c.js(R1_SHOW_JS, [blanks[0]['i'], 'pointer'])
+                    g.check(f'{theme} {size[0]}x{size[1]}: the blank step still shows its tooltip', bool(tip) and any('Other' in str(v) for kv in tip for v in kv), tip)
+                if size == (640, 360):
+                    g.check(f'{theme} 640x360: with room the dash is drawn in both panels', t['dash'] == ['–', '–'], t['dash'])
+            finally:
+                c.close()
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -3522,7 +3564,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('B4 small multiples axis, earlier levels, blank dash', b4),
           ('L1 compact rows fit their box', l1),
           ('L2 a lone panel uses the height', l2),
-          ('PA1 padding from inside the strokes', pa1)]
+          ('PA1 padding from inside the strokes', pa1),
+          ('W1 blank-step dash meets no label', w1)]
 
 
 def main():

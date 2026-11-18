@@ -919,6 +919,20 @@ function drawGapMark(ctx: SmRenderContext, g: G, orient: "v" | "h", level: numbe
     }
 }
 
+/** A blank step's en dash is left out wherever its box meets a label's (fix round 4: in Bars against baseline the
+ *  dash sat under the closing label pinned to the panel edge, so "1.28M" read "-1.28M"). Run after every label of
+ *  the plot is drawn; the step keeps its hollow mark, its tooltip and its accessible name. */
+function clearGapDashes(svg: Svg): void {
+    const node = svg.node() as SVGSVGElement;
+    // Client boxes (one frame for every text, turned names included); a 1 px clearance so the dash never touches.
+    const labels = Array.from(node.querySelectorAll<SVGTextElement>("text.wf-sm-value, text.wf-sm-name")).map(e => e.getBoundingClientRect());
+    node.querySelectorAll<SVGTextElement>("text.wf-sm-gap-dash").forEach(d => {
+        const b = d.getBoundingClientRect();
+        const meets = labels.some(l => b.left < l.right + 1 && l.left < b.right + 1 && b.top < l.bottom + 1 && l.top < b.bottom + 1);
+        if (meets) d.remove();
+    });
+}
+
 /** Style B: the vertical bridge in a panel box. */
 /** Which value labels a grid draws: chosen ONCE per grid (labelModeFor), never per panel or per row. */
 interface LabelMode { drivers: boolean; totals: boolean }
@@ -1060,6 +1074,7 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
     if (namesH) {
         drawNames(svg, items.map(b => rot ? [b.label] : nameParts(b.label, step, nameLines, ctx)), items.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, items.map(b => b.label), rot);
     }
+    clearGapDashes(svg);
     return items.length;
 }
 
@@ -1172,6 +1187,7 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, item
             }
         }
     });
+    clearGapDashes(svg);
     return items.length;
 }
 
@@ -1292,5 +1308,6 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
         const titles = shown.map(l => l.label).concat(end ? [ctx.endLabel] : []);
         drawNames(svg, all, titles.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, titles, rot);
     }
+    clearGapDashes(svg);
     return shown.length + (end ? 1 : 0);
 }

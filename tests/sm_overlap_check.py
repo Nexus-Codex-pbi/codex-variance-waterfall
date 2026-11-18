@@ -37,6 +37,10 @@ PADDED = {
 # Fix round 7: a short card, and the guide writer's E1-E4 fixtures (tests/fixtures_sm_round7.json).
 SHORT = (1024, 150)
 ROUND7 = json.loads((Path(__file__).resolve().parent / 'fixtures_sm_round7.json').read_text())
+# Fix round 4: review 4's fixtures (tests/fixtures_sm_fix4.json) at its sizes, and a sweep from 200x150.
+FIX4 = json.loads((Path(__file__).resolve().parent / 'fixtures_sm_fix4.json').read_text())
+FIX4_SIZES = [(200, 150), (300, 200), (360, 520), (480, 260), (640, 360), (1024, 560), (1280, 720)]
+FIX4_SWEEP = [(w, h) for w in range(200, 681, 80) for h in range(150, 391, 40)]
 # Fix round 2 ruling: Small multiples on with no Panel field draws the SINGLE chart, exactly as with the toggle off.
 # These fixtures are held to that (fix round 3): no .wf-sm layer, a drawn single chart, and the host's innerHTML and
 # the screenshot byte-identical to the same fixture rendered with smallMultiples.enabled = false.
@@ -243,6 +247,22 @@ JS = r"""(MIN_PLOT_H) => {
     }
   }
   if (past) problems.push('G0 ' + past + ' text fragment(s) extend past the root box, e.g. ' + pastEg);
+  // Fix round 4 (W1): a blank step's en dash never meets another text box (review 4 F1: at 300x200 the dash ran into
+  // the closing label, so "1.28M" read "-1.28M"). Strict intersection of the boxes, clipped to the scroll box first.
+  const dashes = Array.from(root.querySelectorAll('.wf-sm-gap-dash')).filter(e => visible(e) && e.textContent.trim());
+  const others = Array.from(root.querySelectorAll('p, span, button, text')).filter(e => visible(e) && e.textContent.trim()
+    && !e.classList.contains('wf-sm-gap-dash') && !e.querySelector('span'));
+  for (const d of dashes) {
+    const a = clip(d, d.getBoundingClientRect());
+    if (a.height <= 0) continue;
+    for (const o of others) {
+      if (o.contains(d) || d.contains(o)) continue;
+      const b = clip(o, o.getBoundingClientRect());
+      if (b.height <= 0 || b.width <= 0) continue;
+      const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left), oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (ox > 0 && oy > 0) problems.push('W1 blank-step dash meets "' + o.textContent.trim().slice(0, 24) + '" (' + ox.toFixed(1) + 'x' + oy.toFixed(1) + ')');
+    }
+  }
   const rc = VW.instances.host.receipts;
   if (rc.started !== rc.finished + rc.failed.length) problems.push('terminal events ' + rc.started + ' started, ' + rc.finished + ' finished, ' + rc.failed.length + ' failed');
   if (rc.failed.length) problems.push('renderingFailed ' + JSON.stringify(rc.failed).slice(0, 120));
@@ -309,6 +329,14 @@ def main():
             for fx in ROUND7:
                 fixtures[fx] = ROUND7[fx]
                 cases += [(f'{fx}__{th}__{w}x{h}', fx, th, (w, h)) for th in ('light', 'dark', 'hc') for w, h in ((480, 360), (1024, 560), SHORT)]
+            # Fix round 4: review 4's two-panel data (a blank last driver; F1 dash, F2/F3 Horizontal rows) and its
+            # 12-store data, all three styles, at the review's sizes in every theme, plus a size sweep from 200x150
+            # (light) for the two-panel data: W1 (dash vs label) holds at every size.
+            for fx in FIX4:
+                fixtures[fx] = FIX4[fx]
+                cases += [(f'{fx}__{th}__{w}x{h}', fx, th, (w, h)) for th in ('light', 'dark', 'hc') for w, h in FIX4_SIZES]
+                if fx.startswith('r4-two-'):
+                    cases += [(f'{fx}__light__sweep{w}x{h}', fx, 'light', (w, h)) for w, h in FIX4_SWEEP if (w, h) not in FIX4_SIZES]
             for name, fx, theme, size in cases:
                 if only and not any(o in name for o in only):
                     continue

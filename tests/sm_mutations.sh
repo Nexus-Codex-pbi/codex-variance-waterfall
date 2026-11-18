@@ -27,7 +27,7 @@ assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -270,6 +270,9 @@ run S101-baseline-blank-dash-ignores-the-opening-line B4 src/multiplesRenderers.
   'barW, { min: 0, max: plotH }, y(pm.opening));' 'barW, { min: 0, max: plotH }, null);'
 run S102-padded-omitted-notice-not-fitted P7 src/visual.ts \
   'if (this.contentG) this.fitText(notice.node() as SVGTextElement, width - 16);' 'if (false) this.fitText(notice.node() as SVGTextElement, width - 16);'
+# Fix round 4 (review 4): each item's catch.
+run S103-blank-dash-kept-under-a-label W1 src/multiplesRenderers.ts \
+  'if (meets) d.remove();' 'if (false) d.remove();'
 # Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
 # mutant the tests "caught". Not counted in the harness-error total above.
 printf '\nconst broken: = 5;\n' >> src/visual.ts
