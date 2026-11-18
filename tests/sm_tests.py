@@ -858,19 +858,21 @@ def c1(browser, g):
 
 
 def c2(browser, g):
-    rows = [row('a', 'A', 1e308, 0), row('a', 'B', 1e308, 0), row('a', 'C', -1e308, 0)]
-    c = Case(browser, rows, sm(maxPanels=1, panelOverflow='sumOther'))
+    # Fix round 4: with Sum into Other, Max panels is at least 2 (one panel and Other), so a leading panel L stays out
+    # and Other sums A, B and C (the fixture used Max panels 1 to put every panel into Other).
+    rows = [row('a', 'L', 1, 0), row('a', 'A', 1e308, 0), row('a', 'B', 1e308, 0), row('a', 'C', -1e308, 0)]
+    c = Case(browser, rows, sm(maxPanels=2, panelOverflow='sumOther'))
     try:
-        p = c.model()['panels']
-        g.check('one Other panel', len(p) == 1 and p[0]['isOther'], len(p))
+        p = [x for x in c.model()['panels'] if x['isOther']]
+        g.check('one Other panel (summing A, B, C)', len(p) == 1 and p[0]['otherCount'] == 3, [(x['isOther'], x.get('otherCount')) for x in c.model()['panels']])
         g.check('aggregate of 1e308+1e308-1e308 is drawn (status ok)', p and p[0]['status'] == 'ok', p and p[0]['status'])
         g.check('Other opening and closing literally 1e308', p and p[0]['opening'] == 1e308 and p[0]['closing'] == 1e308, p and (p[0]['opening'], p[0]['closing']))
         g.check('no "too large" state', 'too large' not in c.text(), c.text()[:200])
     finally:
         c.close()
-    c = Case(browser, [row('a', 'A', 1e308, 0), row('a', 'B', 1e308, 0)], sm(maxPanels=1, panelOverflow='sumOther'))
+    c = Case(browser, [row('a', 'L', 1, 0), row('a', 'A', 1e308, 0), row('a', 'B', 1e308, 0)], sm(maxPanels=2, panelOverflow='sumOther'))
     try:
-        p = c.model()['panels']
+        p = [x for x in c.model()['panels'] if x['isOther']]
         g.check('an unrepresentable aggregate (2e308) is the overflow state', p and p[0]['status'] == 'overflow', p and p[0]['status'])
     finally:
         c.close()
@@ -3658,6 +3660,92 @@ def w4(browser, g):
                 t['key'] is not None and t['key']['fits'] and bool(t['key']['title']), t['key'])
 
 
+W6_SINGLE_JS = """() => Array.from(document.querySelectorAll('.wf-bar')).map(el => { const r = VW.instances.host.receipts, n = r.tooltipShows.length;
+  const b = el.getBoundingClientRect();
+  el.dispatchEvent(new MouseEvent('mousemove', {bubbles: true, cancelable: true, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2}));
+  const s = r.tooltipShows.slice(n); return s.length ? s[s.length - 1].items : null; })"""
+W6_PANELS_JS = "() => Array.from(document.querySelectorAll('.wf-sm-panel .wf-sm-title')).map(e => e.textContent)"
+
+
+def w6(browser, g):
+    """Fix round 4 W6 (review 4 item 6). (a) A Small multiples tooltip prints each value as the single chart's tooltip
+    does for the same value: under Auto units the panel headers raise their precision so two endpoints never read
+    alike ("1.2K -> 1.3K"), and the tooltips inherited it ("1.00K" where the single chart says "1K"). Each panel is
+    compared with the single chart drawn from its own rows (no Panel field). (b) Max panels 1 with Sum into Other drew
+    only "Other (20 panels)": with Sum into Other the limit is at least 2 (one panel and Other), and the pane says so."""
+    rows = [row('Price', 'North', 1200, 1000), row('Volume', 'North', 1200, -903), row('Mix', 'North', 1200, 0.5),
+            row('Price', 'South', 950, 1000), row('Volume', 'South', 950, -400), row('Mix', 'South', 950, 25)]
+    for style in STYLES:
+        c = Case(browser, rows, sm(style=style))
+        try:
+            items = c.js(R1_ITEMS_JS)
+            tips = {}
+            for it in items:
+                if it['kind'] in ('positive', 'negative', 'level', 'start', 'end') and it['row'] is not None:
+                    t = c.js(R1_SHOW_JS, [it['i'], 'pointer'])
+                    if t:
+                        tips[(it['panel'], it['kind'], it['row'])] = dict((k, v) for k, v in t)
+        finally:
+            c.close()
+        for panel in ('North', 'South'):
+            single_rows = [{'category': r['category'], 'start': r['start'], 'variance': r['variance']} for r in rows if r['panel'] == panel]
+            c = Case(browser, single_rows, {})
+            try:
+                single = [dict((k, v) for k, v in t) for t in c.js(W6_SINGLE_JS) if t]
+            finally:
+                c.close()
+            value, running = {}, {}
+            for t in single:
+                for k, v in t.items():
+                    if k == 'Running Total':
+                        continue
+                    value[k] = v
+                    if 'Running Total' in t:
+                        running[k] = t['Running Total']
+            plain = lambda v: v.replace(' (partial)', '').lstrip('+')
+            bad = []
+            for (pn, kind, rw), t in tips.items():
+                if pn != panel:
+                    continue
+                for k, v in t.items():
+                    if k not in value:
+                        continue
+                    # Step values, opening and closing are order-free; running totals are not compared (the single
+                    # chart may order its steps differently). Bars against baseline: a level item is a running
+                    # total, so its step is compared through Change.
+                    if style == 'baselineBars':
+                        if 'Change' in t and k in running and plain(t['Change']) != plain(value[k]): bad.append(('Change', t['Change'], value[k]))
+                    elif plain(v) != plain(value[k]):
+                        bad.append((k, v, value[k]))
+            g.check(f'{style} {panel}: every value in the tooltip prints as the single chart prints it', not bad and bool(tips), bad[:4] or tips)
+        price = [t.get('Change' if style == 'baselineBars' else 'Price') for (pn, kind, rw), t in tips.items() if 'Price' in t]
+        g.check(f'{style}: the Price step 1,000 reads "+1K" in the tooltip (never "+1.0K"/"+1.00K")',
+                bool(price) and all(v == '+1K' for v in price), price)
+    many = [row(c, f'P{i:02d}', 100 + i, v) for i in range(20) for c, v in (('A', 5), ('B', -2))]
+    for mp, want_titles in ((1, ['P00', 'Other (19 panels)']), (2, ['P00', 'Other (19 panels)']), (3, ['P00', 'P01', 'Other (18 panels)'])):
+        c = Case(browser, many, sm(maxPanels=mp, panelOverflow='sumOther', columns=0))
+        try:
+            titles = c.js(W6_PANELS_JS)
+        finally:
+            c.close()
+        g.check(f'Sum into Other, Max panels {mp}: panels {want_titles}', titles == want_titles, titles)
+    c = Case(browser, many, sm(maxPanels=1, panelOverflow='disclose', columns=0))
+    try:
+        titles = c.js(W6_PANELS_JS)
+    finally:
+        c.close()
+    g.check('Show count, Max panels 1: one panel (the clamp applies to Sum into Other only)', titles == ['P00'], titles)
+    pane = """() => { const m = VW.instances.host.visual.getFormattingModel(); const c = m.cards.find(x => x.uid === 'smallMultiples-card');
+        const s = c.groups.flatMap(g => g.slices || []).find(s => s.control.properties.descriptor.propertyName === 'maxPanels');
+        return s ? s.description : null; }"""
+    c = Case(browser, many, sm())
+    try:
+        desc = c.js(pane)
+    finally:
+        c.close()
+    g.check('pane: Max panels says Sum into Other keeps at least 2', bool(desc) and 'at least 2' in desc and 'Sum into Other' in desc, desc)
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -3702,7 +3790,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('W1 blank-step dash meets no label', w1),
           ('W2 standards-mode names column', w2),
           ('W3 nothing half-drawn at the box edge', w3),
-          ('W4 text fitting named cases', w4)]
+          ('W4 text fitting named cases', w4),
+          ('W6 tooltip numbers and the Other minimum', w6)]
 
 
 def main():

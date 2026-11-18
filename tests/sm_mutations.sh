@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (eighty-six) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (one hundred and thirteen) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once (a HARNESS ERROR, counted), or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -33,7 +33,7 @@ PY
     echo "  mutant does not typecheck: $(grep -m1 'error TS' "$VW_OUT/tsc.log" | cut -c1-160)"; return 2
   fi
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1 W2 W3 W4"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1 W2 W3 W4 W6"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -298,6 +298,13 @@ run S110-config-hint-never-shed W4 src/multiplesRenderers.ts \
   '    if (hint && over()) {' '    if (false && hint && over()) {'
 run S111-hint-not-marked-as-a-hint W4 src/visual.ts \
   '                hintNotices.push(hint);' '                void hint;'
+# Review 4 item 6: tooltip numbers as the single chart prints them; Sum into Other keeps at least 2
+run S112-tooltip-uses-header-precision W6 src/visual.ts \
+  'const body = asSingle ? this.smFmt(v, this.currentDisplayUnits, this.currentDecimalPlaces) : this.smFormat(v);' 'const body = this.smFormat(v);'
+run S113-sum-other-max-panels-not-clamped W6 src/multiples.ts \
+  'maxPanels: overflow === "sumOther" ? Math.max(2, maxPanels) : maxPanels,' 'maxPanels,'
+run S114-pane-omits-the-other-minimum W6 src/settings.ts \
+  'description: "Most panels drawn (1 to 36; at least 2 with Sum into Other, one panel and Other)",' 'description: "Most panels drawn (1 to 36)",'
 # Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
 # mutant the tests "caught". Not counted in the harness-error total above.
 printf '\nconst broken: = 5;\n' >> src/visual.ts

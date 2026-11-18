@@ -2418,15 +2418,19 @@ export class Visual implements IVisual {
     }
 
     /** Tooltip number: the configured format, unless rounding would print a nonzero value as zero
-     *  (a subnormal reads "+0" on the canvas); then the real value. */
-    private smTipNumber(v: number, signed: boolean): string {
-        const s = signed ? this.smSigned(v) : this.smFormat(v);
+     *  (a subnormal reads "+0" on the canvas); then the real value. `asSingle` (the tooltip and the marks'
+     *  accessible names, fix round 4) formats as the single chart's tooltip does, with the configured units and
+     *  places: the headers' raised Auto precision ("1.2K -> 1.3K", so two endpoints never read alike) printed
+     *  "1.00K" in a tooltip where the single chart prints "1K". */
+    private smTipNumber(v: number, signed: boolean, asSingle = false): string {
+        const body = asSingle ? this.smFmt(v, this.currentDisplayUnits, this.currentDecimalPlaces) : this.smFormat(v);
+        const s = (signed && v > 0 ? "+" : "") + body;
         return v !== 0 && !/[1-9]/.test(s) ? (signed && v > 0 ? "+" : "") + String(v) : s;
     }
 
     private smTooltipItems(d: SmMarkDatum): VisualTooltipDataItem[] {
-        const n = (v: number) => this.smTipNumber(v, false);
-        const sgn = (v: number) => this.smTipNumber(v, true);
+        const n = (v: number) => this.smTipNumber(v, false, true);
+        const sgn = (v: number) => this.smTipNumber(v, true, true);
         const partialMark = this.smText("SM_Tip_PartialMark", " (partial)");
         const noteName = this.smText("SM_Tip_Note", "Note");
         const missing = this.smText("SM_Tip_Missing", "Some rows in this panel have no numeric value");

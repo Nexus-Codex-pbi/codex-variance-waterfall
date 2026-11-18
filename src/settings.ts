@@ -205,7 +205,7 @@ export class SmallMultiplesSettingsCard extends FormattingSettingsCard {
     maxPanels = new formattingSettings.NumUpDown({
         name: "maxPanels",
         displayName: "Max panels",
-        description: "Most panels drawn (1 to 36)",
+        description: "Most panels drawn (1 to 36; at least 2 with Sum into Other, one panel and Other)",
         value: 12,
         options: smRange(1, 36)
     });

@@ -67,13 +67,17 @@ export function resolveSmSettings(raw: {
 }): SmSettings {
     const style = pick(raw.style, STYLES, "verticalBridge");
     const sort = pick(raw.panelSort, SORTS, "data");
+    const overflow = pick(raw.panelOverflow, OVERFLOWS, "disclose");
+    const maxPanels = clampInt(raw.maxPanels, SM_LIMITS.maxPanelsMin, SM_LIMITS.maxPanelsMax, SM_LIMITS.maxPanelsDefault);
     return {
         style,
         columns: clampInt(raw.columns, SM_LIMITS.columnsMin, SM_LIMITS.columnsMax, SM_LIMITS.columnsDefault),
-        maxPanels: clampInt(raw.maxPanels, SM_LIMITS.maxPanelsMin, SM_LIMITS.maxPanelsMax, SM_LIMITS.maxPanelsDefault),
+        // Sum into Other takes one slot for Other: at Max panels 1 it drew only "Other (N panels)" (fix round 4). With
+        // it the limit is at least 2, one panel and Other (the pane's description says so).
+        maxPanels: overflow === "sumOther" ? Math.max(2, maxPanels) : maxPanels,
         independentScales: raw.independentScales === true,
         panelSort: style === "horizontalRanked" ? "netChange" : sort,
-        panelOverflow: pick(raw.panelOverflow, OVERFLOWS, "disclose"),
+        panelOverflow: overflow,
         stepsPerPanel: clampInt(raw.maxCategories, SM_LIMITS.stepsMin, SM_LIMITS.stepsMax, 10),
     };
 }
