@@ -436,7 +436,6 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // The header carries the panel's single visible partial marker, at the end of the endpoint sub-line.
     const PARTIAL = ctx.text.partialMark;
     const subText = (pm: PanelModel) => pm.status === "ok" ? ctx.text.range(format(pm.opening), format(pm.closing)) + (isPartial(pm) ? PARTIAL : "") : "";
-    const showSub = panels.every(pm => measureText(subText(pm) + (independent(pm) ? `  ${ctx.text.independentMarker}` : ""), subSize, f.family) <= grid.panelWidth);
     // When one panel's sub-line does not fit on one line, the range wraps for the WHOLE grid (it is never dropped:
     // a panel whose bars carry no total labels would show its opening and closing nowhere): the range on line one
     // and the own-scale tag on line two, or the range split after its arrow ("{opening} →" / "{closing}"), the tag
@@ -448,12 +447,16 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         return [head, format(pm.closing) + tail + (isPartial(pm) ? PARTIAL : "")];
     };
     const subW = (t: string) => measureText(t, subSize, f.family);
-    // The width the panels are drawn at: Horizontal ranked with aligned names narrows them by the shared name
-    // gutter after the fact (the same arithmetic as that gutter, below); every other grid keeps this width.
+    // The width the panels are drawn at, decided BEFORE any sub-line measure: Horizontal ranked with aligned names
+    // narrows them by the shared name gutter (the same arithmetic as that gutter, below); every other grid keeps
+    // this width. Fix round 5 (review 5 item 2): the one-line test measured against the un-narrowed width, so at
+    // 360 x 520 two "($875.0)K -> ($831.2)K (partial)" lines stayed on one line in panels the gutter then narrowed,
+    // and the two headers overlapped. Both the one-line test and the wrap use this width.
     const gutter0 = style === "horizontalRanked" && model.aligned && grid.columns > 1
         ? Math.ceil(Math.min(grid.panelWidth * 0.38, 6 + Math.max(0, ...panels.map(pm => Math.max(0, ...bridgeOf(pm).map(b => measureText(b.label, f.axisSize, f.family))))))) + GAP
         : 0;
     const subPanelW = Math.max(1, (availW - gutter0 - GAP * (grid.columns - 1)) / grid.columns);
+    const showSub = panels.every(pm => measureText(subText(pm) + (independent(pm) ? `  ${ctx.text.independentMarker}` : ""), subSize, f.family) <= subPanelW);
     const subLayout = (pm: PanelModel): string[][] => {
         const toks = subTokens(pm), tag = independent(pm) && pm.status === "ok" ? ctx.text.independentMarker : "";
         if (!toks.length) return [];
