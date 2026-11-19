@@ -126,6 +126,15 @@ Fix round 6 (review 6):
 - `sm_mutations.sh` adds S126-S134: the root svg back to inline (Y8), the baseline tallest from the domain (Y6), the
   raw-fraction fallback, the fallback raised from the configured places, a sign on a zero reading (Y7), no column
   search (Y9), a labelled mark read in the trimmed form, the labelled flag never set, and the reviewer's RM1 (Y1).
+- The first full mutation run after the column search found 7 earlier mutants surviving (S37, S40, S45, S46, S74,
+  S75, S122): the search moved their fixtures off the layout that exercised them (360x520 now one column, the guide
+  fixtures at 480x360 in fewer columns, 300x200 no longer compact), or, for S40, the search itself traded the
+  mutant's lost label for a layout with room. Each group now carries a case where the path still runs in the layout
+  the search picks: Y2 360x320 / 380x240 / 340x240; N2 cards 140-180 px wide; N5 pins three per row at 1024x560
+  with the suffix given way; E1/E2 `E_WRAPPED_SUB` (160-200 px and 300x400); L1 240x140 and sm-long-labels 640x150
+  (compact rows that fit shed nothing). The shorter L1 sizes 300x140, 480x120 and 640x110 were tried and dropped:
+  there sm-extreme, sm-edit-overflow and r2-sumother-coverage are below the floor in dca1b5c as well (the same 8
+  failures), the case `sm_overlap_check.py` reports as informational.
 - OPEN, registered in `sm_density.py` (KNOWN): Bars against baseline, neg3 data, 480 px wide: at 260-350 px high the
   grid scrolls by whole rows and its plots draw bars of 16 px and more; at 360-390 px the 2 x 2 grid fits at a
   smaller plot height where the tallest bar is under 16 px, so item 2's rule draws it compact (0 labels); from 400 px

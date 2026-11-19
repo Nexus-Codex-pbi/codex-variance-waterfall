@@ -1835,9 +1835,11 @@ def allpos_rows():
 def n2(browser, g):
     """Fix round 6 N2: a total's value label fell back to an abbreviated form with fewer places when the header's
     form did not fit, so at 300x200 North (1,200 to 1,547) printed "1K" and "2K" under a header reading
-    "1.2K → 1.5K". A total's label is now the header's own form or nothing (the header carries it)."""
+    "1.2K → 1.5K". A total's label is now the header's own form or nothing (the header carries it). Fix round 6: the
+    label-density column search now gives 300x200 room for the header form, so narrow cards 140-180 px wide (where it
+    still does not fit in the best layout) keep S37 caught."""
     for style in STYLES:
-        for size in ((300, 200), (480, 360), (1024, 560)):
+        for size in ((300, 200), (480, 360), (1024, 560), (150, 300), (160, 300), (160, 420), (170, 260), (180, 300), (140, 360)):
             c = Case(browser, allpos_rows(), sm(style=style), size=size)
             try:
                 t = c.js(N2_JS)
@@ -1951,6 +1953,12 @@ def n5(browser, g):
             g.check(f'{style} 1024x560: Other is summed with partial totals', t and t['title'].startswith('Other') and t['sub'].endswith('(partial)'), t)
             g.check(f'{style} 1024x560: Other keeps its closing number ({close})',
                     t and t['label'] in (close, close + ' (partial)'), t)
+            # Fix round 6: the label-density column search can trade the grid for one where the suffix fits, which
+            # hid S40 (suffix never given way: the number dropped, then the search chose a layout with room). In the
+            # case as the guide renders it (three per row at 1024x560) the suffix gives way and the number stays.
+            cols = c.js("() => new Set(Array.from(document.querySelectorAll('.wf-sm-panel')).map(p => Math.round(p.getBoundingClientRect().left))).size")
+            g.check(f'{style} 1024x560: three per row, the suffix gives way and the label reads the number ({close})',
+                    t and cols == 3 and t['label'] == close, (cols, t))
         finally:
             c.close()
 
@@ -2086,6 +2094,12 @@ def round7_case(name, **objs):
     return f['rows'], o
 
 
+# Fix round 6: the label-density column search draws both guide fixtures at 480 x 360 in fewer columns, where every
+# sub-line fits on one line and the footer in two, so E1 and E2 lost their wrapping cases (S45, S46 survived). These
+# sizes wrap the sub-line (and clamp the footer) in the layout the search picks.
+E_WRAPPED_SUB = ((160, 300), (180, 300), (200, 300), (300, 400))
+
+
 def e1(browser, g):
     """Fix round 7 E1: one panel's too-wide sub-line no longer drops "opening -> closing" from every panel. The
     sub-line wraps onto a second line (the range at its arrow, then the own-scale tag) for the whole grid, so every
@@ -2095,6 +2109,9 @@ def e1(browser, g):
         other = next((pm for pm in t if (pm['title'] or '').startswith('Other')), None)
         g.check(f'{theme}: the Other panel states "2.03K" and "2.07K" in its header', other is not None and '2.03K' in other['sub'] and '2.07K' in other['sub'], other)
     layout_case(browser, g, *round7_case('p-long-c3'), (480, 360), 'light', 'E1', 'p-long Columns 3')
+    for size in E_WRAPPED_SUB:
+        layout_case(browser, g, *round7_case('r2-sumother-coverage'), size, 'light', 'E1', 'r2-sumother-coverage')
+        layout_case(browser, g, *round7_case('p-long-c3'), size, 'light', 'E1', 'p-long Columns 3')
 
 
 def e2(browser, g):
@@ -2106,6 +2123,9 @@ def e2(browser, g):
         g.check(f'{theme}: the Other footer keeps its whole text in its title', other is not None and other['footTitle'] and other['footTitle'] == other['foot'].strip(), other)
     rows, objects, _ = fx('sm-baseline')
     layout_case(browser, g, rows, objects, (1024, 150), 'light', 'E2', 'sm-baseline')
+    for size in E_WRAPPED_SUB:
+        layout_case(browser, g, *round7_case('r2-sumother-coverage'), size, 'light', 'E2', 'r2-sumother-coverage')
+        layout_case(browser, g, *round7_case('p-long-c3'), size, 'light', 'E2', 'p-long Columns 3')
 
 
 def e3(browser, g):
@@ -3131,7 +3151,9 @@ def l1(browser, g):
     in the hover title). The opening and closing are never shed."""
     shed_seen = 0
     for name, f in l_fixtures():
-        for size in ((300, 200), (240, 200)):
+        # Fix round 6: 240 x 140 added; the label-density column search draws fewer compact grids at 300 x 200 and
+        # 240 x 200, and 240 x 140 keeps a compact status panel (sm-invalid-opening) in the suite (S74).
+        for size in ((300, 200), (240, 200), (240, 140)):
             for theme in ('light', 'dark', 'hc'):
                 extra = {k: v for k, v in f.items() if k not in ('rows', 'objects')}
                 c = Case(browser, f['rows'], json.loads(json.dumps(f['objects'])), theme=theme, size=size, extra=extra)
@@ -3191,6 +3213,17 @@ def l1(browser, g):
     g.check('r2-sumother-coverage 300x200: one full chart per row (label search), key and footers kept, rows fit the box',
             not any(p['compact'] for p in d['panels']) and not d['keyCollapsed']
             and all(p['footClamp'] in (None, '2') for p in d['panels']) and all(p['h'] <= d['box'] + 0.5 for p in d['panels']), d)
+    # Fix round 6: the case above is no longer compact, so the "a compact grid that fits sheds nothing" rule (S75)
+    # moves to sm-long-labels at 640 x 150: compact in the layout the search picks, rows fit with the key on two lines.
+    rows, objects, _ = fx('sm-long-labels')
+    c = Case(browser, rows, objects, size=(640, 150))
+    try:
+        d = c.js(L_DUMP)
+    finally:
+        c.close()
+    g.check('sm-long-labels 640x150: compact rows that fit keep the key on two lines and names on two lines',
+            any(p['compact'] for p in d['panels']) and not d['keyCollapsed'] and d['keyLines'] == 2
+            and all(p['clamp'] == '2' for p in d['panels']) and all(p['h'] <= d['box'] + 0.5 for p in d['panels']), d)
 
 
 L2_JS = """() => { const sc = document.querySelector('.wf-sm-scroll'), grid = document.querySelector('.wf-sm-grid');
@@ -3881,13 +3914,15 @@ def y2(browser, g):
     """Fix round 5 Y2 (review 5 item 2). Horizontal ranked with aligned steps narrows its panels by the shared names
     gutter; the one-line sub-line test measured against the width before that gutter, so at 360x520 the two panels'
     "($875.0)K -> ($831.2)K (partial)" and "$2.0M -> $2.1M (partial)" overlapped. Every sub-line fragment ends inside
-    its own panel and meets no other panel's, in light, dark and high contrast and in both document modes."""
+    its own panel and meets no other panel's, in light, dark and high contrast and in both document modes. Fix round 6:
+    the label-density column search draws 360x520 in one column, so 360x320, 380x240 and 340x240 (still two columns,
+    the narrow panels where the gutter matters) keep S122 caught."""
     steps = [('Freight', None), ('Rates', 61250.25), ('Promos', None), ('Returns', -18400), ('Fees', 990.5)]
     rows = [row(c, p, s, v) for p, s in (('Retail', -875000), ('Online', 2040000)) for c, v in steps]
     fmt = {'formats': {'variance': '$#,0.00;($#,0.00)', 'startValue': '$#,0.00;($#,0.00)'}}
     for docmode in ('standards', 'quirks'):
         for theme in ('light', 'dark', 'hc'):
-            for size in ((360, 520), (300, 200), (480, 260), (640, 360)):
+            for size in ((360, 520), (300, 200), (480, 260), (640, 360), (360, 320), (380, 240), (340, 240)):
                 c = Case(browser, rows, sm(style='horizontalRanked'), theme=theme, size=size, extra=fmt, docmode=docmode)
                 try:
                     subs = [s for s in c.js(Y2_SUB_JS) if s]
