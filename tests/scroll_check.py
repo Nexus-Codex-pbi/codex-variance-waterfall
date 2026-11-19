@@ -11,7 +11,9 @@ variants (single chart plain, single chart with title and axis titles, Small mul
 bridge and Horizontal ranked).
 Fix round 7 (review 7 item 3): the Small multiples scroller's scrollWidth <= clientWidth (it scrolls vertically only; a
 vertical scrollbar narrows its box) and every text in a panel lies inside the panel's box (1 px tolerance); planted:
-one plot made 200 px wider than its panel (Small multiples variants).
+the first panel made 200 px wider than the scroller's client width (content wider than its box: S137's defect) and
+the first visible panel text (svg text or title) moved 400 px right, out of its panel (Small multiples variants). (A first plant that only widened a plot's svg
+was caught in 2 of 12: the panel clips the svg and its texts did not move.)
 Planted controls (each must be reported, or the check is blind): a 4000 px child in the host, a 4000 px child in
 body, an inner element made to scroll, and the root svg put back to display:inline (the regression itself; standards
 mode only, where it bites).
@@ -61,7 +63,11 @@ CHECK_JS = """(plant) => {
   if (plant === 'inner') { const t = host.querySelector('svg') || host; const d = document.createElement('div');
     d.style.cssText = 'position:absolute;left:0;top:0;width:40px;height:40px;overflow:auto'; d.appendChild(Object.assign(document.createElement('div'), {style: 'width:400px;height:400px'}));
     host.appendChild(d); }
-  if (plant === 'wide') { const t = host.querySelector('.wf-sm-panel svg.wf-sm-plot'); if (t) t.setAttribute('width', String(+t.getAttribute('width') + 200)); }
+  if (plant === 'wide') { const p = host.querySelector('.wf-sm-panel'), g = host.querySelector('.wf-sm-scroll');
+    if (p && g) { p.style.width = (g.clientWidth + 200) + 'px'; p.style.maxWidth = 'none'; } }
+  if (plant === 'outside') { const t = Array.from(host.querySelectorAll('.wf-sm-panel text, .wf-sm-panel .wf-sm-title'))
+      .find(e => e.getBoundingClientRect().width >= 0.5 && (e.textContent || '').trim());
+    if (t instanceof SVGElement) t.setAttribute('transform', 'translate(400,0)'); else if (t) t.style.transform = 'translateX(400px)'; }
   if (plant === 'inline') { const s = document.createElement('style'); s.textContent = 'svg.variance-waterfall{display:inline !important}'; document.head.appendChild(s); }
   host.getBoundingClientRect();
   const over = [];
@@ -105,7 +111,7 @@ def main():
                         for mode in ('quirks', 'standards'):
                             todo = [None]
                             if (w, h) in ((300, 200), (1280, 720)) and pad == 16:
-                                todo += ['host', 'body', 'inner'] + (['inline'] if mode == 'standards' else []) + (['wide'] if vname.startswith('sm-') else [])
+                                todo += ['host', 'body', 'inner'] + (['inline'] if mode == 'standards' else []) + (['wide', 'outside'] if vname.startswith('sm-') else [])
                             for plant in todo:
                                 o = json.loads(json.dumps(objs))
                                 o['contentPadding'] = {'top': pad, 'right': pad, 'bottom': pad, 'left': pad}
