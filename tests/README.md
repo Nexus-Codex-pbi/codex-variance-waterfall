@@ -165,15 +165,22 @@ Fix round 7 (review 7):
   text past its panel) and a planted 200 px wider plot; H3 has the reviewer's sizes.
 - More height never removes plots (item 4): a grid that would fit with no plots is laid out scrolling with plots
   instead. `sm_density.py` counts plots too (`plots dips`), and its old registered open dips are resolved (KNOWN is
-  empty); H4 has review 7's 350-400 px heights.
+  empty); H4 has review 7's 350-400 px heights and, where no column count scrolls (Columns 1, or 2 on a 240 px
+  card), eight sizes that drew 0 plots without the scrolling-plots retry. H3 and H4 run in a second Chromium with
+  real scrollbars (`real_scrollbars`): the shared browser hides them, where a scrollbar takes no width and S137
+  survived.
 - Small cards (item 5): below a usable viewport the grid shows the compact state with a whole message
   (`SM_State_NoRoom`), never a zero-height scroller or a cut instruction (H5).
 - Baseline labels and blank-step dashes (item 6): a baseline label that meets another bar moves above (or below)
   the bars it hits, or is dropped when it would leave the plot; a dash gives way to labels, to other marks' bars and
   to dashes already kept. `sm_overlap_check.py` adds 48 `r7-matNN` cases from review 7's matrix; H6 has the
-  reviewer's three inputs.
+  reviewer's three inputs and a dash check (a dash meets no dash, value label or other mark's bar) over 36 panels
+  in three styles at three sizes. H11 also requires that a step printing zero carries no sign (the literal's digits
+  are not the number's).
 - Subnormal values (item 8) draw or show the precision state and always finish the render (H8); huge finite
-  percents (item 9) are formatted without overflowing the product (BigInt), never "Infinity%" (H9); captions are
+  percents (item 9) are formatted without overflowing the product (BigInt), never "Infinity%" (H9; F5's
+  cached-formatter oracle now expects finite digits where the shared formatter overflows to "∞%", the single chart's
+  path unchanged); captions are
   unique and never empty, whitespace-only text included (item 10, H10); a quoted percent suffix is kept (item 11,
   H11). All local, no `src/shared` edit.
 - `sm_mutations.sh` adds S135-S146, one or more per item, re-anchors S1, S16, S117, S130 and S131 and the self-check

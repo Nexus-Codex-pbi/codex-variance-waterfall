@@ -12,6 +12,7 @@ Prints one line per group and "SM_TESTS: N/M groups pass". Exit 1 on a failed ch
 import argparse
 import json
 import math
+import re
 from fractions import Fraction
 import sys
 from pathlib import Path
@@ -998,13 +999,18 @@ def f5(browser, g):
     c = Case(browser, [row('a', 'P', 100, 5), row('b', 'P', 100, -3)], sm())
     try:
         res = c.js("""([formats, locales, values]) => { const v = VW.instances.host.visual; const units = ['auto', 'none', 'thousands', 'millions', 'billions'];
-            const saved = [v.modelFormat, v.hostLocale]; let n = 0; const bad = [];
+            const saved = [v.modelFormat, v.hostLocale]; let n = 0, over = 0; const bad = [];
             for (const f of formats) for (const l of locales) for (const u of units) for (const d of [0, 1, 2, 4]) for (const x of values) {
               v.modelFormat = f; v.hostLocale = l === null ? undefined : l; n++;
               const want = v.formatMeasure(x, u, d), got = v.formatMeasure(x, u, d, v.smModelNumber);
+              // Fix round 7 (review 7 item 9): where the shared formatter overflows a finite percent to "∞%" (x * 100
+              // past the largest double), Small multiples prints the finite digits instead; there it must hold no
+              // infinity and keep the shared formatter's text after the number. Everywhere else: equal.
+              const overflow = Number.isFinite(x) && /∞|Infinity/.test(want);
+              if (overflow) { over++; if ((/∞|Infinity/.test(got) || !/[0-9]%/.test(got)) && bad.length < 6) bad.push([f, l, u, d, x, want, got]); continue; }
               if (want !== got && bad.length < 6) bad.push([f, l, u, d, x, want, got]); }
-            [v.modelFormat, v.hostLocale] = saved; return {n, bad}; }""", [F5_FORMATS, F5_LOCALES, F5_VALUES])
-        g.check(f'cached formatter equals the shared formatter on {res["n"]} format/locale/units/places/value combinations',
+            [v.modelFormat, v.hostLocale] = saved; return {n, over, bad}; }""", [F5_FORMATS, F5_LOCALES, F5_VALUES])
+        g.check(f'cached formatter equals the shared formatter on {res["n"]} format/locale/units/places/value combinations ({res["over"]} finite percent overflows held to finite digits instead)',
                 res['n'] == len(F5_FORMATS) * len(F5_LOCALES) * 5 * 4 * len(F5_VALUES) and not res['bad'], res['bad'])
         # formatMeasure always passes a magnitude and a format with min == max digits, so the two checks above
         # cannot reach the cached formatter's negative-currency sign or its max-digit key (S17/S18 survived them).
@@ -4178,6 +4184,13 @@ def r7_layout(browser, g, label, rows, objs, theme, size, extra, docmode='standa
         c.close()
 
 
+def real_scrollbars(browser):
+    """A second Chromium of the same build WITHOUT --hide-scrollbars (Playwright's default hides them, so a
+    scrollbar takes no width in the shared browser). Review 7 items 3 and 4 were measured with real scrollbars; H3
+    and H4 run there. The caller closes it (one extra Chromium only while the group runs)."""
+    return browser.browser_type.launch(executable_path=render.CHROME, headless=True, args=['--no-sandbox'], ignore_default_args=['--hide-scrollbars'])
+
+
 def h1(browser, g):
     """Fix round 7 H1 (review 7 item 1, High). Deltas 2^120, 2^54, 1, -2^120, -2^54 from opening 0 showed net +$1
     and closing $0 (the running totals were plain float sums). Every running total and the closing now carry the
@@ -4258,7 +4271,16 @@ def h3(browser, g):
     scroll box, and panels laid out at the card's width ran under it (211x154 Vertical bridge: 203 px of content in
     188; 480x350 Horizontal: 462 in 457; scrollLeft moved although overflow-x is hidden). The panels are laid out at
     the box's client width: scrollWidth <= clientWidth, scrollLeft cannot move, and every text is inside its panel.
-    Review 7's failing matrix cases 1, 2, 3, 6, 10, 19, 27, 31, 34, 39, 45, 46, 47, then every style at four sizes."""
+    Review 7's failing matrix cases 1, 2, 3, 6, 10, 19, 27, 31, 34, 39, 45, 46, 47, then every style at four sizes.
+    Runs in a Chromium with real scrollbars (real_scrollbars)."""
+    real = real_scrollbars(browser)
+    try:
+        h3_cases(real, g)
+    finally:
+        real.close()
+
+
+def h3_cases(browser, g):
     for i in (1, 2, 3, 6, 10, 19, 27, 31, 34, 39, 45, 46, 47):
         rows, o, theme, size, extra, desc = r7_case(i)
         c = Case(browser, rows, o, theme=theme, size=size, extra=extra, docmode='standards')
@@ -4282,17 +4304,39 @@ def h3(browser, g):
 
 PLOTS_JS = "() => document.querySelectorAll('.wf-sm-plot').length"
 
+DASH_JS = """() => { const hits = []; let dashes = 0;
+  const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+  document.querySelectorAll('svg.wf-sm-plot').forEach(svg => {
+    const ds = Array.from(svg.querySelectorAll('text.wf-sm-gap-dash'), d => [d.closest('.wf-sm-mark'), d.getBoundingClientRect()]);
+    const labels = Array.from(svg.querySelectorAll('text.wf-sm-value'), t => [t.textContent, t.getBoundingClientRect()]);
+    const bars = Array.from(svg.querySelectorAll('.wf-sm-bar'), e => [e.closest('.wf-sm-mark'), e.getBoundingClientRect()]);
+    dashes += ds.length;
+    ds.forEach(([own, b], i) => {
+      ds.forEach(([_o, o], j) => { if (j > i && meet(b, o)) hits.push(['dash', 'dash']); });
+      labels.forEach(([t, l]) => { if (meet(b, l)) hits.push(['dash', 'label ' + t]); });
+      bars.forEach(([m, r]) => { if (m !== own && meet(b, r)) hits.push(['dash', 'bar']); });
+    }); });
+  return { dashes, hits }; }"""
+
 
 def h4(browser, g):
     """Fix round 7 H4 (review 7 item 4). Bars against baseline, review 6's neg3 data, 480 wide: heights 350/360/375/
     390/400 drew 3/3/3/0/3 plots: at 390 the whole grid fitted at a plot too short for its bars and went compact,
     while a shorter card scrolled with every plot. A layout that scrolls with plots now beats one that fits with
     none, and growing the card never removes a plot: the reviewer's heights, then 10 px height sweeps at 420 and 560
-    wide and a width sweep at 375 high (tests/sm_density.py holds the full rule)."""
+    wide and a width sweep at 375 high (tests/sm_density.py holds the full rule). Real scrollbars, as measured."""
+    real = real_scrollbars(browser)
+    try:
+        h4_cases(real, g)
+    finally:
+        real.close()
+
+
+def h4_cases(browser, g):
     import sm_density
     rows, fmt = sm_density.SETS['neg3']
-    def plots(size):
-        c = Case(browser, rows, sm(style='baselineBars'), size=size, extra={'formats': fmt} if fmt else None)
+    def plots(size, cols=None):
+        c = Case(browser, rows, sm(style='baselineBars', **({'columns': cols} if cols else {})), size=size, extra={'formats': fmt} if fmt else None)
         try:
             return c.js(PLOTS_JS)
         finally:
@@ -4303,6 +4347,14 @@ def h4(browser, g):
                          ('width at 375', [(w, 375) for w in range(380, 641, 20)])):
         got = [plots(sz) for sz in sizes]
         g.check(f'{label}: plots never fall as the card grows {got}', all(got[i + 1] >= got[i] for i in range(len(got) - 1)), list(zip(sizes, got)))
+    # Where no column count scrolls (Columns 1, or 2 on a 240 px card), the column search has no scrolling
+    # alternative and only the scrolling-plots retry keeps the plots: these drew 0 plots without it (measured).
+    pinned = [(1, (240, 510)), (1, (240, 540)), (1, (300, 480)), (1, (480, 450)), (1, (480, 480)), (1, (640, 450)), (2, (240, 510)), (2, (240, 540))]
+    got = [(cols, sz, plots(sz, cols)) for cols, sz in pinned]
+    g.check(f'no scrolling column count: plots kept {[n for *_, n in got]} all 3', all(n == 3 for *_, n in got), got)
+    sizes = [(480, h) for h in range(300, 631, 30)]
+    got = [plots(sz, 1) for sz in sizes]
+    g.check(f'Columns 1, height at 480: plots never fall as the card grows {got}', all(got[i + 1] >= got[i] for i in range(len(got) - 1)), list(zip(sizes, got)))
 
 
 def h5(browser, g):
@@ -4344,6 +4396,26 @@ def h6(browser, g):
     for i in (3, 18, 27, 33, 39):
         rows, o, theme, size, extra, desc = r7_case(i)
         r7_layout(browser, g, desc, rows, o, theme, size, extra, want=['label crosses a bar', 'overlap', 'leaves panel'])
+    # Blank-step dashes (text.wf-sm-gap-dash) are not in the text overlap check: a dash must not meet another dash,
+    # a value label or another mark's bar (positive area). Review 7's 480x375 36-panel case, then 36 panels with
+    # blank steps in three styles at three sizes.
+    for i in (3,):
+        rows, o, theme, size, extra, desc = r7_case(i)
+        c = Case(browser, rows, o, theme=theme, size=size, extra=extra, docmode='standards')
+        try:
+            r = c.js(DASH_JS)
+            g.check(f'{desc}: {r["dashes"]} dashes meet no dash, label or other bar', r['dashes'] > 0 and not r['hits'], r['hits'][:4])
+        finally:
+            c.close()
+    for st in STYLES:
+        for size in ((480, 375), (640, 420), (1024, 560)):
+            o = dict(sm(style=st, maxPanels=36, columns=6), sortSettings={'maxCategories': 30})
+            c = Case(browser, r7_rows(36, 30), o, theme='light', size=size, extra={'formats': {'variance': '$#,0.00'}}, docmode='standards')
+            try:
+                r = c.js(DASH_JS)
+                g.check(f'36x30 {st} {size[0]}x{size[1]}: {r["dashes"]} dashes meet no dash, label or other bar', not r['hits'], r['hits'][:4])
+            finally:
+                c.close()
     for font in (16, 25, 40):
         for size in ((650, 420), (1024, 560), (1280, 720)):
             o = dict(sm(style='baselineBars', maxPanels=36), labelSettings={'fontSize': font}, sortSettings={'maxCategories': 30})
@@ -4416,7 +4488,7 @@ def h11(browser, g):
     number rounds to nonzero ('+0.01%' with no FY25; the nonzero test read the literal's digits). The literal is kept
     in labels, accessible names and tooltips, three styles, then two more quoted-literal formats."""
     for fmt, lit in (('0.00% "FY25"', 'FY25'), ('0.0% "pts"', 'pts'), ('"Q" 0.00%', 'Q')):
-        rows = [row(f'Leg {j}', 'Dock', 0, v) for j, v in enumerate([.00008, -.00009, .0123])]
+        rows = [row(f'Leg {j}', 'Dock', 0, v) for j, v in enumerate([.00008, -.00009, .0123, .000001])]
         for st in STYLES if lit == 'FY25' else ('verticalBridge',):
             c = Case(browser, rows, sm(style=st), size=(1100, 620), extra={'formats': {'variance': fmt}})
             try:
@@ -4425,6 +4497,9 @@ def h11(browser, g):
                 pct = [v for v in vals if '%' in v]
                 g.check(f'{fmt} {st}: every percent label keeps "{lit}" {pct}', pct and all(lit in v for v in pct), vals)
                 g.check(f'{fmt} {st}: accessible names keep "{lit}"', aria and all(lit in a for a in aria if '%' in a), aria[:3])
+                # The literal's digits ("25" of FY25) are not the number's: a step that prints zero carries no sign.
+                zero = [v for v in pct if re.search(r'\+\s*0(?:[.,]0+)?\s*%', v)]
+                g.check(f'{fmt} {st}: a step that prints zero carries no "+" {zero}', not zero, pct)
             finally:
                 c.close()
 
