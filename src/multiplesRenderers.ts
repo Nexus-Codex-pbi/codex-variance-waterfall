@@ -110,6 +110,16 @@ export interface SmRenderContext {
     ariaLabel: (d: SmMarkDatum) => string;
     /** metadata.segment: every closing covers only part of the data and says so. */
     partialTotals: boolean;
+    /** Quoted literal text the number format prints around the number (`0.00% "FY25"`: "FY25"). Its digits are not
+     *  the number's: a reading is nonzero only by the digits outside it (fix round 7, review 7 item 11). */
+    literals?: string[];
+}
+
+let formatLiterals: string[] = [];
+/** The printed number shows a nonzero digit (outside the format's quoted literals). */
+export function showsNonZero(text: string, literals: string[] = formatLiterals): boolean {
+    for (const l of literals) if (l) text = text.split(l).join("");
+    return /[1-9]/.test(text);
 }
 
 /** One rule for "this panel's totals are partial", used by the header marker, the closing labels, the
@@ -296,7 +306,7 @@ function stepInk(p: SmPalette, step: BridgeStep): string {
  *  move were real and the other not). Its tooltip and accessible name carry the exact signed value ("+0.08%"). */
 function signed(format: (v: number) => string, v: number): string {
     const body = format(v);
-    return (v > 0 && /[1-9]/.test(body) ? "+" : "") + body;
+    return (v > 0 && showsNonZero(body) ? "+" : "") + body;
 }
 
 /** A total's value label in the header's own format (ctx.format, the form the panel's endpoint sub-line uses)
@@ -330,7 +340,12 @@ function fitTotals(items: BridgeStep[], fit: (b: BridgeStep) => string | null, m
 function gridValues(domain: [number, number]): number[] {
     const [lo, hi] = domain;
     if (!(hi > lo) || !Number.isFinite(hi - lo)) return [];
-    const ticks = d3Array.ticks(lo, hi, 3).filter(t => t !== 0 && t > lo && t < hi);
+    // Fix round 7 (review 7 item 8): on a subnormal span (5e-324 .. -1e-323) d3's tick step is a reciprocal power of
+    // ten that overflows, and ticks() threw "Invalid array length": no marks, no finish. A step that cannot be
+    // represented leaves the grid without gridlines (the zero line and the marks still draw).
+    const inc = d3Array.tickIncrement(lo, hi, 3);
+    if (!Number.isFinite(inc) || inc === 0) return [];
+    const ticks = d3Array.ticks(lo, hi, 3).filter(t => Number.isFinite(t) && t !== 0 && t > lo && t < hi);
     return ticks.length > 2 ? [ticks[Math.floor(ticks.length / 2) - 1], ticks[ticks.length - 1]].filter((t, i, a) => a.indexOf(t) === i) : ticks;
 }
 
@@ -359,6 +374,7 @@ export function renderConfigState(root: HTMLDivElement, message: string, hint: s
 
 /** Render the whole Small multiples surface into ctx.root (already emptied by the caller). */
 export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panels: number; marks: number } {
+    formatLiterals = ctx.literals || [];
     // Fix round 6 (review 6 item 4): the automatic column count is chosen by the card's aspect, so a card growing
     // from 250 to 300 px wide went from one column to two and its narrower panels dropped their value labels (three
     // panels, Vertical bridge: 17 labels to 6; Horizontal ranked: 17 to 0). Label density now takes part in the
@@ -453,7 +469,7 @@ function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout
     // A panel whose every value rounds to zero at the display precision draws +0 bars on its own scale:
     // state it instead (the shared scale shows it honestly as near-zero bars).
     const tooSmall = (pm: PanelModel) => pm.status === "ok" && independent(pm)
-        && pm.bridge.some(b => b.value !== 0) && [pm.opening, pm.closing].concat(pm.bridge.map(b => b.value)).every(v => !/[1-9]/.test(format(v)));
+        && pm.bridge.some(b => b.value !== 0) && [pm.opening, pm.closing].concat(pm.bridge.map(b => b.value)).every(v => !showsNonZero(format(v)));
     const drawable = (pm: PanelModel) => pm.status === "ok" && !tooSmall(pm);
     const bridgeOf = (pm: PanelModel) => ctx.showEndTotal ? pm.bridge : pm.bridge.filter(b => b.kind !== "end");
 

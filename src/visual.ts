@@ -38,7 +38,7 @@ import { settle } from "./shared/motion";
 import { applyHighContrast, statusGlyph, HighContrastResolved } from "./shared/highContrast";
 import { LicenseGate } from "./shared/licensing";
 import { buildMultiples, resolveSmSettings, panelDisplayNames, MultiplesModel, PanelInput, PanelModel, PanelValueKind } from "./multiples";
-import { renderMultiples, renderConfigState, panelPartial, SmMarkDatum, SmPalette } from "./multiplesRenderers";
+import { renderMultiples, renderConfigState, panelPartial, showsNonZero, SmMarkDatum, SmPalette } from "./multiplesRenderers";
 
 type Selection<T extends d3Selection.BaseType> = d3Selection.Selection<T, unknown, null, undefined>;
 
@@ -226,6 +226,9 @@ export class Visual implements IVisual {
      *  units, places and values. */
     private smNumberFormats = new Map<string, Intl.NumberFormat>();
     private smModelNumber = (n: number, format: string | null | undefined, locale?: string): string => {
+        if (format && format.indexOf("%") >= 0 && format.indexOf("\\") < 0 && numericSections(format).length === 1) {
+            return Visual.smPercent(n, format, locale);
+        }
         if (!format || format.indexOf("\\") >= 0 || format.indexOf("%") >= 0 || numericSections(format).length > 1) {
             return formatModelNumber(n, format, locale);
         }
@@ -245,6 +248,48 @@ export class Visual implements IVisual {
         }
         return nf.format(n);
     };
+
+    /** Small multiples only, a single-section percent format without backslash literals (fix round 7, review 7 items 9
+     *  and 11; the single chart keeps the shared formatter). The shared formatter multiplies by 100 first, so a finite
+     *  1e308 read "Infinity%", and it prints only the number and "%", so `0.00% "FY25"` lost its quoted "FY25". Here a
+     *  product beyond the float range is written from the exact integer (every double that large is an integer) with
+     *  the decimal point moved two places, and the text around the number ("FY25", quotes removed) is kept. */
+    private static smPercent(n: number, format: string, locale?: string): string {
+        // Unquoted text and quoted literals, in order; the number is the first unquoted run of digit placeholders
+        // through its "%".
+        let plain = "", literal = "", quote = "";
+        const kinds: boolean[] = [];   // per output char of `plain + literal` merged: true = quoted literal
+        for (let i = 0; i < format.length; i++) {
+            const c = format[i];
+            if (quote) { if (c === quote) quote = ""; else { literal += c; plain += c; kinds.push(true); } continue; }
+            if (c === '"' || c === "'") { quote = c; continue; }
+            plain += c; kinds.push(false);
+        }
+        let start = -1, end = -1;
+        for (let i = 0; i < plain.length; i++) {
+            if (kinds[i]) continue;
+            if (start < 0 && /[#0.]/.test(plain[i])) start = i;
+            if (start >= 0 && plain[i] === "%") { end = i + 1; break; }
+        }
+        const core = start >= 0 && end > start ? plain.slice(start, end).replace(/[^#0,.%]/g, "") : format;
+        const product = n * 100;
+        let body: string;
+        if (Number.isFinite(product)) {
+            body = formatModelNumber(n, core, locale);
+        } else {
+            const { min } = fractionDigitsFor(core);
+            const sep = (1.5).toLocaleString(locale).replace(/[0-9]/g, "").charAt(0) || ".";
+            body = `${(BigInt(n) * BigInt(100)).toString()}${min > 0 ? sep + "0".repeat(min) : ""}%`;
+        }
+        if (!literal || start < 0 || end <= start) return body;
+        return plain.slice(0, start) + body + plain.slice(end);
+    }
+    /** The quoted literals smPercent keeps around a percent ("FY25" of `0.00% "FY25"`); none for any other format. */
+    private smLiterals(): string[] {
+        const format = this.modelFormat || "";
+        if (format.indexOf("%") < 0 || format.indexOf("\\") >= 0 || numericSections(format).length !== 1) return [];
+        return (format.match(/"[^"]*"|'[^']*'/g) || []).map(q => q.slice(1, -1)).filter(Boolean);
+    }
     private smKeyboardTip = false;
     /** A tooltip this layer showed (pointer or keyboard) is still up: Escape and mark removal dismiss it. */
     private smTipShown = false;
@@ -2345,7 +2390,7 @@ export class Visual implements IVisual {
             boolean: this.smText("SM_Kind_Boolean", "(true/false)"), date: this.smText("SM_Kind_Date", "(date)"),
             other: this.smText("SM_Kind_Other", "(value)"),
         };
-        const names = panelDisplayNames(model.panels, blank, otherPanel, kind => kinds[kind]);
+        const names = panelDisplayNames(model.panels, blank, otherPanel, kind => kinds[kind], this.smText("SM_Empty_Text", "(Empty text)"));
         this.smNames = new Map(model.panels.map((p, i) => [p.key, names[i]]));
         const text = {
             noOpening: this.smText("SM_Panel_NoOpening", "No numeric opening balance for this panel."),
@@ -2364,7 +2409,7 @@ export class Visual implements IVisual {
             independentMarker: this.smText("SM_Own_Scale", "own scale"),
             blank,
             otherPanel,
-            panelName: (pm: PanelModel) => this.smNames.get(pm.key) ?? (pm.isOther ? otherPanel(pm.otherCount) : (pm.label ?? blank)),
+            panelName: (pm: PanelModel) => this.smNames.get(pm.key) ?? (pm.isOther ? otherPanel(pm.otherCount) : this.smCaption(pm.label)),
             panelGroup: (label: string, summary: string) => this.smFill("SM_Panel_Group", "{0}: {1}", label, summary),
             selectPanel: (label: string) => this.smFill("SM_Select_Panel", "Select panel {0}", label),
             range: (opening: string, closing: string) => this.smFill("SM_Sub_Range", "{0} \u2192 {1}", opening, closing),
@@ -2381,6 +2426,7 @@ export class Visual implements IVisual {
             showConnectors: wf.connectorLine.value, showEndTotal: wf.showEndTotal.value, quantised: wf.quantisedMode.value,
             endLabel: input.endLabel,
             exact: (v: number, signed: boolean) => this.smTipNumber(v, signed),
+            literals: this.smLiterals(),
             selectable: d => allow && !!this.smIdFor(d),
             ariaLabel: d => this.smAriaLabel(d),
         });
@@ -2412,7 +2458,20 @@ export class Visual implements IVisual {
         if (named !== undefined) return named;
         return d.panel.isOther
             ? this.smFill("SM_Other_Panels", "{0} ({1} panels)", this.localizationManager.getDisplayName("Overflow_Other") || "Other", d.panel.otherCount)
-            : (d.panel.label ?? this.smText("SM_Blank", "(Blank)"));
+            : this.smCaption(d.panel.label);
+    }
+
+    /** A panel or driver caption that is never empty (fix round 7, review 7 item 10): a blank reads "(Blank)", the
+     *  empty string "(Empty text)", so no accessible name reads "Panel: , ..." or ", : $5". */
+    private smCaption(label: string | null): string {
+        return label === null ? this.smText("SM_Blank", "(Blank)") : label === "" ? this.smText("SM_Empty_Text", "(Empty text)") : label;
+    }
+
+    /** A driver's caption: its delivered category, null and the empty string told apart by the category value. */
+    private smStepName(label: string, rowIndex: number): string {
+        if (label !== "") return label;
+        const raw = rowIndex >= 0 ? this.smCatCol?.values?.[rowIndex] : undefined;
+        return this.smCaption(raw === null || raw === undefined ? null : "");
     }
 
     private smSigned(v: number): string {
@@ -2430,7 +2489,7 @@ export class Visual implements IVisual {
     private smTipNumber(v: number, signed: boolean, asSingle = false): string {
         const body = asSingle ? this.smTipBody(v) : this.smFormat(v);
         const s = (signed && v > 0 ? "+" : "") + body;
-        return v !== 0 && !/[1-9]/.test(s) ? (signed && v > 0 ? "+" : "") + this.smNonZero(v) : s;
+        return v !== 0 && !showsNonZero(s, this.smLiterals()) ? (signed && v > 0 ? "+" : "") + this.smNonZero(v) : s;
     }
 
     /** Fix round 6 (review 6 item 3): a nonzero value that rounds to zero at the display precision is printed in the
@@ -2443,7 +2502,7 @@ export class Visual implements IVisual {
         const from = Math.max(this.currentDecimalPlaces + 1, fraction ? fraction[1].length : 0);
         for (let places = from; places <= SM_TIP_MAX_PLACES; places++) {
             const out = this.smFmt(v, this.currentDisplayUnits, places);
-            if (/[1-9]/.test(out)) return out;
+            if (showsNonZero(out, this.smLiterals())) return out;
         }
         const percent = (this.modelFormat || "").indexOf("%") >= 0;
         return percent ? `${(v * 100).toExponential()}%` : v.toExponential();
@@ -2491,7 +2550,7 @@ export class Visual implements IVisual {
                 : "";
             if (s.kind === "gap") {
                 // The step's own reading was unusable: no value, said in words (as Style A's gap level).
-                items.push({ displayName: s.label, value: this.smText("SM_Tip_NoValue", "No numeric value") });
+                items.push({ displayName: this.smStepName(s.label, s.rowIndex), value: this.smText("SM_Tip_NoValue", "No numeric value") });
             } else if (s.kind === "start") {
                 items.push({ displayName: s.label, value: own(s.value) });
             } else if (s.kind === "end") {
@@ -2501,7 +2560,7 @@ export class Visual implements IVisual {
                 addNote(why);
             } else {
                 const why = reasons(s.partial && !covered, true).concat(covered ? [covered] : []);
-                items.push({ displayName: s.label, value: sgn(s.value) });
+                items.push({ displayName: this.smStepName(s.label, s.rowIndex), value: sgn(s.value) });
                 // "Running Total" is the single chart's own tooltip literal (shared wording): left as it is there.
                 items.push({ displayName: "Running Total", value: n(s.cumEnd) + (why.length ? partialMark : "") });
                 if (s.kind === "other") items.push({ displayName: this.smText("SM_Tip_Folded", "Steps in Other"), value: String(s.folded) });
@@ -2510,7 +2569,7 @@ export class Visual implements IVisual {
         } else if (d.level) {
             const l = d.level;
             const why = l.level === null ? [] : reasons(l.partial, true);
-            items.push({ displayName: l.label, value: l.level === null ? this.smText("SM_Tip_NoValue", "No numeric value") : own(l.level) + (why.length ? partialMark : "") });
+            items.push({ displayName: this.smStepName(l.label, l.rowIndex), value: l.level === null ? this.smText("SM_Tip_NoValue", "No numeric value") : own(l.level) + (why.length ? partialMark : "") });
             if (l.delta !== null) items.push({ displayName: this.smText("SM_Tip_Change", "Change"), value: sgn(l.delta) });
             addNote(why);
         } else if (d.panel.status === "ok") {

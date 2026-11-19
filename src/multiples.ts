@@ -116,39 +116,79 @@ function kindOfKey(key: string): PanelValueKind {
 /** Display names for the displayed panels, in order. Typed identity keeps number 1 and text "1" (or a
  *  blank and the text "(Blank)") apart, but their captions read alike: only when two shown names collide,
  *  each colliding non-blank, non-Other panel gets its value type ("1 (number)", "1 (text)"); the blank
- *  keeps the blank caption. Anything still alike takes an ordinal. No collision, no change. */
+ *  keeps the blank caption. Anything still alike takes an ordinal. No collision, no change.
+ *  Fix round 7 (review 7 item 10): the empty string has its own caption (`empty`, "(Empty text)"), never "", and an
+ *  ordinal never lands on a caption another panel already shows: the literal text "7 (text) (1)" kept its name
+ *  while the text "7" was numbered onto it. Every caption a panel shows as itself is reserved first; a generated
+ *  name that meets one takes the next free ordinal. */
 export function panelDisplayNames(panels: PanelModel[], blank: string, otherName: (n: number) => string,
-    kindName: (kind: PanelValueKind) => string): string[] {
-    const base = panels.map(p => p.isOther ? otherName(p.otherCount) : (p.label ?? blank));
+    kindName: (kind: PanelValueKind) => string, empty = blank): string[] {
+    const captioned = (p: PanelModel) => p.isOther || p.label === null || p.label === "";
+    const base = panels.map(p => p.isOther ? otherName(p.otherCount) : p.label === null ? blank : p.label === "" ? empty : p.label);
     const tally = (names: string[]) => names.reduce((m, n) => m.set(n, (m.get(n) || 0) + 1), new Map<string, number>());
     const first = tally(base);
-    const typed = base.map((n, i) => (first.get(n) as number) > 1 && !panels[i].isOther && panels[i].label !== null
+    const typed = base.map((n, i) => (first.get(n) as number) > 1 && !captioned(panels[i])
         ? `${n} ${kindName(kindOfKey(panels[i].key))}` : n);
     const second = tally(typed);
+    // A panel showing its own caption (not typed) that no other panel shows the same way keeps it: reserved.
+    const own = new Map<string, number>();
+    typed.forEach((n, i) => { if (n === base[i]) own.set(n, (own.get(n) || 0) + 1); });
+    const reserved = new Set<string>();
+    typed.forEach((n, i) => { if (n === base[i] && own.get(n) === 1) reserved.add(n); });
+    const used = new Set<string>(typed.filter((n, i) => (second.get(n) as number) < 2 && !(n !== base[i] && reserved.has(n))));
+    reserved.forEach(n => used.add(n));
     const seen = new Map<string, number>();
-    return typed.map(n => {
-        if ((second.get(n) as number) < 2) return n;
-        const k = (seen.get(n) || 0) + 1;
+    return typed.map((n, i) => {
+        const keeps = (second.get(n) as number) < 2 || (n === base[i] && reserved.has(n));
+        if (keeps) return n;
+        let k = seen.get(n) || 0;
+        let name: string;
+        do { k++; name = `${n} (${k})`; } while (used.has(name));
         seen.set(n, k);
-        return `${n} (${k})`;
+        used.add(name);
+        return name;
     });
 }
 
-/** Neumaier compensated running sum: the running totals after each term, starting from `start`.
- *  Returns null when any running total is not finite (overflow). */
+/** The running totals after each term, starting from `start`: each one the EXACTLY rounded sum of the opening and
+ *  every term up to it (the net's own guarantee), so the closing always equals opening + net as displayed.
+ *  Fix round 7 (review 7 item 1): Neumaier compensation kept one correction term, and deltas 2^120, 2^54, 1,
+ *  -2^120, -2^54 from 0 closed at 0 while the net read +1. The Shewchuk partials are carried from one prefix to
+ *  the next (one pass); a prefix whose partials overflow is summed again by exactSum's rescaling path. Returns
+ *  null when any running total is not representable (overflow). */
 export function compensatedRunning(start: number, terms: number[]): number[] | null {
-    let sum = start, c = 0;
+    let partials: number[] | null = [start];
     const out: number[] = [];
-    for (const term of terms) {
-        const t = sum + term;
-        if (Math.abs(sum) >= Math.abs(term)) c += (sum - t) + term;
-        else c += (term - t) + sum;
-        sum = t;
-        const value = sum + c;
-        if (!Number.isFinite(value) || !Number.isFinite(sum)) return null;
+    for (let k = 0; k < terms.length; k++) {
+        let value: number | null;
+        if (partials) {
+            partials = addPartial(partials, terms[k]);
+            value = partials ? roundPartials(partials) : null;
+        } else {
+            value = null;
+        }
+        if (!partials) value = exactSum([start].concat(terms.slice(0, k + 1)));
+        if (value === null || !Number.isFinite(value)) return null;
         out.push(value);
     }
     return out;
+}
+
+/** One term added to a Shewchuk partials list (a new list); null when an intermediate partial overflows. */
+function addPartial(partials: number[], term: number): number[] | null {
+    const next: number[] = [];
+    let x = term;
+    for (let j = 0; j < partials.length; j++) {
+        let y = partials[j];
+        if (Math.abs(x) < Math.abs(y)) { const t = x; x = y; y = t; }
+        const hi = x + y;
+        if (!Number.isFinite(hi)) return null;
+        const lo = y - (hi - x);
+        if (lo !== 0) next.push(lo);
+        x = hi;
+    }
+    next.push(x);
+    return next;
 }
 
 /** Shewchuk partials of an exact float sum; null when an intermediate partial overflows. */
