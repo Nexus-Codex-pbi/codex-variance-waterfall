@@ -120,11 +120,14 @@ function kindOfKey(key: string): PanelValueKind {
  *  Fix round 7 (review 7 item 10): the empty string has its own caption (`empty`, "(Empty text)"), never "", and an
  *  ordinal never lands on a caption another panel already shows: the literal text "7 (text) (1)" kept its name
  *  while the text "7" was numbered onto it. Every caption a panel shows as itself is reserved first; a generated
- *  name that meets one takes the next free ordinal. */
+ *  name that meets one takes the next free ordinal. A text of only spaces counts as empty. */
 export function panelDisplayNames(panels: PanelModel[], blank: string, otherName: (n: number) => string,
     kindName: (kind: PanelValueKind) => string, empty = blank): string[] {
-    const captioned = (p: PanelModel) => p.isOther || p.label === null || p.label === "";
-    const base = panels.map(p => p.isOther ? otherName(p.otherCount) : p.label === null ? blank : p.label === "" ? empty : p.label);
+    // A text of only spaces reads as empty too (a caption " " shows nothing): it takes the empty caption, numbered
+    // apart from the empty string when both are shown.
+    const isEmpty = (p: PanelModel) => typeof p.label === "string" && p.label.trim() === "";
+    const captioned = (p: PanelModel) => p.isOther || p.label === null || isEmpty(p);
+    const base = panels.map(p => p.isOther ? otherName(p.otherCount) : p.label === null ? blank : isEmpty(p) ? empty : p.label as string);
     const tally = (names: string[]) => names.reduce((m, n) => m.set(n, (m.get(n) || 0) + 1), new Map<string, number>());
     const first = tally(base);
     const typed = base.map((n, i) => (first.get(n) as number) > 1 && !captioned(panels[i])

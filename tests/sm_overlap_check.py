@@ -37,6 +37,28 @@ PADDED = {
 # Fix round 7: a short card, and the guide writer's E1-E4 fixtures (tests/fixtures_sm_round7.json).
 SHORT = (1024, 150)
 ROUND7 = json.loads((Path(__file__).resolve().parent / 'fixtures_sm_round7.json').read_text())
+# Fix round 7 (review 7 items 3, 5, 6): review 7's own 48-case matrix (/tmp/vw-codex-review7/own.py), each case at its
+# own size, theme, padding, type size, style and columns: awkward panel names, blank and text values, '$' and '%'.
+def review7_rows(n, k, kind=0):
+    names = [7, '7', '', None, '(Blank)', 'Dock ' + 'west ' * 18, '\u00c1'] + [f'Pier {i}' for i in range(7, 36)]
+    cat = ['Freight', '', 'Fuel contract ' + 'quarter ' * 9, 'Allowance', 'Tax', 'Rebate']
+    ds = ([0.125, -.375, 0, None, 'N/A', 2.875, -4.25] if kind == 0 else [8, -7, 0, 2, -3, 6])
+    return [dict(panel=names[i], category=(cat[j % 6] if j < 6 else f'Driver {j}'), start=(i + 1) * (-13.25 if i % 2 else 9.75),
+                 variance=ds[j % len(ds)]) for i in range(n) for j in range(k)]
+
+
+def review7_case(i):
+    """Review 7 matrix case i: (fixture, theme, (width, height), description)."""
+    n = [1, 2, 7, 36][i % 4]; k = [1, 4, 7, 30, 13][i % 5]; pad = [0, 16, 32][(i // 3) % 3]; font = [8, 16, 25, 40][(i // 3) % 4]
+    size = [(90, 60), (211, 154), (480, 350), (480, 375), (650, 420), (1280, 720), (1024, 560)][i % 7]
+    style = ('baselineBars', 'verticalBridge', 'horizontalRanked')[i % 3]; theme = ['hc', 'dark', 'light'][(i // 3) % 3]
+    objects = {'smallMultiples': {'enabled': True, 'style': style, 'columns': i % 6 + 1, 'maxPanels': 36, 'independentScales': bool(i % 2)},
+               'labelSettings': {'fontSize': font}, 'axisSettings': {'axisLabelFontSize': font},
+               'contentPadding': dict.fromkeys(['left', 'right', 'top', 'bottom'], pad), 'sortSettings': {'maxCategories': 30}}
+    fixture = {'rows': review7_rows(n, k), 'objects': objects, 'formats': {'variance': ['$#,0.00', '0.00%'][i % 2]}}
+    return fixture, theme, size, f'mat {i} {n}x{k} {style} {size[0]}x{size[1]} pad {pad} font {font} {theme}'
+
+
 # Fix round 4: review 4's fixtures (tests/fixtures_sm_fix4.json) at its sizes, and a sweep from 200x150.
 FIX4 = json.loads((Path(__file__).resolve().parent / 'fixtures_sm_fix4.json').read_text())
 FIX4_SIZES = [(200, 150), (300, 200), (360, 520), (480, 260), (640, 360), (1024, 560), (1280, 720)]
@@ -409,6 +431,12 @@ def main():
                 cases += [(f'{fx}__{th}__{w}x{h}', fx, th, (w, h)) for th in ('light', 'dark', 'hc') for w, h in FIX4_SIZES]
                 if fx.startswith('r5-duo-'):
                     cases += [(f'{fx}__light__sweep{w}x{h}', fx, 'light', (w, h)) for w, h in FIX4_SWEEP if (w, h) not in FIX4_SIZES]
+            # Fix round 7: review 7's 48-case matrix (sideways scroll, text outside its panel, cut instructions, labels
+            # over bars, dash overlaps).
+            for i in range(48):
+                fixture, theme, size, _desc = review7_case(i)
+                fixtures[f'r7-mat{i:02d}'] = fixture
+                cases.append((f'r7-mat{i:02d}__{theme}__{size[0]}x{size[1]}', f'r7-mat{i:02d}', theme, size))
             for name, fx, theme, size in cases:
                 if only and not any(o in name for o in only):
                     continue

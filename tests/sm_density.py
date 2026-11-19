@@ -17,10 +17,12 @@ dip anywhere below a larger size fails):
           a column), or in the shared names column of its grid row (Horizontal ranked). A name drawn once for a column
           counts for every panel it serves, so de-duplicating names onto one row is not a loss; a panel left without
           names is.
+  plots   (fix round 7, review 7 item 4) plots drawn (svg.wf-sm-plot): growing the card never removes a plot (Bars
+          against baseline at 480 wide drew 3/3/3/0/3 plots at heights 350..400).
   python3 tests/sm_density.py [--quick] [--bundle PATH] [--docmode standards|quirks]
 Prints "SM_DENSITY: N renders; values dips D1; names dips D2" and "SM_DENSITY_EXIT n" (0 none, 1 a dip, 2 harness).
-A planted control (--plant) removes every value label and step name at every other size of a sweep and must report
-dips in both counts.
+A planted control (--plant) removes every value label, step name and plot at every other size of a sweep and must
+report dips in all three counts.
 """
 import argparse
 import json
@@ -66,12 +68,15 @@ STYLES = ('baselineBars', 'verticalBridge', 'horizontalRanked')
 # smaller plot height where the tallest bar is under 16 px, so item 2's rule draws it compact (dca1b5c drew ~7.5 px
 # slivers there). Resolving it needs the compact threshold to prefer a scrolling grid at a sliver-free plot height.
 # Each registered dip is printed and counted; any dip outside this list fails the sweep.
-KNOWN = {('H neg3 baselineBars', (480, h)) for h in range(360, 400, 10)}
+# Fix round 7 (review 7 item 4): RESOLVED. A layout that scrolls with plots now beats one that fits with none (the
+# grid is laid out again as scrolling rows of plots tall enough for 16 px bars), and plots drawn are swept too: growing
+# the card in either direction never removes a plot. No dip is registered.
+KNOWN = set()
 
 COUNT_JS = """(plant) => {
   const root = document.querySelector('.wf-sm'); if (!root) return null;
   const shown = el => { for (let e = el; e && e !== root; e = e.parentElement) { if (getComputedStyle(e).display === 'none') return false; } return true; };
-  if (plant) root.querySelectorAll('text.wf-sm-value, text.wf-sm-name').forEach(t => t.remove());
+  if (plant) root.querySelectorAll('text.wf-sm-value, text.wf-sm-name, svg.wf-sm-plot').forEach(t => t.remove());
   const sc = root.querySelector('.wf-sm-scroll'); const v = sc ? sc.getBoundingClientRect() : null;
   const inBox = t => { if (!v) return true; const b = t.getBoundingClientRect(); return b.top >= v.top - 0.5 && b.bottom <= v.bottom + 0.5; };
   const all = Array.from(root.querySelectorAll('text.wf-sm-value')).filter(t => t.textContent.trim() && shown(t));
@@ -88,7 +93,7 @@ COUNT_JS = """(plant) => {
     if (!n) n = Math.max(0, ...gutters.filter(g => Math.abs(g.top - b.top) < 1).map(g => g.n));
     names += n;
   });
-  return {values, drawn, names, panels: panels.length, scrolls: !!(sc && sc.scrollHeight > sc.clientHeight + 0.5), columns: getComputedStyle(root.querySelector('.wf-sm-grid') || root).gridTemplateColumns.split(' ').length};
+  return {values, drawn, names, panels: panels.length, plots: root.querySelectorAll('svg.wf-sm-plot').length, scrolls: !!(sc && sc.scrollHeight > sc.clientHeight + 0.5), columns: getComputedStyle(root.querySelector('.wf-sm-grid') || root).gridTemplateColumns.split(' ').length};
 }"""
 
 
@@ -142,7 +147,7 @@ def main():
         print(f'SM_DENSITY: HARNESS ERROR {type(error).__name__}: {error}')
         print('SM_DENSITY_EXIT 2')
         sys.exit(2)
-    dips = {'values': [], 'names': []}
+    dips = {'values': [], 'names': [], 'plots': []}
     known = []
     for name, series in results.items():
         for key in dips:
@@ -159,9 +164,9 @@ def main():
             print(f'  DIP {key} {name}: {best} at {at[0]}x{at[1]} but {got} at {size[0]}x{size[1]}')
     for key, name, at, best, size, got in known:
         print(f'  REGISTERED OPEN DIP {key} {name}: {best} at {at[0]}x{at[1]} but {got} at {size[0]}x{size[1]}')
-    print(f'SM_DENSITY: {renders} renders in {len(results)} sweeps; values dips {len(dips["values"])}; names dips {len(dips["names"])}; '
+    print(f'SM_DENSITY: {renders} renders in {len(results)} sweeps; values dips {len(dips["values"])}; names dips {len(dips["names"])}; plots dips {len(dips["plots"])}; '
           f'registered open dips {len(known)}')
-    rc = 1 if dips['values'] or dips['names'] else 0
+    rc = 1 if dips['values'] or dips['names'] or dips['plots'] else 0
     print(f'SM_DENSITY_EXIT {rc}')
     sys.exit(rc)
 

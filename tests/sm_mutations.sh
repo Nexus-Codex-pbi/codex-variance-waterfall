@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (one hundred and thirty-one run; S68, S116 and S118 kept as comments, not run) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (one hundred and forty-three run (fix round 7 adds S135-S146); S68, S116 and S118 kept as comments, not run) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once (a HARNESS ERROR, counted), or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -33,13 +33,17 @@ PY
     echo "  mutant does not typecheck: $(grep -m1 'error TS' "$VW_OUT/tsc.log" | cut -c1-160)"; return 2
   fi
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1 W2 W3 W4 W6 Y1 Y2 Y3 Y4 Y5 Y6 Y7 Y8 Y9"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1 W2 W3 W4 W6 Y1 Y2 Y3 Y4 Y5 Y6 Y7 Y8 Y9 H1 H2 H3 H4 H5 H6 H8 H9 H10 H11"
+# Fix round 7: a targeted run. SM_ONLY="S1,S16,..." runs only those mutants (by the name before the first "-"; the
+# self-checks always run) and SM_ONLY_GROUPS sets the control's groups. Unset: the whole catalogue.
+SM_GROUPS="${SM_ONLY_GROUPS:-$SM_GROUPS}"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
 [ $rc -eq 0 ] || { echo "SM_MUTATIONS: CONTROL FAILED (exit $rc): the groups must pass on clean source"; exit 2; }
 run() {  # name group file anchor replacement
   local name="$1" group="$2" file="$3"
+  if [ -n "${SM_ONLY:-}" ] && [[ "$name" != SELFCHECK-* ]] && [[ ",$SM_ONLY," != *",${name%%-*},"* ]]; then return; fi
   # An anchor that does not match exactly once (0 = rotted by a later edit) injects nothing: a HARNESS ERROR, never
   # "not injected" and never caught (fix round 3).
   mutate "$file" "$4" "$5"; local m=$?
@@ -58,8 +62,9 @@ run() {  # name group file anchor replacement
   esac
   [ -z "$(git status --porcelain -- src)" ] || { echo "MUTATION $name: src not clean after revert"; fail=1; }
 }
+# Fix round 7: compensatedRunning carries Shewchuk partials (review 7 item 1); S1 re-anchored: a plain running sum.
 run S1-no-compensation G6 src/multiples.ts \
-  'const value = sum + c;' 'const value = sum;'
+  'value = partials ? roundPartials(partials) : null;' 'value = (out.length ? out[out.length - 1] : start) + terms[k];'
 run S2-typed-key G12 src/multiples.ts \
   'if (typeof value === "number") return `n:${' 'if (typeof value === "number") return `s:${'
 run S3-locale-order S9 src/multiples.ts \
@@ -91,7 +96,7 @@ run S14-footer-unqualified F1 src/visual.ts \
 run S15-summary-ignores-blank-measure F3 src/multiplesRenderers.ts \
   'return pm.status === "ok" && (hostTruncated || pm.unusable > 0 || pm.otherPartial);' 'return pm.status === "ok" && hostTruncated;'
 run S16-precision-state-fixed-threshold F4 src/multiplesRenderers.ts \
-  '.every(v => !/[1-9]/.test(format(v)));' '.every(v => Math.abs(v) < 1e-12);'
+  '.every(v => !showsNonZero(format(v)));' '.every(v => Math.abs(v) < 1e-12);'
 run S17-cached-formatter-key-ignores-max-digits F5 src/visual.ts \
   '${min}|${max}' '${min}|${min}'
 run S18-cached-currency-drops-sign F5 src/visual.ts \
@@ -312,7 +317,7 @@ run S112-tooltip-uses-header-precision W6 src/visual.ts \
 #   $'        drawNames(svg, items.map(b => rot ? [b.label] : nameParts(b.label, step, nameLines, ctx)), items.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, items.map(b => b.label), rot);\n    }\n    clearGapDashes(svg);' \
 #   $'        drawNames(svg, items.map(b => rot ? [b.label] : nameParts(b.label, step, nameLines, ctx)), items.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, items.map(b => b.label), rot);\n    }'
 run S117-dash-clearance-negative Y4 src/multiplesRenderers.ts \
-  'const meets = labels.some(l => b.left < l.right + 1 && l.left < b.right + 1 && b.top < l.bottom + 1 && l.top < b.bottom + 1);' 'const meets = labels.some(l => b.left < l.right - 1 && l.left < b.right - 1 && b.top < l.bottom - 1 && l.top < b.bottom - 1);'
+  'const meets = labels.some(l => b.left < l.right + 1 && l.left < b.right + 1 && b.top < l.bottom + 1 && l.top < b.bottom + 1)' 'const meets = labels.some(l => b.left < l.right - 1 && l.left < b.right - 1 && b.top < l.bottom - 1 && l.top < b.bottom - 1)'
 # S118 (R5M3, the box-edge snap loop limited to one pass) is NOT RUN: no case found where a second pass moves the edge.
 # A second pass matters only when a text line later in DOM order starts inside an earlier line and ends below it
 # (side-by-side columns whose lines are offset by less than a line height). Differential sweeps, clean vs R5M3,
@@ -351,15 +356,41 @@ run S128-tooltip-raw-fraction Y7 src/visual.ts \
 run S129-tooltip-raised-from-the-configured-places Y7 src/visual.ts \
   'const from = Math.max(this.currentDecimalPlaces + 1, fraction ? fraction[1].length : 0);' 'const from = this.currentDecimalPlaces + 1 + 0 * (fraction ? 1 : 0);'
 run S130-label-sign-on-a-zero-reading Y7 src/multiplesRenderers.ts \
-  'return (v > 0 && /[1-9]/.test(body) ? "+" : "") + body;' 'return (v > 0 ? "+" : "") + body;'
+  'return (v > 0 && showsNonZero(body) ? "+" : "") + body;' 'return (v > 0 ? "+" : "") + body;'
 run S131-no-column-search-for-labels Y9 src/multiplesRenderers.ts \
-  'if (first.full || ctx.model.panels.length < 2) return first.result;' 'if (first.full || ctx.model.panels.length < 2 || first.labels >= 0) return first.result;'
+  'if (first.full) { clear(); return renderMultiplesOnce(ctx).result; }' 'if (first.full || first.labels >= 0) { clear(); return renderMultiplesOnce(ctx).result; }'
 run S132-labelled-mark-reads-the-trimmed-form Y1 src/visual.ts \
   'const own = (v: number) => d.labelled ? this.smTipNumber(v, false)' 'const own = (v: number) => !d ? this.smTipNumber(v, false)'
 run S133-labelled-flag-never-set Y1 src/multiplesRenderers.ts \
   '        d.labelled = true;' '        d.labelled = false;'
 run S134-RM1-trim-below-the-configured-places Y1 src/visual.ts \
   'while (k > keep && digits.charAt(k - 1) === "0") k--;' 'while (k > 0 && digits.charAt(k - 1) === "0") k--;'
+# Fix round 7 (review 7): one or more catches per item. S1, S16, S117, S130 and S131 above were re-anchored to the
+# code this round rewrote (their old anchors matched 0 times).
+run S135-running-partials-collapsed H1 src/multiples.ts \
+  'partials = addPartial(partials, terms[k]);' 'partials = addPartial([roundPartials(partials)], terms[k]);'
+run S136-every-candidate-drawn-in-full H2 src/multiplesRenderers.ts \
+  'const m = renderMultiplesOnce(at(c, true));' 'const m = renderMultiplesOnce(at(c, false));'
+run S137-layout-ignores-the-scrollbar H3 src/multiplesRenderers.ts \
+  'const availW = Math.max(1, ctx.width - (ctx.scrollbar || 0));' 'const availW = Math.max(1, ctx.width - 0 * (ctx.scrollbar || 0));'
+run S138-no-scrolling-plots-retry H4 src/multiplesRenderers.ts \
+  'if (once.plotsOnScroll && !ctx.forceScroll) {' 'if (once.plotsOnScroll && !!ctx.forceScroll) {'
+run S139-zero-height-scroller-kept H5 src/multiplesRenderers.ts \
+  'if (sc.clientHeight < subLineH) {' 'if (sc.clientHeight < 0) {'
+run S140-baseline-label-ignores-bars H6 src/multiplesRenderers.ts \
+  'if (!hit.length) return { x: lx, y: ly, anchor };' 'if (hit.length >= 0) return { x: lx, y: ly, anchor };'
+run S141-dashes-ignore-kept-dashes H6 src/multiplesRenderers.ts \
+  'if (meets) d.remove(); else labels.push(b);' 'if (meets) d.remove();'
+run S142-subnormal-tick-step-unguarded H8 src/multiplesRenderers.ts \
+  'if (!Number.isFinite(inc) || inc === 0) return [];' 'if (inc === 0) return [];'
+run S143-percent-product-overflows H9 src/visual.ts \
+  'if (Number.isFinite(product)) {' 'if (!Number.isNaN(product)) {'
+run S144-empty-text-caption-empty H10 src/multiples.ts \
+  'const isEmpty = (p: PanelModel) => typeof p.label === "string" && p.label.trim() === "";' 'const isEmpty = (p: PanelModel) => typeof p.label === "string" && p.label === "\u0001";'
+run S145-ordinal-lands-on-a-shown-caption H10 src/multiples.ts \
+  'do { k++; name = `${n} (${k})`; } while (used.has(name));' 'do { k++; name = `${n} (${k})`; } while (false);'
+run S146-literal-digits-count-as-nonzero H11 src/multiplesRenderers.ts \
+  'for (const l of literals) if (l) text = text.split(l).join("");' 'for (const l of literals) if (l && !l) text = text.split(l).join("");'
 # Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
 # mutant the tests "caught". Not counted in the harness-error total above.
 printf '\nconst broken: = 5;\n' >> src/visual.ts
@@ -375,11 +406,11 @@ else echo "HARNESS-CHECK zero-match anchor: NOT reported as a harness error: $ze
 # Harness self-checks (fix round 4, review 4 item 5): a type-only mutant (behaviour unchanged) and a type error that also
 # changes behaviour (the G6 arithmetic) must each be a HARNESS ERROR (type error), never caught or survived. Run in
 # subshells so they are not counted above.
-t1=$(run SELFCHECK-type-only G6 src/multiples.ts 'const value = sum + c;' 'const value: string = sum + c;')
+t1=$(run SELFCHECK-type-only G6 src/multiples.ts 'value = partials ? roundPartials(partials) : null;' 'value = partials ? roundPartials(partials) as unknown as string : null;')
 if echo "$t1" | grep -q "MUTATION SELFCHECK-type-only: HARNESS ERROR (type error: tsc --noEmit failed)"; then
   echo "HARNESS-CHECK type-only mutant: HARNESS ERROR (type error), as required"
 else echo "HARNESS-CHECK type-only mutant: NOT reported as a type error: $t1"; fail=1; fi
-t2=$(run SELFCHECK-type-and-behaviour G6 src/multiples.ts 'const value = sum + c;' 'const value: string = sum;')
+t2=$(run SELFCHECK-type-and-behaviour G6 src/multiples.ts 'value = partials ? roundPartials(partials) : null;' 'value = partials ? partials.length as unknown as string : null;')
 if echo "$t2" | grep -q "MUTATION SELFCHECK-type-and-behaviour: HARNESS ERROR (type error: tsc --noEmit failed)"; then
   echo "HARNESS-CHECK type-error-plus-behaviour mutant: HARNESS ERROR (type error), as required"
 else echo "HARNESS-CHECK type-error-plus-behaviour mutant: NOT reported as a type error: $t2"; fail=1; fi

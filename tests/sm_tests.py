@@ -4152,6 +4152,282 @@ def y9(browser, g):
                 all(v[i + 1][1] >= v[i][1] and v[i + 1][2] >= v[i][2] for i in range(len(v) - 1)), counts)
 
 
+
+# ---------------------------------------------------------------- fix round 7 (review 7, 2026-11-19): H1-H6, H8-H11
+def r7_case(i):
+    """Review 7 matrix case i (tests/sm_overlap_check.review7_case): (rows, objects, theme, size, extra, description)."""
+    from sm_overlap_check import review7_case
+    fixture, theme, size, desc = review7_case(i)
+    return fixture['rows'], fixture['objects'], theme, size, {'formats': fixture['formats']}, desc
+
+
+def r7_rows(n, k):
+    from sm_overlap_check import review7_rows
+    return review7_rows(n, k)
+
+
+def r7_layout(browser, g, label, rows, objs, theme, size, extra, docmode='standards', want=None):
+    """sm_overlap_check's layout problems (text overlap, clipping, label over a bar, sideways scroll, text outside
+    its panel, scrolling rules) for one render; `want` filters the problems to the ones a check is about."""
+    c = Case(browser, rows, objs, theme=theme, size=size, extra=extra, docmode=docmode)
+    try:
+        out = c.js(LAYOUT_JS, MIN_PLOT_H)
+        probs = [q for q in out['problems'] if want is None or any(w in q for w in want)]
+        g.check(f'{label}: {"no " + "/".join(want) if want else "clean layout"}', not probs and not c.errors, (probs[:4], c.errors[:2]))
+    finally:
+        c.close()
+
+
+def h1(browser, g):
+    """Fix round 7 H1 (review 7 item 1, High). Deltas 2^120, 2^54, 1, -2^120, -2^54 from opening 0 showed net +$1
+    and closing $0 (the running totals were plain float sums). Every running total and the closing now carry the
+    net's guarantee: each equals the exact rational prefix sum rounded once. The reviewer's input in all three
+    styles (text, accessible names), then a property test over random exactly representable sequences (powers of
+    two from 2^-60 to 2^120 mixed with small integers, openings likewise), checked against Fraction sums."""
+    import random
+    data = [row(f'Leg {j}', 'Dock', 0, float(v)) for j, v in enumerate([2. ** 120, 2. ** 54, 1, -2. ** 120, -2. ** 54])]
+    for st in STYLES:
+        c = Case(browser, data, sm(style=st), size=(1100, 620), extra={'formats': {'variance': '$#,0.00'}})
+        try:
+            m = c.model()['panels'][0]
+            aria = [x['aria'] for x in c.marks()]
+            g.check(f'reviewer input {st}: closing {m["closing"]} = opening 0 + net {m["net"]} = 1', m['closing'] == 1 and m['net'] == 1, m)
+            g.check(f'reviewer input {st}: no mark announces a $0 closing', not any(a and ('Closing: $0' in a or 'Actual: $0' in a) for a in aria), aria[-2:])
+        finally:
+            c.close()
+    rnd = random.Random(20261119)
+    def term():
+        return rnd.choice([1, -1]) * (2.0 ** rnd.randint(-60, 120) if rnd.random() < 0.7 else float(rnd.randint(1, 9)))
+    for batch in range(3):
+        seqs = [(term() if rnd.random() < 0.6 else 0.0, [term() for _ in range(rnd.randint(2, 7))]) for _ in range(30)]
+        rows = [row(f'Leg {j}', f'P{batch}-{i:02d}', o, d) for i, (o, ds) in enumerate(seqs) for j, d in enumerate(ds)]
+        c = Case(browser, rows, dict(sm(style='verticalBridge', maxPanels=36), sortSettings={'maxCategories': 30}), size=(1280, 720))
+        try:
+            panels = {p['key'] if not isinstance(p['key'], list) else p['key'][-1]: p for p in c.model()['panels']}
+            bad = []
+            for i, (o, ds) in enumerate(seqs):
+                p = next((q for k, q in panels.items() if f'P{batch}-{i:02d}' in str(k)), None)
+                if p is None: bad.append(('missing', i)); continue
+                exact = [Fraction(o)]
+                for d in ds: exact.append(exact[-1] + Fraction(d))
+                # JSON prints a large double as its shortest integer digits, which Python reads as an int: compare as floats
+                ends = [float(b['cumEnd']) for b in p['bridge'] if b['kind'] not in ('start', 'end', 'gap')]
+                want = [float(x) for x in exact[1:]]
+                if float(p['closing']) != float(exact[-1]) or float(p['net']) != float(exact[-1] - exact[0]) or ends != want:
+                    bad.append((i, o, ds, p['closing'], float(exact[-1]), ends[:3], want[:3]))
+            g.check(f'property batch {batch}: 30 random exact sequences, every running total and closing = the exact prefix sum rounded once',
+                    not bad, bad[:2])
+        finally:
+            c.close()
+
+
+H2_JS = """async () => { const made = new Set(); const fn = ms => { for (const m of ms) for (const a of m.addedNodes) {
+  if (a.nodeType !== 1) continue; if (a.matches('g.wf-sm-mark')) made.add(a); a.querySelectorAll('g.wf-sm-mark').forEach(e => made.add(e)); } };
+  const ob = new MutationObserver(fn); ob.observe(document.body, {childList: true, subtree: true}); window.__h2 = {ob, made, fn}; }"""
+
+
+def h2(browser, g):
+    """Fix round 7 H2 (review 7 item 2, High). The column search drew every candidate in full (marks, labels, names,
+    accessible names): seven full renders per resize at 36 panels x 30 steps, 3.3 s against 0.4 s at dca1b5c.
+    Candidates are now measured and only the chosen layout is drawn: the marks created during a resize equal the
+    marks on screen (counted by a MutationObserver over the update, so a second full render shows as double).
+    The timing itself is measured by tests/sm_timing.py and the review's fixture (informational)."""
+    data = [row('step ' + str(j), 'Dock ' + str(i), 1000 + i * 11, ((j * 17 + i * 19) % 197) - 97 + i / 8) for i in range(36) for j in range(30)]
+    shops = [row(f'Step {j}', f'Shop {i}', 100 + 5 * i, (j * 7 % 11) - 5) for i in range(12) for j in range(6)]
+    for label, rows, size in (('36x30', data, (1280, 720)), ('12x6', shops, (640, 360)), ('12x6', shops, (300, 260))):
+        for st in STYLES:
+            c = Case(browser, rows, dict(sm(maxPanels=36, columns=6, style=st), sortSettings={'maxCategories': 30}), size=size)
+            try:
+                c.js(H2_JS)
+                c.update({'width': size[0] - 1})
+                made = c.js("() => { const h = window.__h2; h.fn(h.ob.takeRecords()); h.ob.disconnect(); return h.made.size; }")
+                shown = c.js("() => document.querySelectorAll('g.wf-sm-mark').length")
+                g.check(f'{label} {st} {size[0] - 1}x{size[1]}: marks created in the resize {made} = marks shown {shown} (one full render)',
+                        shown > 0 and made == shown, (made, shown))
+            finally:
+                c.close()
+
+
+SCROLL_W_JS = """() => { const e = document.querySelector('.wf-sm-scroll'); if (!e) return null;
+  const before = e.scrollLeft; e.scrollLeft = 500; const moved = e.scrollLeft; e.scrollLeft = before;
+  return {cw: e.clientWidth, sw: e.scrollWidth, moved}; }"""
+
+
+def h3(browser, g):
+    """Fix round 7 H3 (review 7 item 3). A grid that scrolls painted a vertical scrollbar that took its width from the
+    scroll box, and panels laid out at the card's width ran under it (211x154 Vertical bridge: 203 px of content in
+    188; 480x350 Horizontal: 462 in 457; scrollLeft moved although overflow-x is hidden). The panels are laid out at
+    the box's client width: scrollWidth <= clientWidth, scrollLeft cannot move, and every text is inside its panel.
+    Review 7's failing matrix cases 1, 2, 3, 6, 10, 19, 27, 31, 34, 39, 45, 46, 47, then every style at four sizes."""
+    for i in (1, 2, 3, 6, 10, 19, 27, 31, 34, 39, 45, 46, 47):
+        rows, o, theme, size, extra, desc = r7_case(i)
+        c = Case(browser, rows, o, theme=theme, size=size, extra=extra, docmode='standards')
+        try:
+            r = c.js(SCROLL_W_JS)
+            out = c.js(LAYOUT_JS, MIN_PLOT_H)
+            probs = [q for q in out['problems'] if 'sideways' in q or 'leaves panel' in q]
+            g.check(f'{desc}: content fits the box width {r} and no text leaves its panel', r is None or (r['sw'] <= r['cw'] and r['moved'] == 0) and not probs, (r, probs[:3]))
+        finally:
+            c.close()
+    shops = [row(f'Step {j}', f'Shop {i}', 100 + 5 * i, (j * 7 % 11) - 5) for i in range(12) for j in range(6)]
+    for st in STYLES:
+        for size in ((211, 154), (300, 200), (480, 350), (640, 300)):
+            c = Case(browser, shops, sm(style=st, maxPanels=12), size=size, docmode='standards')
+            try:
+                r = c.js(SCROLL_W_JS)
+                g.check(f'12 shops {st} {size[0]}x{size[1]}: scrollWidth <= clientWidth {r}', r is None or (r['sw'] <= r['cw'] and r['moved'] == 0), r)
+            finally:
+                c.close()
+
+
+PLOTS_JS = "() => document.querySelectorAll('.wf-sm-plot').length"
+
+
+def h4(browser, g):
+    """Fix round 7 H4 (review 7 item 4). Bars against baseline, review 6's neg3 data, 480 wide: heights 350/360/375/
+    390/400 drew 3/3/3/0/3 plots: at 390 the whole grid fitted at a plot too short for its bars and went compact,
+    while a shorter card scrolled with every plot. A layout that scrolls with plots now beats one that fits with
+    none, and growing the card never removes a plot: the reviewer's heights, then 10 px height sweeps at 420 and 560
+    wide and a width sweep at 375 high (tests/sm_density.py holds the full rule)."""
+    import sm_density
+    rows, fmt = sm_density.SETS['neg3']
+    def plots(size):
+        c = Case(browser, rows, sm(style='baselineBars'), size=size, extra={'formats': fmt} if fmt else None)
+        try:
+            return c.js(PLOTS_JS)
+        finally:
+            c.close()
+    got = [(h, plots((480, h))) for h in (350, 360, 375, 390, 400)]
+    g.check(f'reviewer heights at 480 wide: plots {got} all 3', all(n == 3 for _, n in got), got)
+    for label, sizes in (('height at 420', [(420, h) for h in range(300, 461, 10)]), ('height at 560', [(560, h) for h in range(300, 461, 10)]),
+                         ('width at 375', [(w, 375) for w in range(380, 641, 20)])):
+        got = [plots(sz) for sz in sizes]
+        g.check(f'{label}: plots never fall as the card grows {got}', all(got[i + 1] >= got[i] for i in range(len(got) - 1)), list(zip(sizes, got)))
+
+
+def h5(browser, g):
+    """Fix round 7 H5 (review 7 item 5). At 90x60 and at 211x154 with 30 rows, padding 32 and 25 px type, notes,
+    key and cue took the whole card: a scroll box with no height and the cue cut at the card's edge. Every
+    instruction is now whole, shortened at a word or left out, and below one usable line the grid gives way to a
+    single 'too small' message: never a scroller with no visible height. Review 7's cases 7, 8, 14, 21, 22, 28, 35,
+    42, 43, then 90x60 / 120x80 / 160x100 at 25 px type in every style."""
+    for i in (7, 8, 14, 21, 22, 28, 35, 42, 43):
+        rows, o, theme, size, extra, desc = r7_case(i)
+        c = Case(browser, rows, o, theme=theme, size=size, extra=extra, docmode='standards')
+        try:
+            sc = c.js("() => { const e = document.querySelector('.wf-sm-scroll'); return e ? e.clientHeight : null; }")
+            out = c.js(LAYOUT_JS, MIN_PLOT_H)
+            probs = [q for q in out['problems'] if q.startswith(('G0', 'W3', 'N9'))]
+            g.check(f'{desc}: scroll box {sc} px is absent or holds a line; nothing cut', (sc is None or sc >= 8) and not probs, (sc, probs[:3]))
+        finally:
+            c.close()
+    rows = r7_rows(7, 7)
+    for st in STYLES:
+        for size in ((90, 60), (120, 80), (160, 100)):
+            o = dict(sm(style=st, maxPanels=36), labelSettings={'fontSize': 25}, axisSettings={'axisLabelFontSize': 25})
+            c = Case(browser, rows, o, size=size, docmode='standards')
+            try:
+                sc = c.js("() => { const e = document.querySelector('.wf-sm-scroll'); return e ? e.clientHeight : null; }")
+                out = c.js(LAYOUT_JS, MIN_PLOT_H)
+                probs = [q for q in out['problems'] if q.startswith(('G0', 'W3'))]
+                g.check(f'7x7 {st} {size[0]}x{size[1]} 25 px: scroll box {sc} absent or usable, nothing cut', (sc is None or sc >= 8) and not probs, (sc, probs[:3]))
+            finally:
+                c.close()
+
+
+def h6(browser, g):
+    """Fix round 7 H6 (review 7 item 6). Bars against baseline value labels crossed another mark's bar ('300%
+    (partial)' at 1280x720 with 40 px type; '$3 (partial)' at 650x420; '813% (partial)' at 1024x560) and blank-step
+    dashes overlapped each other (480x375, 36 panels). A label that meets another bar moves past it inside the plot or
+    is dropped; a dash gives way to a label, another mark's bar and a dash already drawn. Review 7's cases 3, 18, 27,
+    33, 39, then 16-40 px type over the two-panel data in three sizes."""
+    for i in (3, 18, 27, 33, 39):
+        rows, o, theme, size, extra, desc = r7_case(i)
+        r7_layout(browser, g, desc, rows, o, theme, size, extra, want=['label crosses a bar', 'overlap', 'leaves panel'])
+    for font in (16, 25, 40):
+        for size in ((650, 420), (1024, 560), (1280, 720)):
+            o = dict(sm(style='baselineBars', maxPanels=36), labelSettings={'fontSize': font}, sortSettings={'maxCategories': 30})
+            r7_layout(browser, g, f'2x30 baseline {size[0]}x{size[1]} font {font}', r7_rows(2, 30), o, 'light', size,
+                      {'formats': {'variance': '0.00%'}}, want=['label crosses a bar', 'overlap'])
+
+
+def h8(browser, g):
+    """Fix round 7 H8 (review 7 item 8). Deltas 5e-324 and -1e-323 threw 'RangeError: Invalid array length' in the
+    gridline ticks: no marks and no render-finished event. Any finite input draws (or states) and the event always
+    fires: the reviewer's input in every style, then subnormal spans beside normal panels, shared and own scales."""
+    cases = [('reviewer', [row(f'Leg {j}', 'Dock', 0, v) for j, v in enumerate([5e-324, -1e-323])], {}),
+             ('mixed', [row(f'Leg {j}', p, o, v) for p, o, vs in (('Tiny', 0, [5e-324, -1e-323, 2e-323]), ('Real', 100, [3, -2, 1]))
+                        for j, v in enumerate(vs)], {}),
+             ('own scales', [row(f'Leg {j}', p, o, v) for p, o, vs in (('Tiny', 1e-320, [5e-324, -1e-323]), ('Edge', -5e-324, [5e-324, 5e-324]))
+                             for j, v in enumerate(vs)], {'independentScales': True})]
+    for label, rows, kw in cases:
+        for st in STYLES:
+            c = Case(browser, rows, sm(style=st, **kw), size=(900, 500), extra={'formats': {'variance': '$#,0.00'}})
+            try:
+                rc = c.receipts(); n = len(c.marks()); stated = 'too small to show at this precision' in c.text()
+                g.check(f'{label} {st}: marks {n} (or the precision state: {stated}), started {rc["started"]} = finished {rc["finished"]}, failed {rc["failed"]}, page errors {len(c.errors)}',
+                        (n > 0 or stated) and rc['started'] == rc['finished'] and not rc['failed'] and not c.errors, (rc['failed'], c.errors[:2]))
+            finally:
+                c.close()
+
+
+ALL_TEXT_JS = """() => { const r = document.querySelector('.wf-sm'); if (!r) return '';
+  return [r.textContent].concat(Array.from(r.querySelectorAll('[aria-label],[title]'), e => (e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('title') || ''))).join(' | '); }"""
+
+
+def h9(browser, g):
+    """Fix round 7 H9 (review 7 item 9). Deltas +1e308 and -1e308 under '0.00%' read 'Infinity%' (the product
+    n x 100 overflowed in the shared formatter). The visual's own percent path prints the whole digits: no
+    'Infinity' or '∞' in any text, accessible name or tooltip, three styles, then three more percent formats."""
+    for fmt in ('0.00%', '0%', '#,0.0%', '0.00% "FY25"'):
+        rows = [row(f'Leg {j}', 'Dock', 0, v) for j, v in enumerate([1e308, -1e308])]
+        for st in STYLES if fmt == '0.00%' else ('verticalBridge',):
+            c = Case(browser, rows, sm(style=st), size=(1100, 620), extra={'formats': {'variance': fmt}})
+            try:
+                text = c.js(ALL_TEXT_JS)
+                tips = [c.js(R1_SHOW_JS, [i, 'focus']) for i in range(min(3, len(c.marks())))]
+                blob = text + json.dumps(tips)
+                g.check(f'{fmt} {st}: no Infinity or ∞ in text, names or tooltips', 'Infinity' not in blob and '∞' not in blob,
+                        [t for t in blob.split(' | ') if 'Infinity' in t or '∞' in t][:3])
+            finally:
+                c.close()
+
+
+def h10(browser, g):
+    """Fix round 7 H10 (review 7 item 10). Numeric 7, text '7' and a text '7 (text) (1)' shared the caption
+    '7 (text) (1)', and an empty-string panel had no caption. Captions (title and group name) are unique and never
+    empty: the reviewer's names, then blanks, spaces and names that look like generated ones."""
+    for label, names in (('reviewer', [7, '7', '7 (text)', '7 (text) (1)', '', None, '(Blank)']),
+                         ('lookalikes', ['', ' ', None, '(Blank)', '(Empty text)', '(Empty text) (1)', 0, '0', False, 'false'])):
+        rows = [row('Fees', n, 100, i + 1) for i, n in enumerate(names)]
+        c = Case(browser, rows, sm(maxPanels=12), size=(1280, 720))
+        try:
+            caps = c.js("() => Array.from(document.querySelectorAll('.wf-sm-panel'), p => [(p.querySelector('.wf-sm-title') || {}).textContent || '', p.getAttribute('aria-label') || ''])")
+            titles = [t for t, _ in caps]
+            g.check(f'{label}: {len(caps)} panels, titles unique and non-empty {titles}',
+                    len(caps) == len(names) and all(t.strip() for t in titles) and len(set(titles)) == len(titles), caps)
+            g.check(f'{label}: group names unique', len({a for _, a in caps}) == len(caps), caps)
+        finally:
+            c.close()
+
+
+def h11(browser, g):
+    """Fix round 7 H11 (review 7 item 11, Low). Under '0.00% "FY25"' the quoted suffix was lost from labels whose
+    number rounds to nonzero ('+0.01%' with no FY25; the nonzero test read the literal's digits). The literal is kept
+    in labels, accessible names and tooltips, three styles, then two more quoted-literal formats."""
+    for fmt, lit in (('0.00% "FY25"', 'FY25'), ('0.0% "pts"', 'pts'), ('"Q" 0.00%', 'Q')):
+        rows = [row(f'Leg {j}', 'Dock', 0, v) for j, v in enumerate([.00008, -.00009, .0123])]
+        for st in STYLES if lit == 'FY25' else ('verticalBridge',):
+            c = Case(browser, rows, sm(style=st), size=(1100, 620), extra={'formats': {'variance': fmt}})
+            try:
+                vals = c.js("() => Array.from(document.querySelectorAll('.wf-sm text.wf-sm-value'), t => t.textContent)")
+                aria = [m['aria'] for m in c.marks() if m['aria']]
+                pct = [v for v in vals if '%' in v]
+                g.check(f'{fmt} {st}: every percent label keeps "{lit}" {pct}', pct and all(lit in v for v in pct), vals)
+                g.check(f'{fmt} {st}: accessible names keep "{lit}"', aria and all(lit in a for a in aria if '%' in a), aria[:3])
+            finally:
+                c.close()
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -4206,7 +4482,12 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('Y6 baseline tallest drawn bar', y6),
           ('Y7 tooltip numbers under a percent format', y7),
           ('Y8 the host never overflows its box', y8),
-          ('Y9 a larger card never shows fewer labels', y9)]
+          ('Y9 a larger card never shows fewer labels', y9),
+          ('H1 closing equals opening plus net', h1), ('H2 one full render per update', h2),
+          ('H3 panels fit the scroll box width', h3), ('H4 more room never removes plots', h4),
+          ('H5 no zero-height scroll box', h5), ('H6 baseline labels and dashes meet no mark', h6),
+          ('H8 subnormal values draw', h8), ('H9 no Infinity percent', h9),
+          ('H10 unique non-empty captions', h10), ('H11 quoted percent literal kept', h11)]
 
 
 def main():

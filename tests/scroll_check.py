@@ -9,6 +9,9 @@ scrollHeight <= clientHeight; inside the host no element scrolls or paints a scr
 .wf-sm-scroll. Matrix: 21 sizes from 120x80 to 1280x720 x both document modes x content padding 0/16/32 x five
 variants (single chart plain, single chart with title and axis titles, Small multiples Bars against baseline, Vertical
 bridge and Horizontal ranked).
+Fix round 7 (review 7 item 3): the Small multiples scroller's scrollWidth <= clientWidth (it scrolls vertically only; a
+vertical scrollbar narrows its box) and every text in a panel lies inside the panel's box (1 px tolerance); planted:
+one plot made 200 px wider than its panel (Small multiples variants).
 Planted controls (each must be reported, or the check is blind): a 4000 px child in the host, a 4000 px child in
 body, an inner element made to scroll, and the root svg put back to display:inline (the regression itself; standards
 mode only, where it bites).
@@ -58,6 +61,7 @@ CHECK_JS = """(plant) => {
   if (plant === 'inner') { const t = host.querySelector('svg') || host; const d = document.createElement('div');
     d.style.cssText = 'position:absolute;left:0;top:0;width:40px;height:40px;overflow:auto'; d.appendChild(Object.assign(document.createElement('div'), {style: 'width:400px;height:400px'}));
     host.appendChild(d); }
+  if (plant === 'wide') { const t = host.querySelector('.wf-sm-panel svg.wf-sm-plot'); if (t) t.setAttribute('width', String(+t.getAttribute('width') + 200)); }
   if (plant === 'inline') { const s = document.createElement('style'); s.textContent = 'svg.variance-waterfall{display:inline !important}'; document.head.appendChild(s); }
   host.getBoundingClientRect();
   const over = [];
@@ -72,7 +76,15 @@ CHECK_JS = """(plant) => {
       || (e.offsetHeight - e.clientHeight - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth)) > 0.5;
     if (((can && overflows) || bar) && !e.classList.contains('wf-sm-scroll')) inner.push([e.className || e.tagName, e.scrollWidth, e.clientWidth, e.scrollHeight, e.clientHeight, bar]); });
   const sm = host.querySelector('.wf-sm-scroll');
-  return {over, inner, compat: document.compatMode, smScrolls: !!(sm && sm.scrollHeight > sm.clientHeight)};
+  // Fix round 7 (review 7 item 3): the grid's scroller scrolls only vertically, so its content must fit its client
+  // width (a vertical scrollbar takes its width from the box), and every text stays inside its own panel.
+  const sideways = sm && sm.scrollWidth > sm.clientWidth ? [[sm.scrollWidth, sm.clientWidth]] : [];
+  const outside = [];
+  host.querySelectorAll('.wf-sm-panel').forEach(panel => { const pr = panel.getBoundingClientRect();
+    panel.querySelectorAll('text, .wf-sm-title, .wf-sm-sub-line, .wf-sm-foot, .wf-sm-net').forEach(t => { if (t.closest('title')) return;
+      const r = t.getBoundingClientRect(); if (r.width < 0.5 || !(t.textContent || '').trim()) return;
+      if (r.left < pr.left - 1 || r.right > pr.right + 1) outside.push([(t.textContent || '').slice(0, 24), Math.round(r.left - pr.left), Math.round(r.right - pr.right)]); }); });
+  return {over, inner, sideways, outside, compat: document.compatMode, smScrolls: !!(sm && sm.scrollHeight > sm.clientHeight)};
 }"""
 
 
@@ -93,7 +105,7 @@ def main():
                         for mode in ('quirks', 'standards'):
                             todo = [None]
                             if (w, h) in ((300, 200), (1280, 720)) and pad == 16:
-                                todo += ['host', 'body', 'inner'] + (['inline'] if mode == 'standards' else [])
+                                todo += ['host', 'body', 'inner'] + (['inline'] if mode == 'standards' else []) + (['wide'] if vname.startswith('sm-') else [])
                             for plant in todo:
                                 o = json.loads(json.dumps(objs))
                                 o['contentPadding'] = {'top': pad, 'right': pad, 'bottom': pad, 'left': pad}
@@ -111,7 +123,7 @@ def main():
                                     raise RuntimeError(f'document mode {r["compat"]} for {mode}')
                                 key = f'{vname}__{w}x{h}__p{pad}__{mode}'
                                 if plant:
-                                    plants[key + f'__PLANT-{plant}'] = bool(r['over'] or r['inner'])
+                                    plants[key + f'__PLANT-{plant}'] = bool(r['over'] or r['inner'] or r['sideways'] or r['outside'])
                                 else:
                                     real[key] = r
             b.close()
@@ -119,10 +131,10 @@ def main():
         print(f'SCROLL_CHECK: HARNESS ERROR {type(error).__name__}: {error}')
         print('SCROLL_CHECK_EXIT 2')
         sys.exit(2)
-    bad = {k: v for k, v in real.items() if v['over'] or v['inner']}
+    bad = {k: v for k, v in real.items() if v['over'] or v['inner'] or v['sideways'] or v['outside']}
     sm_scrolled = sum(1 for v in real.values() if v['smScrolls'])
     for k, v in list(bad.items())[:12]:
-        print(f'  OVERFLOW {k} {json.dumps(v["over"][:2] + v["inner"][:2])[:200]}')
+        print(f'  OVERFLOW {k} {json.dumps(v["over"][:2] + v["inner"][:2] + v["sideways"] + v["outside"][:2])[:200]}')
     for k, caught in plants.items():
         if not caught:
             print(f'  PLANT MISSED {k}')

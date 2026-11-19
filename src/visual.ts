@@ -278,7 +278,7 @@ export class Visual implements IVisual {
             body = formatModelNumber(n, core, locale);
         } else {
             const { min } = fractionDigitsFor(core);
-            const sep = (1.5).toLocaleString(locale).replace(/[0-9]/g, "").charAt(0) || ".";
+            const sep = Visual.smDecimalSep(locale);
             body = `${(BigInt(n) * BigInt(100)).toString()}${min > 0 ? sep + "0".repeat(min) : ""}%`;
         }
         if (!literal || start < 0 || end <= start) return body;
@@ -287,9 +287,27 @@ export class Visual implements IVisual {
     /** The quoted literals smPercent keeps around a percent ("FY25" of `0.00% "FY25"`); none for any other format. */
     private smLiterals(): string[] {
         const format = this.modelFormat || "";
-        if (format.indexOf("%") < 0 || format.indexOf("\\") >= 0 || numericSections(format).length !== 1) return [];
-        return (format.match(/"[^"]*"|'[^']*'/g) || []).map(q => q.slice(1, -1)).filter(Boolean);
+        if (this.smLiteralsFor && this.smLiteralsFor[0] === format) return this.smLiteralsFor[1];
+        const out = format.indexOf("%") < 0 || format.indexOf("\\") >= 0 || numericSections(format).length !== 1 ? []
+            : (format.match(/"[^"]*"|'[^']*'/g) || []).map(q => q.slice(1, -1)).filter(Boolean);
+        this.smLiteralsFor = [format, out];
+        return out;
     }
+    private smLiteralsFor: [string, string[]] | null = null;
+
+    /** The locale's decimal separator, read once per locale (fix round 7, review 7 item 2: read per number with
+     *  toLocaleString, which builds a new Intl.NumberFormat on every call, it cost about 0.6 s of a 36-panel render's
+     *  accessible names). */
+    private static smDecimalSep(locale?: string): string {
+        const k = locale || "";
+        let sep = Visual.smSeps.get(k);
+        if (sep === undefined) {
+            sep = (1.5).toLocaleString(locale).replace(/[0-9]/g, "").charAt(0) || ".";
+            Visual.smSeps.set(k, sep);
+        }
+        return sep;
+    }
+    private static smSeps = new Map<string, string>();
     private smKeyboardTip = false;
     /** A tooltip this layer showed (pointer or keyboard) is still up: Escape and mark removal dismiss it. */
     private smTipShown = false;
@@ -2399,6 +2417,7 @@ export class Visual implements IVisual {
             otherIncomplete: this.smText("SM_Panel_OtherIncomplete", "Not summed: a hidden panel has no valid opening balance."),
             otherIncompatible: this.smText("SM_Panel_OtherOrder", "Not summed: the hidden panels list their steps in different orders."),
             tooSmall: this.smText("SM_Panel_TooSmall", "Values are too small to show at this precision."),
+            noRoom: this.smText("SM_State_NoRoom", "Too small to show the panels. Enlarge the visual or use smaller text."),
             closingCaption: (name: string) => this.smFill("SM_Closing_Caption", "= {0}", name),
             hiddenLevels: (n: number) => n === 1 ? this.smText("SM_Hidden_Steps_One", "1 more step not drawn; the header shows the full change.")
                 : this.smFill("SM_Hidden_Steps", "{0} more steps not drawn; the header shows the full change.", n),
@@ -2514,7 +2533,7 @@ export class Visual implements IVisual {
         const grid = this.smFormat(v);
         const single = this.smFmt(v, this.currentDisplayUnits, this.currentDecimalPlaces);
         if (grid === single) return single;
-        const sep = (1.5).toLocaleString(this.hostLocale || undefined).replace(/[0-9]/g, "").charAt(0) || ".";
+        const sep = Visual.smDecimalSep(this.hostLocale || undefined);
         const keep = this.currentDecimalPlaces;
         let done = false;
         return grid.replace(/[0-9]+/g, (digits, at: number) => {

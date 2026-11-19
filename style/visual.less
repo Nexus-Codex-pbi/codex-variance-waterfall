@@ -215,6 +215,12 @@
     .wf-sm-plot {
         display: block;
         overflow: visible;
+        // Fix round 7 (review 7 item 2): a plot scrolled out of view is not laid out until it nears the view. Its
+        // size is its width and height attributes, so the grid's geometry does not change. content-visibility implies
+        // paint containment, which clips at the box: a value label or stroke drawn up to 2 px past the plot was cut
+        // (3 of 7 probed renders differed in pixels), so the clip edge sits 64 px out, as overflow: visible drew it.
+        content-visibility: auto;
+        overflow-clip-margin: 64px;
     }
 
     // Fix round 4: the Horizontal grid's shared names column is an inline svg; in a standards-mode document (Power BI's

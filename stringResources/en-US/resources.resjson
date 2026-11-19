@@ -11,6 +11,7 @@
     "SM_Hint_PanelOff": "Turn on Small multiples in the format pane to draw one bridge per Panel value, or remove the Panel field.",
     "SM_Blank": "(Blank)",
     "SM_Empty_Text": "(Empty text)",
+    "SM_State_NoRoom": "Too small to show the panels. Enlarge the visual or use smaller text.",
     "SM_Note_Independent": "Independent scales: each panel has its own scale, so compare shapes, not bar lengths.",
     "SM_Note_Shared": "Shared scale: bar lengths are comparable across panels.",
     "SM_Hint_Overflow": "Raise Max panels in the format pane, or sum the rest into Other when the values add up.",

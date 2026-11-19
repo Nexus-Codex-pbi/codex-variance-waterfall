@@ -63,6 +63,13 @@ export interface SmMarkDatum {
 
 export interface SmRenderContext {
     root: HTMLDivElement;
+    /** Internal (renderMultiples' column search): lay out the grid and count the value labels in view without
+     *  drawing any mark (fix round 7, review 7 item 2). */
+    measure?: boolean;
+    /** Internal: lay the grid out as scrolling whole rows even when it would fit (fix round 7, review 7 item 4). */
+    forceScroll?: boolean;
+    /** Internal: width taken by the scroll box's vertical scrollbar, kept out of the panels' width (item 3). */
+    scrollbar?: number;
     width: number;
     height: number;
     model: MultiplesModel;
@@ -87,7 +94,7 @@ export interface SmRenderContext {
     /** Strings for the per-panel states. */
     text: {
         noOpening: string; inconsistentOpening: string; overflow: string; otherIncomplete: string;
-        otherIncompatible: string; tooSmall: string; closingCaption: (name: string) => string;
+        otherIncompatible: string; tooSmall: string; noRoom: string; closingCaption: (name: string) => string;
         hiddenLevels: (n: number) => string; partialCoverage: string; independentMarker: string;
         blank: string; otherPanel: (n: number) => string; panelGroup: (label: string, summary: string) => string;
         selectPanel: (label: string) => string;
@@ -383,30 +390,95 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // laid out and the one showing the most labels is kept (on a tie the first layout's own count, then the nearer
     // one). Only labels in view count, so a grid that scrolls wins only by showing more on screen. Columns stays a
     // maximum: never more panels per row than it allows. tests/sm_density.py sweeps width and height in 10 px steps.
-    const first = renderMultiplesOnce(ctx);
-    if (first.full || ctx.model.panels.length < 2) return first.result;
+    // Fix round 7 (review 7 item 2): every candidate was a full render (bars, labels, names, accessible names), seven
+    // renders per update at 36 panels x 30 steps (3.3 s against 0.4 s before the search). A candidate is now MEASURED:
+    // its panels are laid out with empty plots of the same size, and only the value labels of the panels in view are
+    // written (the same texts at the same places, nothing else), so the count is the one a full render's filter makes.
+    // The chosen layout is then drawn once. A measured layout whose box ends inside a row (no whole row fits, where the
+    // box is cut at a text line of the marks) is drawn in full to count.
+    // The column search formats the same values once per candidate: the formatter is memoised for this render
+    // (exact number keys, -0 kept apart from 0 since it can print "-0").
+    const format = ctx.format, printed = new Map<number, string>();
+    let negativeZero: string | undefined;
+    ctx = Object.assign({}, ctx, {
+        format: (v: number): string => {
+            if (v === 0 && 1 / v < 0) return negativeZero === undefined ? (negativeZero = format(v)) : negativeZero;
+            let text = printed.get(v);
+            if (text === undefined) { text = format(v); printed.set(v, text); }
+            return text;
+        },
+    });
+    const clear = () => { while (ctx.root.firstChild) ctx.root.removeChild(ctx.root.firstChild); };
+    if (ctx.model.panels.length < 2) return renderMultiplesOnce(ctx).result;
+    const at = (c: number | null, measure: boolean): SmRenderContext => Object.assign({}, ctx, { measure },
+        c === null ? {} : { settings: Object.assign({}, ctx.settings, { columns: c }) });
+    const measured = (c: number | null) => {
+        clear();
+        const m = renderMultiplesOnce(at(c, true));
+        if (!m.inexact) return m;
+        clear();
+        return renderMultiplesOnce(at(c, false));
+    };
+    const first = measured(null);
+    if (first.full) { clear(); return renderMultiplesOnce(ctx).result; }
     const auto = first.result.grid.columns;
     const cap = ctx.settings.columns > 0 ? Math.min(ctx.settings.columns, ctx.model.panels.length) : ctx.model.panels.length;
-    const clear = () => { while (ctx.root.firstChild) ctx.root.removeChild(ctx.root.firstChild); };
     let best = { columns: auto, labels: first.labels };
     for (let c = 1; c <= cap; c++) {
         if (c === auto) continue;
-        clear();
-        const tried = renderMultiplesOnce(Object.assign({}, ctx, { settings: Object.assign({}, ctx.settings, { columns: c }) }));
+        const tried = measured(c);
         if (tried.result.grid.columns !== c) break;   // the card cannot hold c columns (nor any more)
         if (tried.labels > best.labels || (tried.labels === best.labels && best.columns !== auto && Math.abs(c - auto) < Math.abs(best.columns - auto))) {
             best = { columns: c, labels: tried.labels };
         }
     }
     clear();
-    return best.columns === auto ? renderMultiplesOnce(ctx).result
-        : renderMultiplesOnce(Object.assign({}, ctx, { settings: Object.assign({}, ctx.settings, { columns: best.columns }) })).result;
+    return renderMultiplesOnce(best.columns === auto ? ctx : at(best.columns, false)).result;
 }
 
 /** One layout of the grid at the settings' column rule. `labels` counts the value labels inside the scroll box plus
  *  the step names every drawn panel shows (a name drawn once for a column counts for each panel it serves); `full` is
  *  true when every label the data has is drawn. */
-function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout; panels: number; marks: number }; labels: number; full: boolean } {
+type Once = { result: { grid: GridLayout; panels: number; marks: number }; labels: number; full: boolean; inexact?: boolean;
+    compact?: boolean; plotsOnScroll?: boolean; narrowBy?: number };
+
+function renderMultiplesOnce(ctx: SmRenderContext): Once {
+    const clear = () => { while (ctx.root.firstChild) ctx.root.removeChild(ctx.root.firstChild); };
+    let once = layoutOnce(ctx);
+    // Fix round 7 (review 7 item 3): a grid that scrolls shows a vertical scrollbar, which takes its width from the
+    // scroll box; panels laid out at the card's width ran under it (203 px of content in 188). The layout is redone
+    // once at the box's client width (the scrollbar measured on the box itself).
+    if (once.narrowBy) {
+        clear();
+        once = layoutOnce(Object.assign({}, ctx, { scrollbar: (ctx.scrollbar || 0) + once.narrowBy }));
+    }
+    // Fix round 7 (review 7 item 4): Bars against baseline went compact (no plot) when the whole grid fitted at a plot
+    // too short for its bars, while a slightly shorter card scrolled with every plot drawn (480 wide: plots 3 / 3 / 3
+    // / 0 / 3 at heights 350..400). A layout that scrolls with plots beats one that fits with none: the grid is laid
+    // out again as scrolling whole rows of plots tall enough for the bars, and kept when it draws them.
+    if (once.plotsOnScroll && !ctx.forceScroll) {
+        clear();
+        const scrolled = renderMultiplesOnce(Object.assign({}, ctx, { forceScroll: true }));
+        if (!scrolled.compact) return scrolled;
+        clear();
+        once = layoutOnce(Object.assign({}, ctx, { scrollbar: ctx.scrollbar }));
+        if (once.narrowBy) { clear(); once = layoutOnce(Object.assign({}, ctx, { scrollbar: (ctx.scrollbar || 0) + once.narrowBy })); }
+    }
+    return once;
+}
+
+/** The scroll box's vertical scrollbar width in this document (0 where scrollbars overlay or are hidden). */
+function scrollbarWidth(root: HTMLDivElement): number {
+    const probe = document.createElement("div");
+    probe.className = "wf-sm-scroll";
+    probe.style.cssText = "position:absolute;visibility:hidden;width:100px;height:50px;overflow-y:scroll";
+    root.appendChild(probe);
+    const w = probe.offsetWidth - probe.clientWidth;
+    root.removeChild(probe);
+    return Math.max(0, w);
+}
+
+function layoutOnce(ctx: SmRenderContext): Once {
     const { model, palette: p, fonts: f } = ctx;
     const root = d3Selection.select(ctx.root) as Div;
     root.style("font-family", f.family).style("color", fg(p, p.text))
@@ -453,7 +525,7 @@ function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout
 
     const scroller = root.append("div").classed("wf-sm-scroll", true);
     if (key) ctx.root.appendChild(key.node() as HTMLDivElement);
-    const availW = Math.max(1, ctx.width);
+    const availW = Math.max(1, ctx.width - (ctx.scrollbar || 0));
     // Whole pixels: the notes and key measure fractionally but the scroll box's height is whole, so a fractional
     // budget can lay out a grid a pixel taller than its box (and scroll).
     let availH = Math.max(1, Math.floor(ctx.height - notesH - (ctx.notices.length ? 6 : 0) - (key ? keyH + 4 : 0)));
@@ -617,6 +689,20 @@ function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout
         const free = Math.floor((availH - GAP * (grid.rows - 1) - grid.rows * rowChrome - nameRows * namesH) / grid.rows);
         grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_PLOT_H, Math.min(maxPlotH, free)), scrolls: free < MIN_PLOT_H });
     }
+    const baselineLevels = (pm: PanelModel): number[] => pm.levels.slice(0, pm.levels.length - pm.hiddenLevels)
+        .filter(l => l.level !== null).map(l => l.level as number).concat(ownClosing(pm) ? [pm.closing] : []);
+    const sharedLevels = panels.filter(pm => drawable(pm) && !independent(pm)).flatMap(baselineLevels);
+    // Item 4: the plot height at which every Bars against baseline scale draws its tallest bar MIN_BASELINE_BAR_H tall
+    // (the compact rule's own measure, solved for the plot): a forced scrolling layout gives each row at least this.
+    const barRoom = (d: [number, number], levels: number[]): number => {
+        const most = Math.max(0, ...levels.map(Math.abs)), range = d[1] - d[0];
+        const chrome = (f.valueSize + 6) + (d[0] < 0 ? f.valueSize + 6 : 2);
+        return most === 0 || !(range > 0) ? MIN_BASELINE_PLOT_H : Math.ceil(MIN_BASELINE_BAR_H * range / most + chrome + 1);
+    };
+    const baselineNeed = style !== "baselineBars" ? MIN_PLOT_H : Math.max(MIN_BASELINE_PLOT_H, ...panels.filter(drawable)
+        .map(pm => barRoom(independent(pm) ? pm.domain : model.sharedDomain, independent(pm) ? baselineLevels(pm) : sharedLevels)));
+    // Item 4: laid out as scrolling whole rows on request (a fitting grid whose plots were too short for its bars).
+    if (ctx.forceScroll && grid.rows > 1) grid = Object.assign({}, grid, { scrolls: true });
     // The grid is attempted whole while every row fits at the minimum plot height. Below that it scrolls by whole
     // panel rows (see the end of this function), so a row must read alone: aligned names go on every row.
     const namesAllRows = style !== "horizontalRanked" && namesFit && aligned && grid.scrolls;
@@ -624,13 +710,17 @@ function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout
     if (cueTaken) availH = Math.max(1, availH - (subLineH + 4));
     if (namesAllRows) {
         grid = computeGrid(availW, availH, panels.length, ctx.settings.columns, GAP, MIN_PANEL_W, MIN_PLOT_H, maxPlotH, rowChrome + namesH);
+        if (ctx.forceScroll && grid.rows > 1) grid = Object.assign({}, grid, { scrolls: true });
     }
     // A scrolling grid pays its cue line (above) and fills its box with whole rows: as many as fit at the minimum
     // plot height (at least one), their plots sharing the room so no band is left empty under the last whole row.
     // On a card too short for one row at the minimum the plots shrink to the room left (not below MIN_SCROLL_PLOT_H).
     if (grid.scrolls && style !== "horizontalRanked") {
         const perRow = rowChrome + (namesEveryRow || namesAllRows ? namesH : 0);
-        const shown = Math.max(1, Math.min(grid.rows, Math.floor((availH + GAP) / (perRow + MIN_PLOT_H + GAP))));
+        // Item 4: Bars against baseline's rows are as tall as its bars need (else a scrolling grid of short plots went
+        // compact while one row of tall enough plots fitted the box).
+        const minPlot = style === "baselineBars" ? Math.max(MIN_PLOT_H, baselineNeed) : MIN_PLOT_H;
+        const shown = Math.max(1, Math.min(grid.rows, Math.floor((availH + GAP) / (perRow + minPlot + GAP))));
         const fill = Math.floor((availH - GAP * (shown - 1)) / shown) - perRow;
         grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, Math.min(maxPlotH, fill)) });
     }
@@ -670,18 +760,16 @@ function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout
     // 300 x 200. Now it is the tallest bar actually drawn, |y(level) - y(0)| over the shown levels, per scale: an own
     // scale (independent, or Other) by its own levels; the shared scale by the tallest level of every panel on it
     // (a small panel squashed by a big one on a shared scale is honest, not a sliver).
-    const baselineLevels = (pm: PanelModel): number[] => pm.levels.slice(0, pm.levels.length - pm.hiddenLevels)
-        .filter(l => l.level !== null).map(l => l.level as number).concat(ownClosing(pm) ? [pm.closing] : []);
     const baselineTallest = (d: [number, number], levels: number[]): number => {
         const span = grid.plotHeight - (f.valueSize + 6) - (d[0] < 0 ? f.valueSize + 6 : 2), range = d[1] - d[0];
         const most = Math.max(0, ...levels.map(Math.abs));
         // No nonzero level (every bar is a 1 px zero mark, or none is drawn): nothing a taller plot would show.
         return most === 0 ? Infinity : range > 0 ? span * most / range : span;
     };
-    const sharedLevels = panels.filter(pm => drawable(pm) && !independent(pm)).flatMap(baselineLevels);
     const slivers = style === "baselineBars" && panels.some(pm => drawable(pm)
         && baselineTallest(independent(pm) ? pm.domain : model.sharedDomain, independent(pm) ? baselineLevels(pm) : sharedLevels) < MIN_BASELINE_BAR_H);
     const compact = (style === "baselineBars" && (grid.plotHeight < MIN_BASELINE_PLOT_H || slivers)) || minRowH > availH;
+    const plotsOnScroll = compact && style === "baselineBars" && !grid.scrolls && grid.rows > 1 && minRowH <= availH;
     if (compact) {
         if (cueTaken) availH += subLineH + 4;
         const k = keyEl || root.append("div").classed("wf-sm-key", true).style("font-size", `${subSize}px`);
@@ -733,6 +821,11 @@ function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout
     }
     const gutter = sharedNames ? Math.ceil(cLabelW) : 0;
 
+    // Item 3: a grid that will scroll is laid out at the box's client width (a scrollbar narrows the box).
+    if (grid.scrolls && ctx.scrollbar === undefined) {
+        const sbw = scrollbarWidth(ctx.root);
+        if (sbw > 0) return { result: { grid, panels: panels.length, marks: 0 }, labels: 0, full: false, narrowBy: sbw };
+    }
     const gridEl = scroller.append("div").classed("wf-sm-grid", true)
         .style("grid-template-columns", (sharedNames ? `${gutter}px ` : "") + `repeat(${grid.columns}, minmax(0, 1fr))`)
         .style("column-gap", `${GAP}px`).style("row-gap", `${GAP}px`);
@@ -756,8 +849,24 @@ function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout
             ? { drivers: false, totals: panels.filter(drawable).every(pm => baselineLabelFits(ctx, pm, grid.panelWidth, ownClosing(pm))) }
             : labelModeFor(panels.filter(drawable), (pm, on) => verticalLabels(ctx, pm, bridgeOf(pm), grid.panelWidth, grid.plotHeight, domainOf(pm), maxItems, on));
 
+    // Fix round 7 (review 7 item 2): a measured candidate that can show no label (no value label mode, no step names)
+    // counts 0 however its panels lay out, so they are not built. Only once its scrollbar width is settled (a first
+    // pass may still be redone narrower, and narrower may change its columns), and Bars against baseline's re-layout
+    // with scrolling plots still runs (plotsOnScroll is returned).
+    if (ctx.measure && ctx.scrollbar && !labelMode.drivers && !labelMode.totals && (compact || !namesFit)) {
+        return { result: { grid, panels: panels.length, marks: 0 }, labels: 0, full: false, compact, plotsOnScroll };
+    }
     let marks = 0;
+    pendingGapSvgs = [];
+    const toMeasure: Array<{ section: HTMLElement; write: () => void }> = [];
+    // Fix round 7 (review 7 item 2): a measured grid that scrolls builds only the rows that can reach the card. Every
+    // row is at least its fixed head plus its plot tall (grid rows size to their own content), so rows past
+    // `measureRows` start below the card: they hold no label in view, cannot fit whole in the box, and the rows
+    // built still overflow it. Step names are counted from the model for every panel.
+    const rowFloor = headH + (style === "horizontalRanked" || compact ? 0 : grid.plotHeight) + GAP;
+    const measureRows = ctx.measure && grid.scrolls ? Math.floor(ctx.height / Math.max(1, rowFloor)) + 2 : Infinity;
     panels.forEach((pm, index) => {
+        if (Math.floor(index / grid.columns) >= measureRows) return;
         if (sharedNames && index % grid.columns === 0) {
             drawSharedNames(gridEl, bridgeOf(pm), headH + 4 + (subRow ? subH + 2 : 0), rowH, gutter, f, p);
         }
@@ -833,6 +942,17 @@ function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout
         const names = namesFit && showStepNamesIn(index);
         if (compact) {
             // compact grid: the header carries the panel (see the compact rule above)
+        } else if (ctx.measure) {
+            // An empty plot of the drawn plot's size; its value labels are written only if the panel is in view.
+            const items = bridgeOf(pm), nH = names ? namesH : 0;
+            const svg = style === "horizontalRanked" ? plotSvg(section, grid.panelWidth, items.length * rowH) : plotSvg(section, grid.panelWidth, grid.plotHeight + nH);
+            const labelW = sharedNames ? 0 : Math.ceil(cLabelW);
+            toMeasure.push({
+                section: section.node() as HTMLElement,
+                write: () => style === "horizontalRanked" ? horizontalValueTexts(ctx, svg, pm, items, grid.panelWidth, rowH, labelW, totalLabelW, totalCap, domain, labelMode)
+                    : style === "baselineBars" ? baselineValueTexts(ctx, svg, pm, grid.panelWidth, grid.plotHeight, domain, maxItems, ownClosing(pm), labelMode)
+                        : verticalValueTexts(ctx, svg, pm, items, grid.panelWidth, grid.plotHeight, domain, maxItems, labelMode),
+            });
         } else if (style === "horizontalRanked") {
             marks += drawHorizontal(ctx, section, pm, bridgeOf(pm), grid.panelWidth, rowH, sharedNames ? 0 : Math.ceil(cLabelW), totalLabelW, totalCap, domain, gridAt, labelMode);
         } else if (style === "baselineBars") {
@@ -858,6 +978,10 @@ function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout
         }
     });
 
+    const gapSvgs = pendingGapSvgs;
+    pendingGapSvgs = [];
+    gapSvgs.forEach(clearGapDashes);
+
     // A mark's accessible name was written before its label was placed: a mark that drew its own value label states
     // that reading as the label prints it (fix round 6, review 6 item 5).
     gridEl.selectAll<SVGGElement, SmMarkDatum>("g.wf-sm-mark").each(function (d) {
@@ -869,6 +993,7 @@ function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout
     // A grid taller than its box (the panels do not fit at the minimum plot height) shows whole panel rows: the box
     // ends at the last row that fits whole, scrolling snaps to row tops, and a cue under the box says there is more.
     const sc = scroller.node() as HTMLDivElement;
+    let inexact = false;
     if (sc.scrollHeight > sc.clientHeight + 0.5) {
         // Under the box, above the key (which may have been added here for the names or the compact line).
         (root.select(".wf-sm-key").empty() ? root.append("p") : root.insert("p", ".wf-sm-key")).classed("wf-sm-scroll-cue", true)
@@ -884,6 +1009,8 @@ function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout
         const whole = Array.from(rowEnds.values()).filter(b => b <= room + 0.5);
         if (whole.length) {
             scroller.style("flex", "0 0 auto").style("height", `${Math.floor(Math.max(...whole))}px`);
+        } else if (ctx.measure) {
+            inexact = true;   // the box would end at a text line of the (undrawn) marks: counted by a full render
         } else {
             // No row fits whole (a card below the floor: 200 x 150 with a 64 px padding leaves a 22 px box for a
             // 40 px compact row). The box ends at the last text line that fits whole, so no line is half-drawn
@@ -908,6 +1035,35 @@ function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout
         }
     }
 
+    // Item 3: content wider than the box's client width (a grid that scrolled although its plan did not): laid out
+    // again once at the client width.
+    if (!ctx.scrollbar && sc.scrollWidth > sc.clientWidth + 0.5 && sc.offsetWidth - sc.clientWidth > 0) {
+        return { result: { grid, panels: panels.length, marks }, labels: 0, full: false, narrowBy: sc.offsetWidth - sc.clientWidth };
+    }
+    // Fix round 7 (review 7 item 5): at 90 x 60 with large type the notes, key and cue took the whole card: the scroll
+    // box had no height and the cue was cut at the card's edge. A key, cue or notice line that would be cut is
+    // shortened at a word to end inside the card (its whole text kept as its hover title and accessible name), or left
+    // out when no line of it fits (its text kept as the visual's accessible description); then a scroll box with no
+    // room for one line gives way to a single message that the card is too small, itself shortened, never cut.
+    const edge = ctx.root.getBoundingClientRect().bottom;
+    const dropped: string[] = [];
+    Array.from(ctx.root.querySelectorAll<HTMLElement>(".wf-sm-notes > p, .wf-sm-scroll-cue, .wf-sm-key > p")).forEach(el => {
+        const r = el.getBoundingClientRect();
+        if (r.bottom <= edge + 0.5) return;
+        const text = el.getAttribute("aria-label") || el.textContent || "";
+        if (r.top + subLineH > edge + 0.5) { dropped.push(text); el.remove(); return; }
+        el.style.maxHeight = `${Math.max(0, Math.floor(edge - r.top))}px`;
+        el.style.overflow = "hidden";
+        fitTextToBox(el, text);
+        if (!(el.textContent || "").trim()) { dropped.push(text); el.remove(); }
+    });
+    if (dropped.length) ctx.root.setAttribute("aria-description", dropped.join(" "));
+    if (sc.clientHeight < subLineH) {
+        while (ctx.root.firstChild) ctx.root.removeChild(ctx.root.firstChild);
+        ctx.root.removeAttribute("aria-description");
+        renderConfigState(ctx.root, ctx.text.noRoom, null, f.family, fg(p, p.text), fg(p, p.muted));
+        return { result: { grid: Object.assign({}, grid, { plotHeight: 0, scrolls: false }), panels: panels.length, marks: 0 }, labels: 0, full: false, compact: true };
+    }
     // Roving focus: one tab stop per panel plot.
     gridEl.selectAll<SVGSVGElement, unknown>("svg.wf-sm-plot").each((_, i, nodes) => {
         const items = nodes[i].querySelectorAll(".wf-sm-mark");
@@ -916,13 +1072,103 @@ function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout
     // Fix round 6 (review 6 item 4): the labels a viewer SEES: value labels inside the scroll box (a label in a row
     // scrolled out of view is not shown), plus the step names.
     const box = (scroller.node() as HTMLDivElement).getBoundingClientRect();
-    const valueLabels = gridEl.selectAll<SVGTextElement, unknown>("text.wf-sm-value").nodes().filter(t => {
-        const r = t.getBoundingClientRect();
-        return r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5;
-    }).length;
+    // Fix round 7 (review 7 item 2): every box is read in this one layout, before a measured candidate writes its
+    // labels (a text written into an svg of fixed size moves no box), so the count forces no further layout unless a
+    // plot straddles the box edge.
+    const plotNodes = gridEl.selectAll<SVGSVGElement, unknown>("svg.wf-sm-plot").nodes();
+    const plotRects = plotNodes.map(plot => plot.getBoundingClientRect());
+    if (ctx.measure) {
+        toMeasure.filter(m => { const r = m.section.getBoundingClientRect(); return r.bottom > box.top && r.top < box.bottom; }).forEach(m => m.write());
+    }
+    // A plot's value labels lie within `near` of it (a label sits at most one line plus a gap outside its plot). A plot
+    // farther than that from the box holds no label in it and one inside the box by that margin holds all of them in
+    // it; only a plot between has its texts read (a plot out of view is not laid out until it nears the view, fix
+    // round 7, and reading a text's box would lay it out).
+    const near = f.valueSize * 2 + 4;
+    const valueLabels = plotNodes.reduce((n, plot, k) => {
+        const pr = plotRects[k];
+        if (pr.bottom < box.top - near || pr.top > box.bottom + near) return n;
+        if (pr.top >= box.top + near && pr.bottom <= box.bottom - near) return n + plot.querySelectorAll("text.wf-sm-value").length;
+        return n + Array.from(plot.querySelectorAll<SVGTextElement>("text.wf-sm-value")).filter(t => {
+            const r = t.getBoundingClientRect();
+            return r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5;
+        }).length;
+    }, 0);
     const nameLabels = compact || !namesFit ? 0 : panels.filter(drawable).reduce((n, pm) => n + stepLabelSet(pm).length, 0);
     const full = !compact && namesFit && labelMode.totals && (style === "baselineBars" || labelMode.drivers);
-    return { result: { grid, panels: panels.length, marks }, labels: valueLabels + nameLabels, full };
+    return { result: { grid, panels: panels.length, marks }, labels: valueLabels + nameLabels, full, inexact, compact, plotsOnScroll };
+}
+
+/** A measured plot's value label: the same element, class, place, size and weight as the drawn one (its colour and
+ *  mark group do not change its box). */
+function valueText(svg: Svg, x: number, y: number, anchor: string, size: number, weight: string | null, central: boolean): d3Selection.Selection<SVGTextElement, unknown, null, undefined> {
+    const t = svg.append("text").classed("wf-sm-value", true).attr("x", x).attr("y", y).attr("text-anchor", anchor);
+    if (central) t.attr("dominant-baseline", "central");
+    t.attr("font-size", `${size}px`);
+    if (weight !== null) t.style("font-weight", weight);
+    t.style("font-feature-settings", "\"tnum\"");
+    return t as unknown as d3Selection.Selection<SVGTextElement, unknown, null, undefined>;
+}
+
+/** drawVertical's value labels only. */
+function verticalValueTexts(ctx: SmRenderContext, svg: Svg, pm: PanelModel, items: BridgeStep[], width: number, plotH: number,
+    domain: [number, number], slots: number, mode: LabelMode): void {
+    verticalLabels(ctx, pm, items, width, plotH, domain, slots, mode.drivers).labels.filter(l => l.total ? mode.totals : mode.drivers)
+        .forEach(l => valueText(svg, l.x, l.y, l.anchor, ctx.fonts.valueSize, l.weight, false).text(l.text));
+}
+
+/** drawHorizontal's value labels only. */
+function horizontalValueTexts(ctx: SmRenderContext, svg: Svg, pm: PanelModel, items: BridgeStep[], width: number, rowH: number, labelW: number,
+    totalLabelW: number, totalCap: number, domain: [number, number], mode: LabelMode): void {
+    const f = ctx.fonts, format = ctx.format;
+    const pad = totalLabelW + 6;
+    const left = labelW + (domain[0] < 0 ? pad : 2), right = Math.max(left + 8, width - pad);
+    const x = (v: number) => project(v, domain[0], domain[1], left, right);
+    const valueSize = Math.min(f.valueSize, rowH - 2);
+    const PARTIAL = ctx.text.partialMark;
+    const totals = fitTotals(items, b => fitValue(ctx, b.value, false, b.kind === "end" && panelPartial(pm, ctx.partialTotals) ? PARTIAL : "",
+        Math.min(totalCap, Math.max(totalLabelW, 0)), valueSize, b.kind === "end" ? "700" : f.valueWeight), PARTIAL);
+    items.forEach((b, i) => {
+        if (b.kind === "gap") return;
+        const x0 = x(b.cumStart), x1 = x(b.cumEnd);
+        if (b.kind === "start" || b.kind === "end") {
+            const text = mode.totals ? totals.get(b) ?? null : null;
+            if (!text) return;
+            const leftSide = b.cumEnd < 0;
+            valueText(svg, leftSide ? Math.min(x0, x1) - 4 : Math.max(x0, x1) + 4, i * rowH + rowH / 2, leftSide ? "end" : "start", valueSize,
+                b.kind === "end" ? "700" : f.valueWeight, true).text(text);
+        } else if (mode.drivers) {
+            const side = driverSide(ctx, b, x, width, rowH, labelW);
+            if (!side) return;
+            valueText(svg, side === "right" ? Math.max(x0, x1) + 4 : Math.min(x0, x1) - 4, i * rowH + rowH / 2, side === "right" ? "start" : "end",
+                Math.min(f.axisSize, rowH - 2), null, true).text(signed(format, b.value));
+        }
+    });
+}
+
+/** drawBaseline's value labels only. */
+function baselineValueTexts(ctx: SmRenderContext, svg: Svg, pm: PanelModel, width: number, plotH: number,
+    domain: [number, number], slots: number, ownClosing: boolean, mode: LabelMode): void {
+    if (!mode.totals) return;
+    const f = ctx.fonts;
+    const top = f.valueSize + 6, bottom = plotH - (domain[0] < 0 ? f.valueSize + 6 : 2);
+    const y = (v: number) => project(v, domain[0], domain[1], bottom, top);
+    const shown = pm.levels.slice(0, pm.levels.length - pm.hiddenLevels);
+    const step = width / Math.max(slots, shown.length + (ownClosing ? 1 : 0), 1);
+    const barW = Math.max(2, step * ctx.barWidthRatio);
+    const x = (i: number) => i * step + (step - barW) / 2;
+    const lastDrawn = shown.reduce((last, l, i) => l.level !== null ? i : last, -1);
+    const closingIndex = ownClosing ? -1 : pm.hiddenLevels === 0 ? lastDrawn : -1;
+    const put = (i: number, v: number, marked: boolean) => {
+        const text = fitValue(ctx, v, false, marked ? ctx.text.partialMark : "", width, f.valueSize, "700");
+        const at = text ? baselineLabelAt(ctx, pm, text, i, v, width, plotH, y, x, barW, shown, ownClosing) : null;
+        if (text && at) valueText(svg, at.x, at.y, at.anchor, f.valueSize, "700", false).text(text);
+    };
+    if (!ownClosing && lastDrawn >= 0) {
+        const l = shown[lastDrawn];
+        put(lastDrawn, l.level as number, lastDrawn === closingIndex ? panelPartial(pm, ctx.partialTotals) : ctx.partialTotals || l.partial);
+    }
+    if (ownClosing && pm.bridge.some(b => b.kind === "end")) put(shown.length, pm.closing, panelPartial(pm, ctx.partialTotals));
 }
 
 function statusText(ctx: SmRenderContext, pm: PanelModel): string {
@@ -1065,8 +1311,15 @@ function drawGapMark(ctx: SmRenderContext, g: G, orient: "v" | "h", level: numbe
 /** A blank step's en dash is left out wherever its box meets a label's (fix round 4: in Bars against baseline the
  *  dash sat under the closing label pinned to the panel edge, so "1.28M" read "-1.28M"). Run after every label of
  *  the plot is drawn; the step keeps its hollow mark, its tooltip and its accessible name. */
+/** Plots whose blank-step boxes and dashes are cleared after the whole grid is built (fix round 7, review 7 item 2:
+ *  clearing each plot as it was drawn read client boxes once per panel, a forced layout of the growing grid every
+ *  time; a plot's clearing moves only its own marks inside its own fixed-size svg, so the order does not matter). */
+let pendingGapSvgs: Svg[] = [];
+
 function clearGapDashes(svg: Svg): void {
     const node = svg.node() as SVGSVGElement;
+    // No blank step in this plot: nothing to clear (and no layout read).
+    if (!node.querySelector("rect.wf-sm-gap, text.wf-sm-gap-dash")) return;
     // A blank step's dashed box that meets or touches a value label gives way: the label keeps its place (one label
     // mode per grid) and the box's edge toward the label moves 2 px clear of it (its stroke included), keeping at
     // least 4 px of box at the running level, else the whole box moves past the label (fix round 4: Bars against
@@ -1088,11 +1341,16 @@ function clearGapDashes(svg: Svg): void {
         }
     });
     // Client boxes (one frame for every text, turned names included); a 1 px clearance so the dash never touches.
+    // Fix round 7 (review 7 item 6): a dash also gives way to another mark's bar and to a dash already kept (two
+    // blank steps in narrow slots drew overlapping dashes); the gap mark keeps its accessible name.
     const labels = Array.from(node.querySelectorAll<SVGTextElement>("text.wf-sm-value, text.wf-sm-name")).map(e => e.getBoundingClientRect());
+    const bars = Array.from(node.querySelectorAll<SVGElement>(".wf-sm-bar")).map(e => [e.closest(".wf-sm-mark"), e.getBoundingClientRect()] as [Element | null, DOMRect]);
     node.querySelectorAll<SVGTextElement>("text.wf-sm-gap-dash").forEach(d => {
         const b = d.getBoundingClientRect();
-        const meets = labels.some(l => b.left < l.right + 1 && l.left < b.right + 1 && b.top < l.bottom + 1 && l.top < b.bottom + 1);
-        if (meets) d.remove();
+        const own = d.closest(".wf-sm-mark");
+        const meets = labels.some(l => b.left < l.right + 1 && l.left < b.right + 1 && b.top < l.bottom + 1 && l.top < b.bottom + 1)
+            || bars.some(([m, l]) => m !== own && Math.min(b.right, l.right) - Math.max(b.left, l.left) > 0 && Math.min(b.bottom, l.bottom) - Math.max(b.top, l.top) > 0);
+        if (meets) d.remove(); else labels.push(b);
     });
 }
 
@@ -1104,10 +1362,15 @@ interface LabelMode { drivers: boolean; totals: boolean }
  *  drivers only, else totals only, else none). `fits(pm, drivers)` says whether the panel's drivers all place
  *  and whether its totals all place with driver labels on (`drivers` true) or off (a total may then borrow room). */
 function labelModeFor<T>(panels: T[], fits: (pm: T, drivers: boolean) => { drivers: boolean; totals: boolean }): LabelMode {
-    const on = panels.map(pm => fits(pm, true)), off = panels.map(pm => fits(pm, false));
-    if (on.every(r => r.drivers && r.totals)) return { drivers: true, totals: true };
-    if (on.every(r => r.drivers)) return { drivers: true, totals: false };
-    return { drivers: false, totals: off.every(r => r.totals) };
+    // Fix round 7 (review 7 item 2): the same answer as laying out every panel both ways, stopping at the first panel
+    // that decides it (fits is pure; the column search asks this once per candidate).
+    let totalsOn = true;
+    for (const pm of panels) {
+        const r = fits(pm, true);
+        if (!r.drivers) return { drivers: false, totals: panels.every(q => fits(q, false).totals) };
+        if (!r.totals) totalsOn = false;
+    }
+    return { drivers: true, totals: totalsOn };
 }
 
 interface ValueLabel { i: number; text: string; x: number; y: number; anchor: string; weight: string; total: boolean }
@@ -1237,7 +1500,7 @@ function drawVertical(ctx: SmRenderContext, section: Div, pm: PanelModel, items:
     if (namesH) {
         drawNames(svg, items.map(b => rot ? [b.label] : nameParts(b.label, step, nameLines, ctx)), items.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, items.map(b => b.label), rot);
     }
-    clearGapDashes(svg);
+    pendingGapSvgs.push(svg);
     return items.length;
 }
 
@@ -1350,7 +1613,7 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, item
             }
         }
     });
-    clearGapDashes(svg);
+    pendingGapSvgs.push(svg);
     return items.length;
 }
 
@@ -1380,6 +1643,36 @@ function baselineLabelFits(ctx: SmRenderContext, pm: PanelModel, width: number, 
     const l = shown[lastDrawn];
     const marked = lastDrawn === closingIndex ? panelPartial(pm, ctx.partialTotals) : ctx.partialTotals || l.partial;
     return fitValue(ctx, l.level as number, false, marked ? ctx.text.partialMark : "", width, f.valueSize, "700") !== null;
+}
+
+/** Bars against baseline: where a level's value label goes, or null when it has no place. Fix round 7 (review 7 item
+ *  6): a label wider than its slot ("300% (partial)" at 40 px type) was centred over its bar and ran across the
+ *  neighbouring bars. A label that meets another mark's bar is moved past it (up for a level above zero, down for one
+ *  below) while it stays inside the plot, else it is dropped (native density: a label never covers another mark). Its
+ *  box is the text's width by one em above the baseline and 0.3 em below it. */
+function baselineLabelAt(ctx: SmRenderContext, pm: PanelModel, text: string, i: number, v: number, width: number, plotH: number,
+    y: (v: number) => number, x: (i: number) => number, barW: number, shown: PanelModel["levels"], ownClosing: boolean): { x: number; y: number; anchor: "start" | "middle" | "end" } | null {
+    const f = ctx.fonts, zeroY = y(0), y1 = y(v);
+    const w = measureText(text, f.valueSize, f.family, "700");
+    const [lx, anchor] = keepInside(x(i) + barW / 2, w, width);
+    const left = anchor === "start" ? lx : anchor === "middle" ? lx - w / 2 : lx - w;
+    const bars: Array<[number, number, number, number]> = [];
+    const bar = (k: number, level: number) => {
+        const yl = y(level);
+        bars.push([x(k), x(k) + barW, Math.min(zeroY, yl), Math.min(zeroY, yl) + Math.max(1, Math.abs(yl - zeroY))]);
+    };
+    shown.forEach((l, k) => { if (k !== i && l.level !== null) bar(k, l.level); });
+    if (ownClosing && i !== shown.length && pm.bridge.some(b => b.kind === "end")) bar(shown.length, pm.closing);
+    const up = v >= 0;
+    let ly = up ? Math.max(f.valueSize, Math.min(zeroY, y1) - 4) : Math.max(zeroY, y1) + f.valueSize + 2;
+    for (let pass = 0; pass <= bars.length; pass++) {
+        const top = ly - f.valueSize, bottom = ly + f.valueSize * 0.3;
+        const hit = bars.filter(([l, r, t, b]) => Math.min(r, left + w) - Math.max(l, left) > 0 && Math.min(b, bottom) - Math.max(t, top) > 0);
+        if (!hit.length) return { x: lx, y: ly, anchor };
+        ly = up ? Math.min(...hit.map(h => h[2])) - 1 - f.valueSize * 0.3 : Math.max(...hit.map(h => h[3])) + 1 + f.valueSize;
+        if (up ? ly - f.valueSize < 0 : ly + f.valueSize * 0.3 > plotH) return null;
+    }
+    return null;
 }
 
 function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width: number, plotH: number, namesH: number, nameLines: number,
@@ -1431,11 +1724,11 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
         if (i === lastDrawn && !ownClosing && mode.totals) {
             const marked = closing ? panelPartial(pm, ctx.partialTotals) : ctx.partialTotals || l.partial;
             const text = fitValue(ctx, l.level, false, marked ? ctx.text.partialMark : "", width, f.valueSize, "700");
-            if (text) {
-                const [lx, anchor] = keepInside(x(i) + barW / 2, measureText(text, f.valueSize, f.family, "700"), width);
-                g.append("text").classed("wf-sm-value", true).attr("x", lx)
-                    .attr("y", l.level >= 0 ? Math.max(f.valueSize, Math.min(y0, y1) - 4) : Math.max(y0, y1) + f.valueSize + 2)
-                    .attr("text-anchor", anchor).attr("font-size", `${f.valueSize}px`).style("font-weight", "700")
+            const at = text ? baselineLabelAt(ctx, pm, text, i, l.level, width, plotH, y, x, barW, shown, ownClosing) : null;
+            if (text && at) {
+                g.append("text").classed("wf-sm-value", true).attr("x", at.x)
+                    .attr("y", at.y)
+                    .attr("text-anchor", at.anchor).attr("font-size", `${f.valueSize}px`).style("font-weight", "700")
                     .style("font-feature-settings", "\"tnum\"").attr("fill", fg(p, p.text)).text(text);
             }
         }
@@ -1449,11 +1742,11 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
         const y1 = y(pm.closing);
         drawBar(ctx, g, "v", x(i), Math.min(zeroY, y1), barW, Math.max(1, Math.abs(y1 - zeroY)), p.hc ? p.hcFg : direction, Math.min(2, barW / 4));
         const text = mode.totals ? fitValue(ctx, pm.closing, false, panelPartial(pm, ctx.partialTotals) ? ctx.text.partialMark : "", width, f.valueSize, "700") : null;
-        if (text) {
-            const [lx, anchor] = keepInside(x(i) + barW / 2, measureText(text, f.valueSize, f.family, "700"), width);
-            g.append("text").classed("wf-sm-value", true).attr("x", lx)
-                .attr("y", pm.closing >= 0 ? Math.max(f.valueSize, Math.min(zeroY, y1) - 4) : Math.max(zeroY, y1) + f.valueSize + 2)
-                .attr("text-anchor", anchor).attr("font-size", `${f.valueSize}px`).style("font-weight", "700")
+        const at = text ? baselineLabelAt(ctx, pm, text, i, pm.closing, width, plotH, y, x, barW, shown, ownClosing) : null;
+        if (text && at) {
+            g.append("text").classed("wf-sm-value", true).attr("x", at.x)
+                .attr("y", at.y)
+                .attr("text-anchor", at.anchor).attr("font-size", `${f.valueSize}px`).style("font-weight", "700")
                 .style("font-feature-settings", "\"tnum\"").attr("fill", fg(p, p.text)).text(text);
         }
     }
@@ -1471,6 +1764,6 @@ function drawBaseline(ctx: SmRenderContext, section: Div, pm: PanelModel, width:
         const titles = shown.map(l => l.label).concat(end ? [ctx.endLabel] : []);
         drawNames(svg, all, titles.map((_, i) => x(i) + barW / 2), plotH + 2, step, nameLines, ctx, titles, rot);
     }
-    clearGapDashes(svg);
+    pendingGapSvgs.push(svg);
     return shown.length + (end ? 1 : 0);
 }
