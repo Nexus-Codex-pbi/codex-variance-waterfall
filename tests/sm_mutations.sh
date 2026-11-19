@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (one hundred and twenty-two run; S68, S116 and S118 kept as comments, not run) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (one hundred and thirty-one run; S68, S116 and S118 kept as comments, not run) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once (a HARNESS ERROR, counted), or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -33,7 +33,7 @@ PY
     echo "  mutant does not typecheck: $(grep -m1 'error TS' "$VW_OUT/tsc.log" | cut -c1-160)"; return 2
   fi
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1 W2 W3 W4 W6 Y1 Y2 Y3 Y4 Y5"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1 W2 W3 W4 W6 Y1 Y2 Y3 Y4 Y5 Y6 Y7 Y8 Y9"
 build || { echo "SM_MUTATIONS: control build failed"; exit 2; }
 out=$(python3 "$HERE/sm_tests.py" --groups "${SM_GROUPS// /,}"); rc=$?
 echo "$out" | grep -E "^GROUP|^SM_TESTS"
@@ -340,6 +340,26 @@ run S113-sum-other-max-panels-not-clamped W6 src/multiples.ts \
   'maxPanels: overflow === "sumOther" ? Math.max(2, maxPanels) : maxPanels,' 'maxPanels,'
 run S114-pane-omits-the-other-minimum W6 src/settings.ts \
   'description: "Most panels drawn (1 to 36; at least 2 with Sum into Other, one panel and Other)",' 'description: "Most panels drawn (1 to 36)",'
+# Fix round 6 (review 6): one or more catches per item; RM1 is the reviewer's surviving mutant, with its exact anchor.
+run S126-root-svg-inline Y8 style/visual.less \
+  $'    // BI\'s iframe) the descender under it made the host 4 px taller than its box (scrollHeight 84 > clientHeight 80\n    // at 120 x 80) and a real scrollbar was painted on every card. Block, like .wf-sm-plot and .wf-sm-names svg.\n    display: block;' \
+  $'    // BI\'s iframe) the descender under it made the host 4 px taller than its box (scrollHeight 84 > clientHeight 80\n    // at 120 x 80) and a real scrollbar was painted on every card. Block, like .wf-sm-plot and .wf-sm-names svg.'
+run S127-baseline-tallest-from-the-domain Y6 src/multiplesRenderers.ts \
+  'const most = Math.max(0, ...levels.map(Math.abs));' 'const most = Math.max(Math.abs(d[0]), Math.abs(d[1]), 0 * levels.length);'
+run S128-tooltip-raw-fraction Y7 src/visual.ts \
+  '(signed && v > 0 ? "+" : "") + this.smNonZero(v) : s;' '(signed && v > 0 ? "+" : "") + String(v) : s;'
+run S129-tooltip-raised-from-the-configured-places Y7 src/visual.ts \
+  'const from = Math.max(this.currentDecimalPlaces + 1, fraction ? fraction[1].length : 0);' 'const from = this.currentDecimalPlaces + 1 + 0 * (fraction ? 1 : 0);'
+run S130-label-sign-on-a-zero-reading Y7 src/multiplesRenderers.ts \
+  'return (v > 0 && /[1-9]/.test(body) ? "+" : "") + body;' 'return (v > 0 ? "+" : "") + body;'
+run S131-no-column-search-for-labels Y9 src/multiplesRenderers.ts \
+  'if (first.full || ctx.model.panels.length < 2) return first.result;' 'if (first.full || ctx.model.panels.length < 2 || first.labels >= 0) return first.result;'
+run S132-labelled-mark-reads-the-trimmed-form Y1 src/visual.ts \
+  'const own = (v: number) => d.labelled ? this.smTipNumber(v, false)' 'const own = (v: number) => !d ? this.smTipNumber(v, false)'
+run S133-labelled-flag-never-set Y1 src/multiplesRenderers.ts \
+  '        d.labelled = true;' '        d.labelled = false;'
+run S134-RM1-trim-below-the-configured-places Y1 src/visual.ts \
+  'while (k > keep && digits.charAt(k - 1) === "0") k--;' 'while (k > 0 && digits.charAt(k - 1) === "0") k--;'
 # Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
 # mutant the tests "caught". Not counted in the harness-error total above.
 printf '\nconst broken: = 5;\n' >> src/visual.ts

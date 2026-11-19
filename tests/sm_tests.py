@@ -1751,10 +1751,15 @@ def x5(browser, g):
         try:
             t = c.js(X5_JS)
             n = t['names']
-            want = 12 if style == 'verticalBridge' else 8   # 2 columns x (6 bridge steps | 4 drivers, the last captioned)
-            g.check(f'{style} {w}px: every column names its steps ({len(n)} of {want})', len(n) == want, [x['text'] for x in n])
-            g.check(f'{style} {w}px: the names are turned, in full (short names not cut), inside the plot',
-                    n and all(x['rot'] and x['text'] in (x['title'], f"{x['title']} = Actual") and x['inside'] for x in n), n[:3])
+            # Fix round 6 (review 6 item 4): Columns 2 is a maximum; at 300 px the Vertical bridge now draws ONE column
+            # (it shows more labels), whose names are flat. The turned-name rule is checked wherever two are drawn.
+            cols = c.js("() => getComputedStyle(document.querySelector('.wf-sm-grid')).gridTemplateColumns.split(' ').length")
+            want = (6 if style == 'verticalBridge' else 4) * cols   # columns x (6 bridge steps | 4 drivers, the last captioned)
+            g.check(f'{style} {w}px: every column names its steps ({len(n)} of {want}, {cols} columns)', len(n) == want, [x['text'] for x in n])
+            g.check(f'{style} {w}px: the names are {"turned, " if cols == 2 else ""}in full (short names not cut), inside the plot',
+                    n and all((x['rot'] or cols == 1) and x['text'] in (x['title'], f"{x['title']} = Actual") and x['inside'] for x in n), n[:3])
+            if style == 'verticalBridge' and w == 300:
+                g.check('verticalBridge 300px: one column drawn (the label search, review 6 item 4)', cols == 1, cols)
             g.check(f'{style} {w}px: each name sits under its own bar (centre within 1 px) and reads within 7 font sizes',
                     n and all(abs(x['cx'] - x['bar']) <= 1 and x['h'] <= 7 * x['size'] + 1 for x in n), [(x['text'], round(x['cx'] - x['bar'], 1), x['h']) for x in n][:4])
             clash = [(a['text'], b['text']) for i, a in enumerate(n) for b in n[i + 1:]
@@ -1784,7 +1789,7 @@ N1_JS = """() => { const sc = document.querySelector('.wf-sm-scroll'), v = sc.ge
   return { sh: sc.scrollHeight, ch: sc.clientHeight, panels: Array.from(document.querySelectorAll('.wf-sm-panel')).map(p => {
     const names = Array.from(p.querySelectorAll('.wf-sm-name'));
     return { title: p.querySelector('.wf-sm-title').textContent, row: Math.round(p.getBoundingClientRect().top),
-      names: names.length, visible: names.filter(n => n.getBoundingClientRect().bottom <= v.bottom + 0.5).length }; }) }; }"""
+      left: Math.round(p.getBoundingClientRect().left), names: names.length, visible: names.filter(n => n.getBoundingClientRect().bottom <= v.bottom + 0.5).length }; }) }; }"""
 
 
 def n1(browser, g):
@@ -1802,9 +1807,12 @@ def n1(browser, g):
                 g.check(f'{style} 3+1 {size[0]}x{size[1]}: the grid is not taller than its box ({t["sh"]} vs {t["ch"]})', t['sh'] <= t['ch'], t)
                 g.check(f'{style} 3+1 {size[0]}x{size[1]}: West (bottom row, column 1) shows its step names inside the box',
                         west['names'] > 0 and west['visible'] == west['names'], west)
-                top = [p for p in t['panels'] if p['title'] in ('South', 'East')]
-                g.check(f'{style} 3+1 {size[0]}x{size[1]}: South and East (last in their columns) show names too',
-                        all(p['names'] > 0 and p['visible'] == p['names'] for p in top), top)
+                # Fix round 6 (review 6 item 4): Columns is a maximum and the label search may draw fewer columns
+                # (480x360: two), so "last in its column" is read from the layout drawn, not from Columns 3.
+                lefts = sorted({p['left'] for p in t['panels']})
+                last = [max((p for p in t['panels'] if p['left'] == x), key=lambda p: p['row']) for x in lefts]
+                g.check(f'{style} 3+1 {size[0]}x{size[1]}: the last panel in each of the {len(lefts)} columns drawn shows its names',
+                        all(p['names'] > 0 and p['visible'] == p['names'] for p in last), last)
             finally:
                 c.close()
 
@@ -3176,9 +3184,13 @@ def l1(browser, g):
         d = c.js(L_DUMP)
     finally:
         c.close()
-    g.check('r2-sumother-coverage 300x200: fits without shedding (key keeps its two lines, footers keep theirs)',
-            all(p['compact'] for p in d['panels']) and not d['keyCollapsed'] and d['keyLines'] == 2
-            and all(p['footClamp'] in (None, '2') for p in d['panels']), d)
+    # Fix round 6 (review 6 item 4): both layouts scroll here (the compact two-column grid 258 px in a 78 px box), and
+    # the label search now draws one full chart per row (6 value labels in view, against 0 in the compact rows).
+    # The chrome rule is unchanged: whichever grid is drawn keeps its key lines and footers, and no row is taller
+    # than the box.
+    g.check('r2-sumother-coverage 300x200: one full chart per row (label search), key and footers kept, rows fit the box',
+            not any(p['compact'] for p in d['panels']) and not d['keyCollapsed']
+            and all(p['footClamp'] in (None, '2') for p in d['panels']) and all(p['h'] <= d['box'] + 0.5 for p in d['panels']), d)
 
 
 L2_JS = """() => { const sc = document.querySelector('.wf-sm-scroll'), grid = document.querySelector('.wf-sm-grid');
@@ -3811,11 +3823,13 @@ def y1(browser, g):
                 n >= (2 if style == 'baselineBars' else 4) and not bad, bad[:4])
         if style == 'verticalBridge':
             tips = {(m['panel'], m['kind']): dict((k, v) for k, v in m['tip']) for m in marks if m['tip']}
-            want = {('A', 'start'): ('Forecast', '1K'), ('A', 'positive'): ('Running Total', '1.03K'),
+            # Fix round 6 (review 6 item 5): a labelled total states its reading as its label prints it ("1.00K"
+            # beside the label "1.00K"; fix round 5 printed "1K"); the running totals (no label) keep the trimmed form.
+            want = {('A', 'start'): ('Forecast', '1.00K'), ('A', 'positive'): ('Running Total', '1.03K'),
                     ('A', 'negative'): ('Running Total', '1.02K'), ('A', 'end'): ('Actual', '1.02K'),
-                    ('B', 'start'): ('Forecast', '1.2K'), ('B', 'end'): ('Actual', '1.22K')}
+                    ('B', 'start'): ('Forecast', '1.20K'), ('B', 'end'): ('Actual', '1.22K')}
             got = {k: tips.get(k, {}).get(v[0]) for k, v in want.items()}
-            g.check('verticalBridge literals: Forecast 1K / 1.2K, Running Total 1.03K / 1.02K, Actual 1.02K / 1.22K',
+            g.check('verticalBridge literals: Forecast 1.00K / 1.20K (as labelled), Running Total 1.03K / 1.02K, Actual 1.02K / 1.22K',
                     all(got[k] == v[1] for k, v in want.items()), got)
     flat = [row(c, p, 500, v) for p in ('A', 'B') for c, v in (('Flat', 0), ('Up', 20))]
     for style in STYLES:
@@ -3830,6 +3844,28 @@ def y1(browser, g):
         g.check(f'{style}: a zero change reads "0" in the tooltip and the accessible name, never "+0"',
                 len(vals) == 2 and all(v == '0' for v in vals) and arias and all(f'{key}: 0' in a and '+0' not in a for a in arias),
                 (vals, arias))
+    # Fix round 6 (review 6 item 5, the reviewer's RM1 kill case): Decimal Places 1, 1000 -> 1004 -> 1002. The opening's
+    # label reads "1.000K" (the grid raised its precision so the endpoints read apart); its tooltip and accessible name
+    # must read "1.000K" too (dca1b5c: "Forecast: 1.0K"). A running total back at 1,000 (1000 -> 1004 -> 1000 -> 1002)
+    # has no label of its own: it keeps the single chart's reading trimmed to the configured place, "1.0K" (RM1, trim
+    # below the configured places, printed "1K").
+    for style in ('verticalBridge', 'horizontalRanked'):
+        for steps, size in (((('Up', 4), ('Down', -2)), (800, 400)), ((('Up', 4), ('Down', -4), ('Back', 2)), (800, 400))):
+            o = sm(style=style)
+            o['labelSettings'] = {'decimalPlaces': 1}
+            c = Case(browser, [row(cn, p, 1000, v) for p in ('A', 'B') for cn, v in steps], o, size=size)
+            try:
+                marks = c.js(Y_MARKS_JS)
+            finally:
+                c.close()
+            tips = {(m['panel'], m['name']): dict((k, v) for k, v in m['tip']) if m['tip'] else {} for m in marks}
+            starts = [(m['label'], tips[(m['panel'], m['name'])].get('Forecast'), m['aria']) for m in marks if m['kind'] == 'start']
+            g.check(f'RM1 {style} {len(steps)} steps: the opening labelled "1.000K" reads "Forecast: 1.000K" in its tooltip and accessible name',
+                    len(starts) == 2 and all(lab == '1.000K' and t == '1.000K' and 'Forecast: 1.000K' in (a or '') for lab, t, a in starts), starts)
+            if len(steps) == 3:
+                back = [tips.get((p, 'Down'), {}).get('Running Total') for p in ('A', 'B')]
+                g.check(f'RM1 {style}: the unlabelled running total back at 1,000 reads "1.0K" (configured place kept, never "1K")',
+                        back == ['1.0K', '1.0K'], back)
 
 
 Y2_SUB_JS = """() => { const subs = Array.from(document.querySelectorAll('.wf-sm-panel')).map(p => {
@@ -3979,6 +4015,108 @@ def y5(browser, g):
             g.check(f'baselineBars {size[0]}x{size[1]}: room for bars, so the plots are drawn', t['plots'] == 2 and t['compact'] == 0, t)
 
 
+def y6(browser, g):
+    """Fix round 6 Y6 (review 6 item 2). Bars against baseline measured its tallest bar from the domain, which holds the
+    opening (-2,400) and the running totals, while it draws only the levels (about 1,050): review 6's neg3 data drew
+    7.5 px bars at 300x200, 10.8 px at 340x210, 10.5 px at 640x360 and 11.95 px at 1280x720. Compact, or every plot's
+    tallest bar at least 16 px; and a scale that can draw 16 px bars keeps its plots (the 12-store data)."""
+    neg3 = ([row(c, 'Q1', -2400, v) for c, v in (('Ops', 3100), ('Tax', -650), ('FX', 0), ('Misc', 75))]
+            + [row(c, 'Q2', -150, v) for c, v in (('Ops', -900), ('Tax', 1220), ('FX', -15), ('Misc', None))]
+            + [row(c, 'Q3', 610, v) for c, v in (('Ops', -1300), ('Tax', 40), ('FX', 22), ('Misc', -4))])
+    fmt = {'formats': {'variance': '#,0.0;(#,0.0)', 'startValue': '#,0.0;(#,0.0)'}}
+    for size in ((300, 200), (340, 210), (640, 360), (1280, 720)):
+        for docmode in ('standards', 'quirks'):
+            c = Case(browser, neg3, sm(style='baselineBars'), size=size, extra=fmt, docmode=docmode)
+            try:
+                t = c.js(Y5_BARS_JS)
+            finally:
+                c.close()
+            g.check(f'neg3 baselineBars {size[0]}x{size[1]} {docmode}: compact, or the tallest bar is at least 16 px',
+                    (t['compact'] > 0 and t['plots'] == 0) or (t['plots'] > 0 and t['tallest'] >= 16), t)
+    stores = [row(c, f'Shop {i + 1}', 4000 + 211 * i, v) for i in range(12) for c, v in (('Footfall', 120 - 23 * i), ('Basket', -40 + 9 * (i % 4)), ('Shrink', -7 - i))]
+    c = Case(browser, stores, sm(style='baselineBars'), size=(1024, 560))
+    try:
+        t = c.js(Y5_BARS_JS)
+    finally:
+        c.close()
+    g.check('12 stores baselineBars 1024x560: bars of 16 px and more can be drawn, so the plots stay', t['plots'] > 0 and t['compact'] == 0 and t['tallest'] >= 16, t)
+
+
+def y7(browser, g):
+    """Fix round 6 Y7 (review 6 item 3). Under a percent model format at Decimal Places 0 a nonzero step that rounds to
+    zero printed its raw fraction in the tooltip and accessible name ("Mix: -0.0045", "Cost: +0.0008"), and its label
+    read "0%" when negative but "+0%" when positive. Now the tooltip prints the model format at its own places or more,
+    raised until a nonzero digit shows ("-0.45%", "+0.08%"), and the sign rule is symmetric: a label carries a sign
+    only when its printed number is nonzero (both read "0%")."""
+    rows = ([row(c, 'Margin', 0.3125, v) for c, v in (('Price', 0.0125), ('Mix', -0.0045), ('Cost', 0.0008))]
+            + [row(c, 'Yield', 0.287, v) for c, v in (('Price', -0.0031), ('Mix', 0.0102), ('Cost', None))])
+    fmt = {'formats': {'variance': '0.00%', 'startValue': '0.00%'}}
+    for style in ('verticalBridge', 'horizontalRanked'):
+        c = Case(browser, rows, sm(style=style), size=(800, 400), extra=fmt)
+        try:
+            marks = c.js(Y_MARKS_JS)
+        finally:
+            c.close()
+        got = {(m['panel'], m['name']): (m['label'], dict((k, v) for k, v in m['tip']).get(m['name']) if m['tip'] else None, m['aria']) for m in marks}
+        want = {('Margin', 'Mix'): '-0.45%', ('Margin', 'Cost'): '+0.08%', ('Yield', 'Price'): '-0.31%'}
+        g.check(f'{style}: the tooltip and accessible name of a step that rounds to zero print the model format ("-0.45%", "+0.08%", "-0.31%")',
+                all(got.get(k, (None, None, None))[1] == v and f'{k[1]}: {v}' in (got[k][2] or '') for k, v in want.items()), {k: got.get(k) for k in want})
+        raw = [m['aria'] for m in marks if m['aria'] and any(t in m['aria'] for t in ('0.0045', '0.0008', '0.0031'))]
+        g.check(f'{style}: no raw fraction in any accessible name', not raw, raw[:3])
+        labels = [got.get(k, (None,))[0] for k in want]
+        g.check(f'{style}: the labels of the three steps that round to zero all read "0%" (no sign on a zero reading)',
+                labels == ['0%', '0%', '0%'], labels)
+        g.check(f'{style}: a nonzero label keeps its sign ("+1%" for Price +1.25%)', got.get(('Margin', 'Price'), (None,))[0] == '+1%', got.get(('Margin', 'Price')))
+
+
+HOST_OVERFLOW_JS = """() => { const h = VW.instances.host.root; const s = h.querySelector('svg.variance-waterfall');
+  const out = []; for (let e = h; e; e = e.parentElement) if (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight)
+    out.push([e.id || e.tagName, e.scrollWidth, e.clientWidth, e.scrollHeight, e.clientHeight]);
+  return {over: out, display: s ? getComputedStyle(s).display : null}; }"""
+
+
+def y8(browser, g):
+    """Fix round 6 Y8 (review 6 item 1). In a standards-mode document (Power BI's iframe) the inline root svg sat on
+    the text baseline and the host was 4 px taller than its box (scrollHeight 84 > clientHeight 80 at 120x80), so a
+    real scrollbar was painted on every card. The host and every ancestor up to html must never overflow, at the
+    smallest and a large size, single chart and Small multiples, with and without content padding. (The full matrix
+    with real scrollbars painted is tests/scroll_check.py.)"""
+    single = [{'category': c, 'start': 5000, 'variance': v} for c, v in (('Margin', 742.5), ('Headcount', -310.25), ('Cloud', 205))]
+    multi = [row(c, p, 1000 + 40 * i, v) for i, p in enumerate(('North', 'South', 'East')) for c, v in (('Price', 30), ('Cost', -12))]
+    for label, rows, objs in (('single', single, {}), ('sm', multi, sm(style='verticalBridge'))):
+        for size in ((120, 80), (640, 360)):
+            for pad in (0, 16):
+                o = json.loads(json.dumps(objs))
+                o['contentPadding'] = {'top': pad, 'right': pad, 'bottom': pad, 'left': pad}
+                c = Case(browser, rows, o, size=size, docmode='standards')
+                try:
+                    r = c.js(HOST_OVERFLOW_JS)
+                finally:
+                    c.close()
+                g.check(f'{label} {size[0]}x{size[1]} padding {pad} standards: the host and its ancestors never overflow (root svg {r["display"]})',
+                        not r['over'], r)
+
+
+def y9(browser, g):
+    """Fix round 6 Y9 (review 6 item 4). A larger card never shows fewer labels: at dca1b5c three panels going from
+    250 to 300 px wide moved from one column to two and dropped their value labels (Vertical bridge 17 to 6,
+    Horizontal ranked 17 to 0). Spot pairs from review 6's sweep; the full 10 px sweep is tests/sm_density.py."""
+    import sm_density
+    for dn, st, sizes in (('neg3', 'verticalBridge', ((250, 300), (300, 300))), ('neg3', 'horizontalRanked', ((250, 300), (300, 300))),
+                          ('lease', 'horizontalRanked', ((200, 300), (250, 300), (300, 300))), ('shops9', 'horizontalRanked', ((250, 300), (300, 300)))):
+        rows, fmt = sm_density.SETS[dn]
+        counts = []
+        for size in sizes:
+            c = Case(browser, rows, sm(style=st), size=size, extra={'formats': fmt} if fmt else None)
+            try:
+                counts.append((size, c.js(sm_density.COUNT_JS, False)))
+            finally:
+                c.close()
+        v = [(sz[0], r['values'], r['names']) for sz, r in counts]
+        g.check(f'{dn} {st}: value labels and names never fall as the card widens {v}',
+                all(v[i + 1][1] >= v[i][1] and v[i + 1][2] >= v[i][2] for i in range(len(v) - 1)), counts)
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -4029,7 +4167,11 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('Y2 header sub-lines after the names gutter', y2),
           ('Y3 scrolling grid uses its height', y3),
           ('Y4 blank-step marks, review 5 mutants', y4),
-          ('Y5 baseline bars get their span', y5)]
+          ('Y5 baseline bars get their span', y5),
+          ('Y6 baseline tallest drawn bar', y6),
+          ('Y7 tooltip numbers under a percent format', y7),
+          ('Y8 the host never overflows its box', y8),
+          ('Y9 a larger card never shows fewer labels', y9)]
 
 
 def main():

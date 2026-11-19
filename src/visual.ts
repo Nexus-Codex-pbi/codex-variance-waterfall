@@ -88,6 +88,8 @@ const PAD_DEFAULT_SINGLE: Record<PadSide, number> = { top: 0, right: 0, bottom: 
 const PAD_DEFAULT_SM: Record<PadSide, number> = { top: 6, right: 8, bottom: 8, left: 8 };
 /** Starvation floor: the content box a saved padding may not squeeze below (padding yields first). 132 px is the
  *  narrowest Small multiples panel (MIN_PANEL_W); 96 px holds a panel's header and the 64 px minimum plot. */
+/** Small multiples tooltip: the most decimals a tiny nonzero value is raised to before exponent form (fix round 6). */
+const SM_TIP_MAX_PLACES = 15;
 const PAD_MIN_CONTENT_W = 132;
 const PAD_MIN_CONTENT_H = 96;
 
@@ -2428,7 +2430,23 @@ export class Visual implements IVisual {
     private smTipNumber(v: number, signed: boolean, asSingle = false): string {
         const body = asSingle ? this.smTipBody(v) : this.smFormat(v);
         const s = (signed && v > 0 ? "+" : "") + body;
-        return v !== 0 && !/[1-9]/.test(s) ? (signed && v > 0 ? "+" : "") + String(v) : s;
+        return v !== 0 && !/[1-9]/.test(s) ? (signed && v > 0 ? "+" : "") + this.smNonZero(v) : s;
+    }
+
+    /** Fix round 6 (review 6 item 3): a nonzero value that rounds to zero at the display precision is printed in the
+     *  MODEL format at its own places or more ("-0.45%", "+0.08%" under 0.00% with Decimal Places 0), raised until a
+     *  nonzero digit shows, never as the raw fraction (String(v) printed "-0.0045"). Past SM_TIP_MAX_PLACES decimals
+     *  (a subnormal such as 5e-324) no format can show it, and the value is written in exponent form, in the format's
+     *  unit (x100 and "%" for a percent format). */
+    private smNonZero(v: number): string {
+        const fraction = /\.([0#]+)/.exec(numericSections(this.modelFormat || "0")[0] || "");
+        const from = Math.max(this.currentDecimalPlaces + 1, fraction ? fraction[1].length : 0);
+        for (let places = from; places <= SM_TIP_MAX_PLACES; places++) {
+            const out = this.smFmt(v, this.currentDisplayUnits, places);
+            if (/[1-9]/.test(out)) return out;
+        }
+        const percent = (this.modelFormat || "").indexOf("%") >= 0;
+        return percent ? `${(v * 100).toExponential()}%` : v.toExponential();
     }
 
     /** The grid's number (smFormat) with the zero decimals beyond the configured places removed. Equal to the
@@ -2453,6 +2471,11 @@ export class Visual implements IVisual {
     private smTooltipItems(d: SmMarkDatum): VisualTooltipDataItem[] {
         const n = (v: number) => this.smTipNumber(v, false, true);
         const sgn = (v: number) => this.smTipNumber(v, true, true);
+        // A TOTAL's own reading (an opening, a closing, a Bars against baseline level) when the mark draws its label:
+        // at the label's precision (the grid format the label uses), so "1.000K" is never stated as "1.0K" (fix round
+        // 6, review 6 item 5). The grid raises precision for the totals so the endpoints read apart; a driver's change
+        // keeps fix round 4's reading ("+1K", never "+1.0K"), as do running totals and unlabelled marks.
+        const own = (v: number) => d.labelled ? this.smTipNumber(v, false) : this.smTipNumber(v, false, true);
         const partialMark = this.smText("SM_Tip_PartialMark", " (partial)");
         const noteName = this.smText("SM_Tip_Note", "Note");
         const missing = this.smText("SM_Tip_Missing", "Some rows in this panel have no numeric value");
@@ -2470,11 +2493,11 @@ export class Visual implements IVisual {
                 // The step's own reading was unusable: no value, said in words (as Style A's gap level).
                 items.push({ displayName: s.label, value: this.smText("SM_Tip_NoValue", "No numeric value") });
             } else if (s.kind === "start") {
-                items.push({ displayName: s.label, value: n(s.value) });
+                items.push({ displayName: s.label, value: own(s.value) });
             } else if (s.kind === "end") {
                 const why = reasons(s.partial, true);
                 // The closing is a panel total: marked by the panel rule, like the header and the summary.
-                items.push({ displayName: s.label, value: n(s.value) + (panelPartial(d.panel, this.hostTruncated) ? partialMark : "") });
+                items.push({ displayName: s.label, value: own(s.value) + (panelPartial(d.panel, this.hostTruncated) ? partialMark : "") });
                 addNote(why);
             } else {
                 const why = reasons(s.partial && !covered, true).concat(covered ? [covered] : []);
@@ -2487,7 +2510,7 @@ export class Visual implements IVisual {
         } else if (d.level) {
             const l = d.level;
             const why = l.level === null ? [] : reasons(l.partial, true);
-            items.push({ displayName: l.label, value: l.level === null ? this.smText("SM_Tip_NoValue", "No numeric value") : n(l.level) + (why.length ? partialMark : "") });
+            items.push({ displayName: l.label, value: l.level === null ? this.smText("SM_Tip_NoValue", "No numeric value") : own(l.level) + (why.length ? partialMark : "") });
             if (l.delta !== null) items.push({ displayName: this.smText("SM_Tip_Change", "Change"), value: sgn(l.delta) });
             addNote(why);
         } else if (d.panel.status === "ok") {

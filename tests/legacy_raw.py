@@ -12,6 +12,11 @@ tests/pane_check.py's main_bundle) and the branch, and compares
          root corner, keyboard Enter / Space / ArrowRight / ContextMenu / Escape on the first focusable)
   pane   getFormattingModel() with the declared added surface removed from both (the Small multiples and Content
          padding cards, codexTheme.keepReportColours, background.show)
+  css    (fix round 6) the root svg's computed display and box, and the host's scroll metrics. ONE registered
+         difference: the root svg is display:block on the branch (inline on main), so the host no longer scrolls:
+         in a standards-mode document main's host is 4 px taller than its box (review 6 item 1, a real scrollbar);
+         in quirks mode both are equal. The svg's box and the host's widths must still be identical, and the branch
+         host's scrollHeight must be <= its clientHeight and <= main's. Anything else is a difference.
 Variants (overlay deep-merged over each fixture's objects): a saved report with any of these set must still draw
 exactly as main.
   none             nothing new saved
@@ -117,6 +122,27 @@ INTERACT = r"""async () => {
   return JSON.stringify(o);
 }"""
 
+CSS_JS = r"""() => { const h = document.getElementById('host'); const s = h.querySelector('svg.variance-waterfall');
+  const b = s ? s.getBoundingClientRect() : null;
+  return {display: s ? getComputedStyle(s).display : null, box: b ? [b.x, b.y, b.width, b.height] : null,
+          scroll: [h.scrollWidth, h.clientWidth, h.scrollHeight, h.clientHeight]}; }"""
+
+
+def css_differs(m, r):
+    """Fix round 6: the root svg display inline -> block is the only registered CSS/DOM difference (review 6 item 1).
+    Returns None when main and branch agree up to that delta, else a short reason."""
+    if m['box'] != r['box']:
+        return f'svg box {m["box"]} != {r["box"]}'
+    if (m['display'], r['display']) != ('inline', 'block'):
+        return f'svg display {m["display"]} -> {r["display"]} (registered: inline -> block)'
+    msw, mcw, msh, mch = m['scroll']
+    rsw, rcw, rsh, rch = r['scroll']
+    if (msw, mcw, mch) != (rsw, rcw, rch):
+        return f'host widths/clientHeight {m["scroll"]} != {r["scroll"]}'
+    if rsh > rch or rsh > msh:
+        return f'host scrollHeight {rsh} (client {rch}, main {msh})'
+    return None
+
 
 def one(browser, bundle, fx, theme, vp, overlay):
     w, h = render.VIEWPORTS[vp]
@@ -128,8 +154,9 @@ def one(browser, bundle, fx, theme, vp, overlay):
         html = page.evaluate("document.getElementById('host').innerHTML")
         png = page.screenshot()
         model, _removed = json.loads(page.evaluate(pane_check.MODEL_JS, [pane_check.ADDED]))
+        css = page.evaluate(CSS_JS)
         rec = page.evaluate(INTERACT)
-        return {'html': html, 'png': png, 'model': json.dumps(model, sort_keys=True), 'rec': rec, 'errors': list(errors)}
+        return {'html': html, 'png': png, 'model': json.dumps(model, sort_keys=True), 'rec': rec, 'css': css, 'errors': list(errors)}
     finally:
         ctx.close()
 
@@ -151,6 +178,8 @@ def main():
     out = Path(args.out)
     branch = render.OUT_ROOT / 'bundle' / 'visual.js'
     summary = {v: [0, 0] for v in variants}
+    css_delta = {v: 0 for v in variants}
+    scroll_fixed = {v: 0 for v in variants}
     lines = []
     try:
         mb, sha = pane_check.main_bundle()
@@ -158,7 +187,7 @@ def main():
             raise RuntimeError(f'missing {branch}: run node tests/build.cjs first')
         with sync_playwright() as pw:
             b = pw.chromium.launch(executable_path=render.CHROME, headless=True, args=['--no-sandbox'])
-            print(f'LEGACY_RAW browser {b.version} {render.CHROME}; main {sha[:7]}')
+            print(f'LEGACY_RAW browser {b.version} {render.CHROME}; main {sha[:7]}; document {render.DOCMODE}')
             for name in names:
                 fx = FX[name]
                 for theme, vp in CASES:
@@ -166,6 +195,13 @@ def main():
                     for v in variants:
                         r = one(b, branch, fx, theme, vp, VARIANTS[v])
                         d = [k for k in ('html', 'png', 'rec', 'model') if r[k] != m[k]]
+                        why = css_differs(m['css'], r['css'])
+                        if why:
+                            d.append('css:' + why)
+                        else:
+                            css_delta[v] += 1
+                            if m['css']['scroll'][2] > m['css']['scroll'][3]:
+                                scroll_fixed[v] += 1
                         if r['errors'] or m['errors']:
                             d.append('err:' + str(r['errors'] or m['errors'])[:120])
                         key = f'{name}__{theme}__{vp}__{v}'
@@ -195,7 +231,8 @@ def main():
     if len(lines) > 60:
         print(f'  ... {len(lines) - 60} more differences')
     for v, (s, t) in summary.items():
-        print(f'LEGACY_RAW {v}: {s}/{t} identical (dom raw, png, receipts, pane filtered)')
+        print(f'LEGACY_RAW {v}: {s}/{t} identical (dom raw, png, receipts, pane filtered, css up to the registered delta)')
+        print(f'LEGACY_RAW {v} registered css delta (root svg inline -> block): {css_delta[v]}/{t}; main host scrolled and branch does not: {scroll_fixed[v]}/{t}')
     rc = 0 if not lines else 1
     print(f'LEGACY_RAW_EXIT {rc}')
     sys.exit(rc)

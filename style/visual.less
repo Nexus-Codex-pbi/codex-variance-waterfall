@@ -5,6 +5,10 @@
 @import (reference) "brand.less";
 
 .variance-waterfall {
+    // Fix round 6 (review 6 item 1): an inline svg sits on the text baseline, so in a standards-mode document (Power
+    // BI's iframe) the descender under it made the host 4 px taller than its box (scrollHeight 84 > clientHeight 80
+    // at 120 x 80) and a real scrollbar was painted on every card. Block, like .wf-sm-plot and .wf-sm-names svg.
+    display: block;
     width: 100%;
     height: 100%;
     overflow: hidden;

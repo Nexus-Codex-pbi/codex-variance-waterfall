@@ -56,6 +56,9 @@ export interface SmMarkDatum {
     panel: PanelModel;
     step?: BridgeStep;
     level?: Level;
+    /** Fix round 6 (review 6 item 5): set when the mark draws its own value label, so its tooltip and accessible name
+     *  print that reading at the label's precision ("Forecast: 1.000K" beside the label "1.000K", never "1.0K"). */
+    labelled?: boolean;
 }
 
 export interface SmRenderContext {
@@ -287,8 +290,13 @@ function stepInk(p: SmPalette, step: BridgeStep): string {
     return p.valueInk(positive ? "positive" : "negative");
 }
 
+/** A signed value label. Fix round 6 (review 6 item 3), the sign rule, symmetric: a label carries a sign only when its
+ *  printed number is nonzero. A change that rounds to zero at the display precision reads "0" ("0%") whichever its
+ *  direction (the formatter already drops the "-" of a negative that rounds away; "+0%" beside "0%" read as if one
+ *  move were real and the other not). Its tooltip and accessible name carry the exact signed value ("+0.08%"). */
 function signed(format: (v: number) => string, v: number): string {
-    return (v > 0 ? "+" : "") + format(v);
+    const body = format(v);
+    return (v > 0 && /[1-9]/.test(body) ? "+" : "") + body;
 }
 
 /** A total's value label in the header's own format (ctx.format, the form the panel's endpoint sub-line uses)
@@ -296,7 +304,7 @@ function signed(format: (v: number) => string, v: number): string {
  *  reading "1.5K" for 1,547). The header and the tooltip keep the value. A suffix (" (partial)") gives way
  *  first: the number without it, since the header's marker and the panel note already say so. */
 function fitValue(ctx: SmRenderContext, v: number, isSigned: boolean, suffix: string, maxW: number, size: number, weight: string): string | null {
-    const number = (isSigned && v > 0 ? "+" : "") + ctx.format(v);
+    const number = isSigned ? signed(ctx.format, v) : ctx.format(v);
     for (const text of suffix ? [number + suffix, number] : [number]) {
         if (measureText(text, size, ctx.fonts.family, weight) <= maxW) return text;
     }
@@ -351,6 +359,38 @@ export function renderConfigState(root: HTMLDivElement, message: string, hint: s
 
 /** Render the whole Small multiples surface into ctx.root (already emptied by the caller). */
 export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panels: number; marks: number } {
+    // Fix round 6 (review 6 item 4): the automatic column count is chosen by the card's aspect, so a card growing
+    // from 250 to 300 px wide went from one column to two and its narrower panels dropped their value labels (three
+    // panels, Vertical bridge: 17 labels to 6; Horizontal ranked: 17 to 0). Label density now takes part in the
+    // choice: when the first layout does not show every label, every column count from 1 up to the Columns setting
+    // (its pane text: "Most panels per row; narrow cards use fewer", default 2; 0 = no cap) that the card can hold is
+    // laid out and the one showing the most labels is kept (on a tie the first layout's own count, then the nearer
+    // one). Only labels in view count, so a grid that scrolls wins only by showing more on screen. Columns stays a
+    // maximum: never more panels per row than it allows. tests/sm_density.py sweeps width and height in 10 px steps.
+    const first = renderMultiplesOnce(ctx);
+    if (first.full || ctx.model.panels.length < 2) return first.result;
+    const auto = first.result.grid.columns;
+    const cap = ctx.settings.columns > 0 ? Math.min(ctx.settings.columns, ctx.model.panels.length) : ctx.model.panels.length;
+    const clear = () => { while (ctx.root.firstChild) ctx.root.removeChild(ctx.root.firstChild); };
+    let best = { columns: auto, labels: first.labels };
+    for (let c = 1; c <= cap; c++) {
+        if (c === auto) continue;
+        clear();
+        const tried = renderMultiplesOnce(Object.assign({}, ctx, { settings: Object.assign({}, ctx.settings, { columns: c }) }));
+        if (tried.result.grid.columns !== c) break;   // the card cannot hold c columns (nor any more)
+        if (tried.labels > best.labels || (tried.labels === best.labels && best.columns !== auto && Math.abs(c - auto) < Math.abs(best.columns - auto))) {
+            best = { columns: c, labels: tried.labels };
+        }
+    }
+    clear();
+    return best.columns === auto ? renderMultiplesOnce(ctx).result
+        : renderMultiplesOnce(Object.assign({}, ctx, { settings: Object.assign({}, ctx.settings, { columns: best.columns }) })).result;
+}
+
+/** One layout of the grid at the settings' column rule. `labels` counts the value labels inside the scroll box plus
+ *  the step names every drawn panel shows (a name drawn once for a column counts for each panel it serves); `full` is
+ *  true when every label the data has is drawn. */
+function renderMultiplesOnce(ctx: SmRenderContext): { result: { grid: GridLayout; panels: number; marks: number }; labels: number; full: boolean } {
     const { model, palette: p, fonts: f } = ctx;
     const root = d3Selection.select(ctx.root) as Div;
     root.style("font-family", f.family).style("color", fg(p, p.text))
@@ -608,12 +648,23 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // with a negative level, below) is taken. Review 5's two-panel currency data at 280 x 190 (openings -875K and
     // 2.04M on one scale) drew a 50 px plot whose tallest bar was 11.3 px. Bars against baseline also goes compact
     // when the tallest bar a scale can draw is under MIN_BASELINE_BAR_H.
-    const baselineTallest = (d: [number, number]): number => {
+    // Fix round 6 (review 6 item 2): the tallest bar was measured from the DOMAIN's larger end, but the domain holds
+    // the opening and the running totals while Bars against baseline draws only its levels (zero to each shown level,
+    // plus the closing in its own slot): three panels with a -2,400 opening and levels near 1,050 drew 7.5 px bars at
+    // 300 x 200. Now it is the tallest bar actually drawn, |y(level) - y(0)| over the shown levels, per scale: an own
+    // scale (independent, or Other) by its own levels; the shared scale by the tallest level of every panel on it
+    // (a small panel squashed by a big one on a shared scale is honest, not a sliver).
+    const baselineLevels = (pm: PanelModel): number[] => pm.levels.slice(0, pm.levels.length - pm.hiddenLevels)
+        .filter(l => l.level !== null).map(l => l.level as number).concat(ownClosing(pm) ? [pm.closing] : []);
+    const baselineTallest = (d: [number, number], levels: number[]): number => {
         const span = grid.plotHeight - (f.valueSize + 6) - (d[0] < 0 ? f.valueSize + 6 : 2), range = d[1] - d[0];
-        return range > 0 ? span * Math.max(Math.abs(d[0]), Math.abs(d[1])) / range : span;
+        const most = Math.max(0, ...levels.map(Math.abs));
+        // No nonzero level (every bar is a 1 px zero mark, or none is drawn): nothing a taller plot would show.
+        return most === 0 ? Infinity : range > 0 ? span * most / range : span;
     };
+    const sharedLevels = panels.filter(pm => drawable(pm) && !independent(pm)).flatMap(baselineLevels);
     const slivers = style === "baselineBars" && panels.some(pm => drawable(pm)
-        && baselineTallest(independent(pm) ? pm.domain : model.sharedDomain) < MIN_BASELINE_BAR_H);
+        && baselineTallest(independent(pm) ? pm.domain : model.sharedDomain, independent(pm) ? baselineLevels(pm) : sharedLevels) < MIN_BASELINE_BAR_H);
     const compact = (style === "baselineBars" && (grid.plotHeight < MIN_BASELINE_PLOT_H || slivers)) || minRowH > availH;
     if (compact) {
         if (cueTaken) availH += subLineH + 4;
@@ -791,6 +842,14 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         }
     });
 
+    // A mark's accessible name was written before its label was placed: a mark that drew its own value label states
+    // that reading as the label prints it (fix round 6, review 6 item 5).
+    gridEl.selectAll<SVGGElement, SmMarkDatum>("g.wf-sm-mark").each(function (d) {
+        if (!this.querySelector("text.wf-sm-value")) return;
+        d.labelled = true;
+        this.setAttribute("aria-label", ctx.ariaLabel(d));
+    });
+
     // A grid taller than its box (the panels do not fit at the minimum plot height) shows whole panel rows: the box
     // ends at the last row that fits whole, scrolling snaps to row tops, and a cue under the box says there is more.
     const sc = scroller.node() as HTMLDivElement;
@@ -838,7 +897,16 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         const items = nodes[i].querySelectorAll(".wf-sm-mark");
         items.forEach((node, k) => node.setAttribute("tabindex", k === 0 ? "0" : "-1"));
     });
-    return { grid, panels: panels.length, marks };
+    // Fix round 6 (review 6 item 4): the labels a viewer SEES: value labels inside the scroll box (a label in a row
+    // scrolled out of view is not shown), plus the step names.
+    const box = (scroller.node() as HTMLDivElement).getBoundingClientRect();
+    const valueLabels = gridEl.selectAll<SVGTextElement, unknown>("text.wf-sm-value").nodes().filter(t => {
+        const r = t.getBoundingClientRect();
+        return r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5;
+    }).length;
+    const nameLabels = compact || !namesFit ? 0 : panels.filter(drawable).reduce((n, pm) => n + stepLabelSet(pm).length, 0);
+    const full = !compact && namesFit && labelMode.totals && (style === "baselineBars" || labelMode.drivers);
+    return { result: { grid, panels: panels.length, marks }, labels: valueLabels + nameLabels, full };
 }
 
 function statusText(ctx: SmRenderContext, pm: PanelModel): string {
