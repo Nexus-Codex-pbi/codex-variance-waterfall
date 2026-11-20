@@ -237,10 +237,13 @@ export class Visual implements IVisual {
             return formatModelNumber(n, format, locale);
         }
         const { min, max } = fractionDigitsFor(format);
-        const key = `${String(locale)}\u0000${min}|${max}`;
+        // Shared numberFormat at eaaa4f22 (owner, 2026-11-20: "no comma by default"): thousands separators only where
+        // the pattern has a grouping comma (a plain format holds no scaling comma, so any comma here groups).
+        const grouping = format.indexOf(",") >= 0;
+        const key = `${String(locale)}\u0000${min}|${max}|${grouping ? 1 : 0}`;
         let nf = this.smNumberFormats.get(key);
         if (!nf) {
-            nf = new Intl.NumberFormat(locale, { minimumFractionDigits: min, maximumFractionDigits: max });
+            nf = new Intl.NumberFormat(locale, { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping: grouping });
             if (this.smNumberFormats.size > 64) this.smNumberFormats.clear();
             this.smNumberFormats.set(key, nf);
         }
@@ -337,7 +340,10 @@ export class Visual implements IVisual {
         // shown/hidden per update() via showTitle/titleText (D-14).
         this.titleEl = this.svg.append("text").classed("wf-title", true);
 
-        this.borderRect = this.svg.append("rect").classed("wf-border", true).attr("fill", "none").style("pointer-events", "none");
+        // pointer-events is written with the border's other attributes in update(), not here: the corner accent now
+        // reads its parent's box during update (shared round 2), which makes Blink serialise a style attribute set
+        // here before x/y, where main 75cda48 serialised it last (same attributes, same values; legacy_raw dom bytes).
+        this.borderRect = this.svg.append("rect").classed("wf-border", true).attr("fill", "none");
         this.chartGroup = this.svg.append("g").classed("chart-area", true);
 
         // v2 card signature (01-17): corner brackets created once, after
@@ -865,9 +871,10 @@ export class Visual implements IVisual {
                 .attr("height", Math.max(0, fullHeight - rb.width))
                 .attr("rx", rb.radius).attr("ry", rb.radius)
                 .attr("stroke", rb.colorCss).attr("stroke-width", rb.width)
+                .style("pointer-events", "none")
                 .style("display", "");
         } else {
-            this.borderRect.style("display", "none");
+            this.borderRect.style("pointer-events", "none").style("display", "none");
         }
 
         // ─── v2 board look (01-17): the surface every ink is judged
