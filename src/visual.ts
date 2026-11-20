@@ -226,10 +226,12 @@ export class Visual implements IVisual {
      *  units, places and values. */
     private smNumberFormats = new Map<string, Intl.NumberFormat>();
     private smModelNumber = (n: number, format: string | null | undefined, locale?: string): string => {
-        if (format && format.indexOf("%") >= 0 && format.indexOf("\\") < 0 && numericSections(format).length === 1) {
-            return Visual.smPercent(n, format, locale);
-        }
-        if (!format || format.indexOf("\\") >= 0 || format.indexOf("%") >= 0 || numericSections(format).length > 1) {
+        // Fix round 8 (review 8 findings 2 and 3): every format but a plain digit pattern goes to the shared formatter,
+        // which (shared round 2, home 3447cf67) reads quoted and escaped literals, so `0.0"%"` prints 2 as "2.0%" (a
+        // quoted percent is text, never x100: the local percent test was `indexOf("%")`), keeps each section's affixes,
+        // scales by commas as Microsoft's formatter does, and writes a finite percent beyond the float range in digits
+        // in every section (`0.00%;(0.00%)` read "+Infinity%"). The local percent formatter of fix round 7 is retired.
+        if (!format || !Visual.smPlainFormat(format)) {
             return formatModelNumber(n, format, locale);
         }
         const { min, max } = fractionDigitsFor(format);
@@ -249,47 +251,22 @@ export class Visual implements IVisual {
         return nf.format(n);
     };
 
-    /** Small multiples only, a single-section percent format without backslash literals (fix round 7, review 7 items 9
-     *  and 11; the single chart keeps the shared formatter). The shared formatter multiplies by 100 first, so a finite
-     *  1e308 read "Infinity%", and it prints only the number and "%", so `0.00% "FY25"` lost its quoted "FY25". Here a
-     *  product beyond the float range is written from the exact integer (every double that large is an integer) with
-     *  the decimal point moved two places, and the text around the number ("FY25", quotes removed) is kept. */
-    private static smPercent(n: number, format: string, locale?: string): string {
-        // Unquoted text and quoted literals, in order; the number is the first unquoted run of digit placeholders
-        // through its "%".
-        let plain = "", literal = "", quote = "";
-        const kinds: boolean[] = [];   // per output char of `plain + literal` merged: true = quoted literal
-        for (let i = 0; i < format.length; i++) {
-            const c = format[i];
-            if (quote) { if (c === quote) quote = ""; else { literal += c; plain += c; kinds.push(true); } continue; }
-            if (c === '"' || c === "'") { quote = c; continue; }
-            plain += c; kinds.push(false);
-        }
-        let start = -1, end = -1;
-        for (let i = 0; i < plain.length; i++) {
-            if (kinds[i]) continue;
-            if (start < 0 && /[#0.]/.test(plain[i])) start = i;
-            if (start >= 0 && plain[i] === "%") { end = i + 1; break; }
-        }
-        const core = start >= 0 && end > start ? plain.slice(start, end).replace(/[^#0,.%]/g, "") : format;
-        const product = n * 100;
-        let body: string;
-        if (Number.isFinite(product)) {
-            body = formatModelNumber(n, core, locale);
-        } else {
-            const { min } = fractionDigitsFor(core);
-            const sep = Visual.smDecimalSep(locale);
-            body = `${(BigInt(n) * BigInt(100)).toString()}${min > 0 ? sep + "0".repeat(min) : ""}%`;
-        }
-        if (!literal || start < 0 || end <= start) return body;
-        return plain.slice(0, start) + body + plain.slice(end);
+    /** The formats the cached Intl path reproduces exactly (F5): an optional leading currency symbol, digit
+     *  placeholders with grouping commas, an optional fraction. No literal, percent, section, or scaling comma (a comma
+     *  just before the decimal point or closing the pattern divides by 1000 in the shared formatter). */
+    private static smPlainFormat(format: string): boolean {
+        return /^(?:[$£€¥]\s?)?[#0][#0,]*(?:\.[#0]+)?$/.test(format) && !/,(?:\.|$)/.test(format);
     }
-    /** The quoted literals smPercent keeps around a percent ("FY25" of `0.00% "FY25"`); none for any other format. */
+
+    /** Every quoted or escaped literal of the model format, in any section ("FY25" of `0.00% "FY25"`, "€" of
+     *  `0.00\€`): the digits of a literal are not the number's, so "does this print a nonzero digit" and the exponent
+     *  fallback's affixes read them apart (fix round 8: only single-section percent formats were read). */
     private smLiterals(): string[] {
         const format = this.modelFormat || "";
         if (this.smLiteralsFor && this.smLiteralsFor[0] === format) return this.smLiteralsFor[1];
-        const out = format.indexOf("%") < 0 || format.indexOf("\\") >= 0 || numericSections(format).length !== 1 ? []
-            : (format.match(/"[^"]*"|'[^']*'/g) || []).map(q => q.slice(1, -1)).filter(Boolean);
+        const out = (format.match(/"[^"]*"|'[^']*'|\\./g) || []).map(q => q.charAt(0) === "\\" ? q.slice(1) : q.slice(1, -1))
+            // A lone escaped digit is removed from nothing: stripping every "1" of the text would hide the number's own.
+            .filter(l => l && !/^[0-9]$/.test(l));
         this.smLiteralsFor = [format, out];
         return out;
     }

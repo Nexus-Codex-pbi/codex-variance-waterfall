@@ -4627,6 +4627,127 @@ def h12_other(data, st):
         ref.order = orig
 
 
+# Microsoft's formatter (powerbi-visuals-utils-formattingutils 6.1.2, valueFormatter.format, culture en-US), run
+# 2026-11-20 on values (2, -1, 0, 0.046, 1234.5); recorded outputs, as in _shared/tests/numberFormat.scale.cjs. RAISED:
+# the same format at two places for 0.046 (a nonzero that prints zero is raised until a digit shows, fix round 6).
+H13_FORMATS = [
+    ('0.0"%"', ['2.0%', '-1.0%', '0.0%', '0.0%', '1234.5%'], '0.05%'),
+    ('0.0\\%', ['2.0%', '-1.0%', '0.0%', '0.0%', '1234.5%'], '0.05%'),
+    ('0.0 "% of plan"', ['2.0 % of plan', '-1.0 % of plan', '0.0 % of plan', '0.0 % of plan', '1234.5 % of plan'], '0.05 % of plan'),
+    ('"%" 0.0', ['% 2.0', '-% 1.0', '% 0.0', '% 0.0', '% 1234.5'], '% 0.05'),
+    ('0.0%', ['200.0%', '-100.0%', '0.0%', '4.6%', '123450.0%'], None),
+    ('0.0% "FY25"', ['200.0% FY25', '-100.0% FY25', '0.0% FY25', '4.6% FY25', '123450.0% FY25'], None),
+    ('0.0"%"%', ['200.0%%', '-100.0%%', '0.0%%', '4.6%%', '123450.0%%'], None),
+    ('#,0.0"%";(#,0.0"%")', ['2.0%', '(1.0%)', '0.0%', '0.0%', '1,234.5%'], '0.05%'),
+]
+H13_VALUES = [2, -1, 0, 0.046, 1234.5]
+H13_PANEL_TEXT_JS = """() => Array.from(document.querySelectorAll('.wf-sm-panel')).map(p => ({
+  title: (p.querySelector('.wf-sm-title') || {}).textContent || '', aria: p.getAttribute('aria-label') || '',
+  values: Array.from(p.querySelectorAll('text.wf-sm-value'), t => t.textContent),
+  subs: Array.from(p.querySelectorAll('.wf-sm-sub, .wf-sm-net'), t => t.textContent),
+  marks: Array.from(p.querySelectorAll('.wf-sm-mark'), e => e.getAttribute('aria-label') || '') }))"""
+H13_TIPS_JS = """() => { const r = VW.instances.host.receipts; return Array.from(document.querySelectorAll('.wf-sm-mark'), e => {
+  const n = r.tooltipShows.length; e.focus(); const s = r.tooltipShows.slice(n); e.blur();
+  return [e.closest('.wf-sm-panel').querySelector('.wf-sm-title').textContent, s.length ? s[s.length - 1].items : null]; }); }"""
+H13_SINGLE_JS = """() => ({ ticks: Array.from(document.querySelectorAll('.chart-area text.y-tick'), t => t.textContent),
+  labels: Array.from(document.querySelectorAll('.wf-bar text.bar-label'), t => t.textContent),
+  aria: Array.from(document.querySelectorAll('.chart-area [aria-label]'), e => e.getAttribute('aria-label')) })"""
+
+
+def h13_known(want, got, fmt):
+    """Shared-formatter KNOWN class (_shared/tests/numberFormat.scale.cjs S5): it groups digits where the section has
+    no grouping comma; the oracle does not. Pre-existing, unchanged by this round; counted, never silent."""
+    section = fmt.split(';')[0].replace('"', ' ')
+    return ',' not in section and got != want and got.replace(',', '') == want
+
+
+def h13(browser, g):
+    """Fix round 8 H13 (review 8 finding 2, High). A quoted or escaped percent multiplied by 100: under `0.0"%"` the
+    value 2 printed "200.0%" (the local test was `indexOf("%")`). Eight formats x five values through every print path,
+    each against Microsoft's recorded output: direct calls (the single chart's formatMeasure and Small multiples'
+    smFmt), the single chart rendered (data labels and axis ticks), and each Small multiples style rendered (value
+    labels, header sub-lines, accessible names, focus tooltips). Display units None and the format's own one place,
+    so the label settings do not re-precision. The grouping class is counted as KNOWN, never passed silently."""
+    known = []
+    c = Case(browser, [row('Leg', 'A', 0, 1)], sm(), size=(1100, 620))
+    try:
+        res = c.js("""([fmts, values]) => { const v = VW.instances.host.visual; const saved = v.modelFormat; const out = [];
+            for (const f of fmts) { v.modelFormat = f; out.push(values.map(x => [v.formatMeasure(x, 'none', 1), v.smFmt(x, 'none', 1)])); }
+            v.modelFormat = saved; return out; }""", [[f for f, _, _ in H13_FORMATS], H13_VALUES])
+        bad = []
+        for (fmt, want, _), got in zip(H13_FORMATS, res):
+            for w, (single, small) in zip(want, got):
+                for path, s in (('single', single), ('small multiples', small)):
+                    if s != w:
+                        (known if h13_known(w, s, fmt) else bad).append((fmt, path, w, s))
+        g.check(f'direct: {len(H13_FORMATS) * len(H13_VALUES) * 2} single-chart and small-multiples outputs equal the oracle (KNOWN grouping {len(known)})', not bad, bad[:6])
+    finally:
+        c.close()
+    # Rendered: one panel per value (opening 0, one step), so every number a panel prints is O(0), O(v) or +O(v).
+    for st in STYLES:
+        for fmt, want, raised in H13_FORMATS:
+            rows = [row('Leg', name, 0, v) for name, v in zip('ABCDE', H13_VALUES)]
+            o = dict(sm(style=st, maxPanels=12, columns=5), labelSettings={'displayUnits': 'none', 'decimalPlaces': 1})
+            c = Case(browser, rows, o, size=(1280, 720), extra={'formats': {'variance': fmt, 'start': fmt}})
+            try:
+                panels = {p['title']: p for p in c.js(H13_PANEL_TEXT_JS)}
+                tips = c.js(H13_TIPS_JS)
+                bad, seen = [], 0
+                for name, v, w in zip('ABCDE', H13_VALUES, want):
+                    ok = {want[2], w, '+' + w} | ({raised, '+' + raised} if raised and v == 0.046 else set())
+                    p = panels.get(name)
+                    if p is None:
+                        bad.append((name, 'no panel')); continue
+                    texts = [('label', t) for t in p['values']]
+                    for a in p['marks']:
+                        texts += [('aria', val.replace(' (partial)', '')) for k, val in h12_items(a) if k != 'Panel']
+                    for title, items in tips:
+                        if title == name and items:
+                            texts += [('tooltip', val) for k, val in items if k != 'Panel']
+                    for kind, t in texts:
+                        seen += 1
+                        if t not in ok:
+                            w2 = next((x for x in ok if h13_known(x, t, fmt)), None)
+                            (known.append((fmt, st, kind, w2, t)) if w2 else bad.append((name, kind, t, sorted(ok))))
+                    # Header sub-lines carry the closing (and net): the oracle's text, never the x100 reading.
+                    sub = ' '.join(p['subs'])
+                    grouped_known = ',' not in fmt.split(';')[0].replace('"', ' ') and w in sub.replace(',', '') and w not in sub
+                    if grouped_known:
+                        known.append((fmt, st, 'sub-line', w, sub))
+                    if v != 0 and w not in sub and not grouped_known:
+                        bad.append((name, 'sub-line', sub, w))
+                g.check(f'{st} {fmt}: {seen} labels, accessible-name and tooltip values equal the oracle; sub-lines state it', seen >= 15 and not bad, bad[:4])
+            finally:
+                c.close()
+    # Single chart (no Panel field: the single chart, byte-identical to the toggle off per fix round 2): data labels,
+    # accessible names and axis ticks, one value at a time. A tick is a round value inside the data's span, so its
+    # number may not exceed the span (x100 where the format holds an unquoted percent): a x100 reading is 100 times out.
+    for fmt, want, raised in H13_FORMATS:
+        o = {'labelSettings': {'displayUnits': 'none', 'decimalPlaces': 1}}
+        c = Case(browser, [{'category': 'Leg', 'start': 0, 'variance': H13_VALUES[0]}], o, size=(900, 500), extra={'formats': {'variance': fmt, 'start': fmt}})
+        try:
+            bad, n, ticks = [], 0, 0
+            pct = 100 if re.sub(r'"[^"]*"|\\.', '', fmt.split(';')[0]).count('%') else 1
+            for v, w in zip(H13_VALUES, want):
+                c.update({'rows': [{'category': 'Leg', 'start': 0, 'variance': v}]})
+                r = c.js(H13_SINGLE_JS)
+                ok = {want[2], w, '+' + w} | ({raised, '+' + raised} if raised and v == 0.046 else set())
+                for kind, t in [('label', x) for x in r['labels']] + [('aria', a.split(': ', 1)[1]) for a in r['aria'] if ': ' in a]:
+                    n += 1
+                    if t not in ok and not any(h13_known(x, t, fmt) for x in ok):
+                        bad.append((v, kind, t, sorted(ok)))
+                for t in r['ticks']:
+                    ticks += 1
+                    m = re.search(r'-?[0-9][0-9,]*(?:\.[0-9]+)?', t)
+                    if not m or abs(float(m.group(0).replace(',', ''))) > max(abs(v), 1) * pct * 1.25 + 1e-9:
+                        bad.append((v, 'tick', t))
+            g.check(f'single chart {fmt}: {n} data labels and accessible names equal the oracle; {ticks} axis ticks inside the span', n >= 15 and ticks >= 5 and not bad, bad[:4])
+        finally:
+            c.close()
+    g.check(f'KNOWN grouping class (shared formatter groups a section with no comma): {len(known)} outputs, each the oracle with grouping only',
+            True, sorted({k[0] for k in known}))
+
+
 def h12(browser, g):
     """Fix round 8 H12 (review 8 finding 1, High). A summed Other panel's running totals were float sums of the
     per-step sums: Lead opens 0 with Reset/Fee [2^57, 0], North opens 2^54 with [-2^54, 0], West opens 1 with
@@ -4749,7 +4870,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('H5 no zero-height scroll box', h5), ('H6 baseline labels and dashes meet no mark', h6),
           ('H8 subnormal values draw', h8), ('H9 no Infinity percent', h9),
           ('H10 unique non-empty captions', h10), ('H11 quoted percent literal kept', h11),
-          ('H12 summed Other running totals exact', h12)]
+          ('H12 summed Other running totals exact', h12), ('H13 quoted and escaped percent print as Microsoft prints', h13)]
 
 
 def main():
