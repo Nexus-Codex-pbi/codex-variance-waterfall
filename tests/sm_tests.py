@@ -4454,15 +4454,14 @@ def h9(browser, g):
     # Fix round 8 (review 8 finding 3): multi-section percent formats read "+Infinity%" at +-1e308 (the section was
     # chosen after the x100 overflowed). Extended to +-1e300 and to two-section formats in all three styles; the
     # negative section's parentheses must reach the text.
-    # (A quoted literal in a negative section, `-0.0%"!"`, is not printed by the shared formatter at any magnitude:
-    # pre-existing and unchanged by the copy, recorded as a KNOWN class in tests/README.md, so not asserted here.)
-    for fmt in ('0.00%', '0%', '#,0.0%', '0.00% "FY25"', '0.00%;(0.00%)', '#,0.0%;-#,0.0%'):
+    # The negative section's literal ("!") prints since shared round 3 (983c887).
+    for fmt in ('0.00%', '0%', '#,0.0%', '0.00% "FY25"', '0.00%;(0.00%)', '#,0.0%;-#,0.0%"!"'):
         rows = [row(f'Leg {j}', 'Dock', 0, v) for j, v in enumerate([1e308, -1e308, 1e300, -1e300])]
         if ';' in fmt:
             c = Case(browser, rows, sm(), size=(1100, 620), extra={'formats': {'variance': fmt}})
             try:
                 aria = ' | '.join(m['aria'] or '' for m in c.marks())
-                mark = '(1000' if fmt.startswith('0.00%;') else '-1000'
+                mark = '(1000' if fmt.startswith('0.00%;') else '%!'
                 g.check(f'{fmt}: the negative section ("{mark}") prints for -1e308 and -1e300', aria.count(mark) >= 2 and 'Infinity' not in aria and '∞' not in aria, aria[:300])
             finally:
                 c.close()
@@ -4701,6 +4700,10 @@ H13_FORMATS = [
     ('0.0% "FY25"', ['200.0% FY25', '-100.0% FY25', '0.0% FY25', '4.6% FY25', '123450.0% FY25'], None),
     ('0.0"%"%', ['200.0%%', '-100.0%%', '0.0%%', '4.6%%', '123450.0%%'], None),
     ('#,0.0"%";(#,0.0"%")', ['2.0%', '(1.0%)', '0.0%', '0.0%', '1,234.5%'], '0.05%'),
+    # Negative sections with literal text (shared round 3, home bd06a5db, copied in 983c887).
+    ('#,0.0%;-#,0.0%"!"', ['200.0%', '-100.0%!', '0.0%', '4.6%', '123,450.0%'], None),
+    ('0.0;(0.0)"!"', ['2.0', '(1.0)!', '0.0', '0.0', '1234.5'], '0.05'),
+    ('$0.0;"minus "$0.0', ['$2.0', 'minus $1.0', '$0.0', '$0.0', '$1234.5'], '$0.05'),
 ]
 H13_VALUES = [2, -1, 0, 0.046, 1234.5]
 H13_PANEL_TEXT_JS = """() => Array.from(document.querySelectorAll('.wf-sm-panel')).map(p => ({
@@ -4717,10 +4720,10 @@ H13_SINGLE_JS = """() => ({ ticks: Array.from(document.querySelectorAll('.chart-
 
 
 def h13_known(want, got, fmt):
-    """Shared-formatter KNOWN class (_shared/tests/numberFormat.scale.cjs S5): it groups digits where the section has
-    no grouping comma; the oracle does not. Pre-existing, unchanged by this round; counted, never silent."""
-    section = fmt.split(';')[0].replace('"', ' ')
-    return ',' not in section and got != want and got.replace(',', '') == want
+    """The named class grouping-kept (_shared/tests/numberFormat.placement.cjs): Microsoft groups only where the
+    pattern has a grouping comma; the shared file keeps its older rule (non-percent patterns group, percent patterns do
+    not) until the owner rules on it. Digits equal once grouping commas are removed. Counted, never silent."""
+    return got != want and got.replace(',', '') == want.replace(',', '')
 
 
 def h13(browser, g):
@@ -4773,7 +4776,7 @@ def h13(browser, g):
                             (known.append((fmt, st, kind, w2, t)) if w2 else bad.append((name, kind, t, sorted(ok))))
                     # Header sub-lines carry the closing (and net): the oracle's text, never the x100 reading.
                     sub = ' '.join(p['subs'])
-                    grouped_known = ',' not in fmt.split(';')[0].replace('"', ' ') and w in sub.replace(',', '') and w not in sub
+                    grouped_known = w.replace(',', '') in sub.replace(',', '') and w not in sub
                     if grouped_known:
                         known.append((fmt, st, 'sub-line', w, sub))
                     if v != 0 and w not in sub and not grouped_known:
