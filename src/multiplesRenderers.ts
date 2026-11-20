@@ -412,12 +412,31 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     if (ctx.model.panels.length < 2) return renderMultiplesOnce(ctx).result;
     const at = (c: number | null, measure: boolean): SmRenderContext => Object.assign({}, ctx, { measure },
         c === null ? {} : { settings: Object.assign({}, ctx.settings, { columns: c }) });
+    // Fix round 8 (review 8 finding 9): the chosen layout was built twice (36 panels x 30 steps, Horizontal ranked,
+    // real scrollbars, 1280 -> 1279: 2,304 mark nodes created for 1,152 kept). (1) The final render started at the
+    // card's width, built every mark, found its content wider than the scroll box and laid out again narrower; the
+    // winner's measurement had already learned that scrollbar width, so the final render starts from it (`learned`,
+    // used only when the measurement took the plain path: no plots-on-scroll re-layout). (2) An inexact measurement is
+    // redone as a full render; when that render is still the DOM's content and wins, it is kept (`drawn`).
+    let drawn: { c: number | null; result: Once["result"] } | undefined;
+    const learned = new Map<number | null, number>();
     const measured = (c: number | null) => {
         clear();
+        drawn = undefined;
         const m = renderMultiplesOnce(at(c, true));
-        if (!m.inexact && !m.headsUnknown) return m;
+        if (m.learned !== undefined) learned.set(c, m.learned);
+        if (!m.inexact) return m;
         clear();
-        return renderMultiplesOnce(at(c, false));
+        const full = renderMultiplesOnce(at(c, false));
+        drawn = { c, result: full.result };
+        return full;
+    };
+    const finish = (c: number | null): Once["result"] => {
+        if (drawn && drawn.c === c) return drawn.result;
+        clear();
+        const base = c === null ? ctx : at(c, false);
+        const sb = learned.get(c);
+        return renderMultiplesOnce(sb === undefined ? base : Object.assign({}, base, { scrollbar: sb })).result;
     };
     // Fix round 8 (review 8 A5): one pixel more hid panel headings (three panels, Columns 3: Bars against baseline
     // 480 wide, 229 -> 230 high, wholly visible headings 3 -> 2), since the ranking counted labels only. Candidates are
@@ -425,7 +444,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // label AND every heading whole. tests/sm_ladder.py sweeps 1 px ladders for all five counts.
     const first = measured(null);
     const total = ctx.model.panels.length;
-    if (first.full && (first.heads ?? 0) >= total) { clear(); return renderMultiplesOnce(ctx).result; }
+    if (first.full && (first.heads ?? 0) >= total) return finish(null);
     const auto = first.result.grid.columns;
     const cap = ctx.settings.columns > 0 ? Math.min(ctx.settings.columns, total) : total;
     let best = { columns: auto, labels: first.labels, heads: first.heads ?? 0 };
@@ -437,15 +456,16 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         if (tried.result.grid.columns !== c) break;   // the card cannot hold c columns (nor any more)
         if (better(tried.heads ?? 0, tried.labels, c)) best = { columns: c, labels: tried.labels, heads: tried.heads ?? 0 };
     }
-    clear();
-    return renderMultiplesOnce(best.columns === auto ? ctx : at(best.columns, false)).result;
+    return finish(best.columns === auto ? null : best.columns);
 }
 
 /** One layout of the grid at the settings' column rule. `labels` counts the value labels inside the scroll box plus
  *  the step names every drawn panel shows (a name drawn once for a column counts for each panel it serves); `full` is
  *  true when every label the data has is drawn. */
 type Once = { result: { grid: GridLayout; panels: number; marks: number }; labels: number; full: boolean; inexact?: boolean;
-    compact?: boolean; plotsOnScroll?: boolean; narrowBy?: number; heads?: number; headsUnknown?: boolean };
+    compact?: boolean; plotsOnScroll?: boolean; narrowBy?: number; heads?: number;
+    /** The scrollbar width this layout narrowed to on its plain path (no plots-on-scroll re-layout), for the final render. */
+    learned?: number };
 
 function renderMultiplesOnce(ctx: SmRenderContext): Once {
     const clear = () => { while (ctx.root.firstChild) ctx.root.removeChild(ctx.root.firstChild); };
@@ -455,7 +475,9 @@ function renderMultiplesOnce(ctx: SmRenderContext): Once {
     // once at the box's client width (the scrollbar measured on the box itself).
     if (once.narrowBy) {
         clear();
-        once = layoutOnce(Object.assign({}, ctx, { scrollbar: (ctx.scrollbar || 0) + once.narrowBy }));
+        const scrollbar = (ctx.scrollbar || 0) + once.narrowBy;
+        once = layoutOnce(Object.assign({}, ctx, { scrollbar }));
+        if (!once.plotsOnScroll && !once.narrowBy) once.learned = scrollbar;
     }
     // Fix round 7 (review 7 item 4): Bars against baseline went compact (no plot) when the whole grid fitted at a plot
     // too short for its bars, while a slightly shorter card scrolled with every plot drawn (480 wide: plots 3 / 3 / 3
@@ -465,7 +487,7 @@ function renderMultiplesOnce(ctx: SmRenderContext): Once {
         clear();
         const scrolled = renderMultiplesOnce(Object.assign({}, ctx, { forceScroll: true }));
         // Fix round 8 (review 8 A5): ... unless scrolling shows fewer panel headings whole than fitting does.
-        if (!scrolled.compact && (scrolled.heads ?? 0) >= (once.heads ?? 0) && !scrolled.headsUnknown && !once.headsUnknown) return scrolled;
+        if (!scrolled.compact && (scrolled.heads ?? 0) >= (once.heads ?? 0)) return scrolled;
         clear();
         once = layoutOnce(Object.assign({}, ctx, { scrollbar: ctx.scrollbar }));
         if (once.narrowBy) { clear(); once = layoutOnce(Object.assign({}, ctx, { scrollbar: (ctx.scrollbar || 0) + once.narrowBy })); }
@@ -865,13 +887,10 @@ function layoutOnce(ctx: SmRenderContext): Once {
             ? { drivers: false, totals: panels.filter(drawable).every(pm => baselineLabelFits(ctx, pm, grid.panelWidth, grid.plotHeight, domainOf(pm), maxItems, ownClosing(pm))) }
             : labelModeFor(panels.filter(drawable), (pm, on) => verticalLabels(ctx, pm, bridgeOf(pm), grid.panelWidth, grid.plotHeight, domainOf(pm), maxItems, on));
 
-    // Fix round 7 (review 7 item 2): a measured candidate that can show no label (no value label mode, no step names)
-    // counts 0 however its panels lay out, so they are not built. Only once its scrollbar width is settled (a first
-    // pass may still be redone narrower, and narrower may change its columns), and Bars against baseline's re-layout
-    // with scrolling plots still runs (plotsOnScroll is returned).
-    if (ctx.measure && ctx.scrollbar && !labelMode.drivers && !labelMode.totals && (compact || !namesFit)) {
-        return { result: { grid, panels: panels.length, marks: 0 }, labels: 0, full: false, compact, plotsOnScroll, headsUnknown: true };
-    }
+    // Fix round 8 (A5 follow-up): round 7 returned early here for a measured candidate that could show no label, and
+    // A5 then had to redo it as a FULL render to count its headings (real scrollbars, 36 x 30 Vertical bridge, 1 px
+    // resize: 4,608 marks created for 1,152 shown). The measured build below makes headers and empty plots for the rows
+    // that can reach the card and no marks, so the headings are counted there instead.
     let marks = 0;
     pendingGapSvgs = [];
     const toMeasure: Array<{ section: HTMLElement; write: () => void }> = [];

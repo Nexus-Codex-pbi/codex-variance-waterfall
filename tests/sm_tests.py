@@ -4230,7 +4230,19 @@ def h2(browser, g):
     accessible names): seven full renders per resize at 36 panels x 30 steps, 3.3 s against 0.4 s at dca1b5c.
     Candidates are now measured and only the chosen layout is drawn: the marks created during a resize equal the
     marks on screen (counted by a MutationObserver over the update, so a second full render shows as double).
-    The timing itself is measured by tests/sm_timing.py and the review's fixture (informational)."""
+    The timing itself is measured by tests/sm_timing.py and the review's fixture (informational).
+    Fix round 8 (review 8 finding 9): the same cases also run in a Chromium with real scrollbars, where the final
+    render built Horizontal ranked's marks twice (36 x 30 at 1279: 2,304 for 1,152) and A5 had made Vertical bridge
+    build them four times (4,608)."""
+    h2_cases(browser, g, '')
+    real = real_scrollbars(browser)
+    try:
+        h2_cases(real, g, ' real scrollbars')
+    finally:
+        real.close()
+
+
+def h2_cases(browser, g, tag):
     data = [row('step ' + str(j), 'Dock ' + str(i), 1000 + i * 11, ((j * 17 + i * 19) % 197) - 97 + i / 8) for i in range(36) for j in range(30)]
     shops = [row(f'Step {j}', f'Shop {i}', 100 + 5 * i, (j * 7 % 11) - 5) for i in range(12) for j in range(6)]
     for label, rows, size in (('36x30', data, (1280, 720)), ('12x6', shops, (640, 360)), ('12x6', shops, (300, 260))):
@@ -4241,7 +4253,7 @@ def h2(browser, g):
                 c.update({'width': size[0] - 1})
                 made = c.js("() => { const h = window.__h2; h.fn(h.ob.takeRecords()); h.ob.disconnect(); return h.made.size; }")
                 shown = c.js("() => document.querySelectorAll('g.wf-sm-mark').length")
-                g.check(f'{label} {st} {size[0] - 1}x{size[1]}: marks created in the resize {made} = marks shown {shown} (one full render)',
+                g.check(f'{label} {st} {size[0] - 1}x{size[1]}{tag}: marks created in the resize {made} = marks shown {shown} (one full render)',
                         shown > 0 and made == shown, (made, shown))
             finally:
                 c.close()
