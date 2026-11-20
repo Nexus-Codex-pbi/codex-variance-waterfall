@@ -4503,6 +4503,192 @@ def h11(browser, g):
             finally:
                 c.close()
 
+
+# ---- Fix round 8 (review 8) -----------------------------------------------------------------------------------------
+
+H12_JS = """([sets]) => { const out = []; for (const rows of sets) { VW.updateVisual('host', {rows});
+  const m = VW.instances.host.visual.smModel; const o = m && m.panels.find(p => p.isOther);
+  const marks = Array.from(document.querySelectorAll('.wf-sm-mark')).filter(e => e.__data__ && e.__data__.panel && e.__data__.panel.isOther)
+    .map((e, i) => { const d = e.__data__; return {kind: d.step ? d.step.kind : d.level ? 'level' : 'panel',
+      idx: d.step ? o.bridge.indexOf(d.step) : d.level ? o.levels.indexOf(d.level) : -1, aria: e.getAttribute('aria-label')}; });
+  out.push({o: o ? {status: o.status, opening: o.opening, closing: o.closing, net: o.net,
+    bridge: o.bridge.map(b => [b.kind, b.value, b.cumEnd]), levels: o.levels.map(l => l.level)} : null, marks}); }
+  return JSON.stringify(out); }"""
+H12_TIP_JS = """() => { const r = VW.instances.host.receipts; const out = [];
+  document.querySelectorAll('.wf-sm-mark').forEach(e => { const d = e.__data__; if (!d || !d.panel || !d.panel.isOther) return;
+    const n = r.tooltipShows.length; e.focus(); const s = r.tooltipShows.slice(n); e.blur();
+    out.push({aria: e.getAttribute('aria-label'), items: s.length ? s[s.length - 1].items : null}); });
+  return JSON.stringify(out); }"""
+
+
+def h12_number(text):
+    """'$1,234.00' / '-$3.00' / '+$2.00' / '($3.00)' -> Fraction, or None when the text is not a plain number."""
+    t = text.strip().replace(',', '').replace('$', '').replace(' (partial)', '')
+    neg = t.startswith('(') and t.endswith(')')
+    t = t.strip('()')
+    try:
+        v = Fraction(t)
+    except (ValueError, ZeroDivisionError):
+        return None
+    return -v if neg else v
+
+
+def h12_items(aria):
+    """'Panel: Other (2), Reset: +$1.00, Running Total: $1.00' -> [(key, value-text)] (', ' separates items; the
+    digits' own commas carry no space)."""
+    out = []
+    for part in (aria or '').split(', '):
+        if ': ' in part:
+            k, v = part.split(': ', 1)
+            out.append((k, v))
+    return out
+
+
+def h12_sets(seed, count):
+    """Seeded cancellation data for a summed Other panel: Lead (kept) plus 2 to 6 combined panels over the same two to
+    four steps. Openings and deltas mix +-2^53..2^60 with small integers, so float sums of a step or an opening lose
+    the small part while the exact balance is a small integer."""
+    import random
+    rnd = random.Random(seed)
+    sets = []
+    for _ in range(count):
+        cats = ['Reset', 'Fee', 'Tax', 'Adj'][:rnd.randint(2, 4)]
+        big = lambda: rnd.choice([1, -1]) * 2.0 ** rnd.randint(53, 60)
+        small = lambda: float(rnd.randint(-9, 9))
+        pick = lambda: big() if rnd.random() < 0.45 else small()
+        panels = [('Lead', 0.0, [2.0 ** 57] + [0.0] * (len(cats) - 1))]
+        for i in range(rnd.randint(2, 6)):
+            panels.append((f'P{i}', pick(), [pick() for _ in cats]))
+        sets.append([row(c, p, o, d) for p, o, ds in panels for c, d in zip(cats, ds)])
+    return sets
+
+
+def h12_check(other_ref, got, style, seen=None):
+    """The summed Other panel the visual built and announced vs the exact reference: every running total (bridge
+    cumEnd, baseline level), the closing, and every number in its accessible names, each the exact value rounded
+    once. Returns a list of mismatches."""
+    bad = []
+    o = got['o']
+    if other_ref is None or other_ref.get('status') != 'ok' or o is None or o['status'] != 'ok':
+        if (other_ref or {}).get('status', 'ok') != (o or {}).get('status', 'ok'):
+            bad.append(('status', (other_ref or {}).get('status'), (o or {}).get('status')))
+        return bad
+    f = float
+    exact_br = other_ref['bridge']          # (kind, value, cumStart, cumEnd, row)
+    exact_lv = other_ref['levels']
+    if f(o['closing']) != f(other_ref['closing']):
+        bad.append(('closing', f(o['closing']), f(other_ref['closing'])))
+    for i, b in enumerate(o['bridge']):
+        if i < len(exact_br) and b[0] not in ('gap',) and f(b[2]) != f(exact_br[i][3]):
+            bad.append(('cumEnd', i, b[0], f(b[2]), f(exact_br[i][3])))
+    for i, lv in enumerate(o['levels']):
+        if lv is not None and i < len(exact_lv) and exact_lv[i] is not None and f(lv) != f(exact_lv[i]):
+            bad.append(('level', i, f(lv), f(exact_lv[i])))
+    # Announced numbers: a running total, an Actual / Closing, a baseline level, each against the exact value.
+    for m in got['marks']:
+        items = dict(h12_items(m['aria']))
+        want = []
+        if m['kind'] == 'level' and m['idx'] >= 0 and exact_lv[m['idx']] is not None:
+            name = [k for k in items if k not in ('Panel', 'Change')]
+            if name:
+                want.append((name[0], exact_lv[m['idx']]))
+        elif m['kind'] in ('positive', 'negative', 'zero', 'other') and m['idx'] >= 0:
+            want.append(('Running Total', exact_br[m['idx']][3]))
+        elif m['kind'] == 'end':
+            want.append(('Actual', other_ref['closing']))
+        elif m['kind'] == 'panel':
+            want.append(('Closing', other_ref['closing']))
+        for k, exact in want:
+            if k not in items:
+                continue
+            v = h12_number(items[k])
+            if seen is not None:
+                seen.append(k)
+            if v is None or f(v) != f(exact):
+                bad.append(('aria', style, m['kind'], k, items[k], f(exact)))
+    return bad
+
+
+def h12_other(data, st):
+    """The exact summed Other for these rows. Horizontal ranked chooses its kept panels by the net change it
+    displays: the visual ranks panels by each net rounded once to a double, ties broken by the first delivered row
+    (orderPanels, the documented rule), so two nets that read the same value keep data order even where their exact
+    sums differ below one unit in the last place (+2^60 + 3 against +2^60 + 5). The reference picks the same panels
+    for that style; the Other built from them is still checked exactly. Measured at fix round 8: ranking by the
+    exact fraction moved the kept panel in 53 of the 3,000 seeded sets, none of them a running-total defect."""
+    if st != 'horizontalRanked':
+        return ref.multiples(data, sort='data', max_panels=2, overflow='sumOther', style=st)['other']
+    orig = ref.order
+    ref.order = lambda ps, sort: sorted(ps, key=lambda p: (p['status'] != 'ok', -float(p['net']) if p['status'] == 'ok' else 0, p['first'])) \
+        if sort == 'netChange' else orig(ps, sort)
+    try:
+        return ref.multiples(data, sort='data', max_panels=2, overflow='sumOther', style=st)['other']
+    finally:
+        ref.order = orig
+
+
+def h12(browser, g):
+    """Fix round 8 H12 (review 8 finding 1, High). A summed Other panel's running totals were float sums of the
+    per-step sums: Lead opens 0 with Reset/Fee [2^57, 0], North opens 2^54 with [-2^54, 0], West opens 1 with
+    [0, 2]; Other = North + West reads Reset $0, then $3 (exact: 1, then 3). The reviewer's case and its mirrored
+    twin in all three styles (model, accessible names, focus tooltips), then 3,000 seeded cancellation sequences
+    over 2 to 6 combined panels, each in all three styles, every prefix, level and closing (model and announced)
+    against tests/sm_reference.py's exact sum_other."""
+    fmt = {'formats': {'variance': '$#,0.00', 'start': '$#,0.00'}}
+    review = [row('Reset', 'Lead', 0, 2. ** 57), row('Fee', 'Lead', 0, 0.0), row('Reset', 'North', 2. ** 54, -2. ** 54),
+              row('Fee', 'North', 2. ** 54, 0.0), row('Reset', 'West', 1, 0.0), row('Fee', 'West', 1, 2.0)]
+    mirror = [dict(r, start=-r['start'], variance=-r['variance']) for r in review]
+    # Display units None and two places: every announced number is the exact value's own digits (Auto printed "B").
+    obj = lambda st: dict(sm(style=st, maxPanels=2, panelOverflow='sumOther'), labelSettings={'displayUnits': 'none', 'decimalPlaces': 2})
+    for label, data in (('review', review), ('mirrored', mirror)):
+        for st in STYLES:
+            exp = h12_other(data, st)
+            c = Case(browser, data, obj(st), size=(1100, 620), extra=fmt)
+            try:
+                got = json.loads(c.js(H12_JS, [[data]]))[0]
+                seen = []
+                bad = h12_check(exp, got, st, seen)
+                # Bars against baseline draws this panel compact (its levels cannot make a 16 px bar beside the 2^54
+                # opening): no mark announces a level there, and the model levels are what is checked.
+                g.check(f'{label} {st}: Other running totals, levels, closing and {len(seen)} announced totals exact', not bad and (len(seen) >= 3 or st == 'baselineBars'), bad[:3])
+                tips = json.loads(c.js(H12_TIP_JS))
+                tbad = [(t['aria'], t['items']) for t in tips if t['items'] is None
+                        or ', '.join(f'{k}: {v}' for k, v in t['items']) != t['aria']]
+                g.check(f'{label} {st}: {len(tips)} focus tooltips state what the accessible names state', not tbad and (tips or st == 'baselineBars'), tbad[:2])
+            finally:
+                c.close()
+    total, wrong = 0, {}
+    for st in STYLES:
+        sets = h12_sets(20261120, 3000)
+        c = Case(browser, sets[0], obj(st), size=(1100, 620), extra=fmt)
+        try:
+            bad_here, seen = [], []
+            for lo in range(0, len(sets), 100):
+                chunk = sets[lo:lo + 100]
+                outs = json.loads(c.js(H12_JS, [chunk]))
+                for data, got in zip(chunk, outs):
+                    exp = h12_other(data, st)
+                    b = h12_check(exp, got, st, seen)
+                    total += 1
+                    if b:
+                        bad_here.append(b[0])
+            wrong[st] = bad_here
+            # Focus tooltips on a sample: they state exactly what the accessible names state (checked above).
+            tips_n, tbad = 0, []
+            for data in sets[:30]:
+                c.js(H12_JS, [[data]])
+                for t in json.loads(c.js(H12_TIP_JS)):
+                    tips_n += 1
+                    if t['items'] is None or ', '.join(f'{k}: {v}' for k, v in t['items']) != t['aria']:
+                        tbad.append((t['aria'], t['items']))
+            g.check(f'{st}: 30 seeded sets, {tips_n} Other focus tooltips equal the accessible names', tips_n and not tbad, tbad[:2])
+            g.check(f'{st}: 3000 seeded summed-Other sequences, every prefix, level, closing and announced total exact '
+                    f'({len(bad_here)} wrong, {len(seen)} announced totals read)', not bad_here and len(seen) >= 3000, bad_here[:2])
+        finally:
+            c.close()
+    print(f'  H12 seeded: {total} panel renders, wrong per style ' + ', '.join(f'{k} {len(v)}' for k, v in wrong.items()))
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -4562,7 +4748,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('H3 panels fit the scroll box width', h3), ('H4 more room never removes plots', h4),
           ('H5 no zero-height scroll box', h5), ('H6 baseline labels and dashes meet no mark', h6),
           ('H8 subnormal values draw', h8), ('H9 no Infinity percent', h9),
-          ('H10 unique non-empty captions', h10), ('H11 quoted percent literal kept', h11)]
+          ('H10 unique non-empty captions', h10), ('H11 quoted percent literal kept', h11),
+          ('H12 summed Other running totals exact', h12)]
 
 
 def main():

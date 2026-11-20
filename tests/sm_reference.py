@@ -261,4 +261,13 @@ if __name__ == '__main__':
          {'category': 'Feb', 'panel': 'B', 'start': 100, 'variance': 30}, {'category': 'Jan', 'panel': 'B', 'start': 100, 'variance': 40}])],
         [{'category': 'Jan', 'variance': 1}, {'category': 'Feb', 'variance': 2}, {'category': 'Feb', 'variance': 30}, {'category': 'Jan', 'variance': 40}], 10)
     assert so['status'] == 'otherIncompatible', so
-    print('sm_reference self-checks: 8/8 pass')
+    # Fix round 8 (review 8 finding 1): a summed Other panel's running totals are exact over every summed opening and
+    # delta. Lead [2^57, 0] from 0 stays; North opens 2^54 with [-2^54, 0], West opens 1 with [0, 2]: Other's balance
+    # is 1 after Reset and 3 after Fee (float sums of the per-step sums read 0 then 3), and the mirror is -1, -3.
+    for sgn in (1, -1):
+        rr = [{'category': c, 'panel': p, 'start': sgn * o, 'variance': sgn * v} for p, o, c, v in (
+            ('Lead', 0, 'Reset', 2. ** 57), ('Lead', 0, 'Fee', 0.), ('North', 2. ** 54, 'Reset', -2. ** 54),
+            ('North', 2. ** 54, 'Fee', 0.), ('West', 1., 'Reset', 0.), ('West', 1., 'Fee', 2.))]
+        ot = multiples(rr, max_panels=2, overflow='sumOther')['other']
+        assert ot['running'] == [sgn * 1, sgn * 3] and ot['levels'] == [sgn * 1, sgn * 3] and ot['closing'] == sgn * 3, ot
+    print('sm_reference self-checks: 9/9 pass')

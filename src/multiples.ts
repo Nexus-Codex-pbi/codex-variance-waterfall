@@ -158,19 +158,25 @@ export function panelDisplayNames(panels: PanelModel[], blank: string, otherName
  *  Fix round 7 (review 7 item 1): Neumaier compensation kept one correction term, and deltas 2^120, 2^54, 1,
  *  -2^120, -2^54 from 0 closed at 0 while the net read +1. The Shewchuk partials are carried from one prefix to
  *  the next (one pass); a prefix whose partials overflow is summed again by exactSum's rescaling path. Returns
- *  null when any running total is not representable (overflow). */
-export function compensatedRunning(start: number, terms: number[]): number[] | null {
-    let partials: number[] | null = [start];
+ *  null when any running total is not representable (overflow).
+ *  Fix round 8 (review 8 finding 1): a summed Other panel's opening and steps are each a sum of several panels'
+ *  inputs, and rounding each step's sum before accumulating gave running totals $0 then $3 where the exact balance
+ *  is 1 then 3. `start` and each step may therefore be a LIST of original terms: every running total is the exactly
+ *  rounded sum of all opening terms and every term of every step up to it. */
+export function compensatedRunning(start: number | number[], terms: Array<number | number[]>): number[] | null {
+    const startTerms = Array.isArray(start) ? start : [start];
+    let partials: number[] | null = startTerms.length === 1 ? [startTerms[0]] : exactPartials(startTerms);
+    const flat: number[] = startTerms.slice();
     const out: number[] = [];
     for (let k = 0; k < terms.length; k++) {
+        const step = terms[k];
+        const add = Array.isArray(step) ? step : [step];
         let value: number | null;
-        if (partials) {
-            partials = addPartial(partials, terms[k]);
-            value = partials ? roundPartials(partials) : null;
-        } else {
-            value = null;
+        for (const t of add) {
+            flat.push(t);
+            if (partials) partials = addPartial(partials, t);
         }
-        if (!partials) value = exactSum([start].concat(terms.slice(0, k + 1)));
+        value = partials ? roundPartials(partials) : exactSum(flat);
         if (value === null || !Number.isFinite(value)) return null;
         out.push(value);
     }
@@ -342,7 +348,9 @@ export interface PanelInput {
     endLabel: string;
 }
 
-interface RawStep { rowIndex: number; catKey: string; label: string; value: number | null; covered?: number; partial?: boolean; }
+/** `terms` (summed Other panel only): the original deltas this step's value sums, carried so every running total is
+ *  exact over the inputs (fix round 8), never accumulated from the rounded `value`. */
+interface RawStep { rowIndex: number; catKey: string; label: string; value: number | null; covered?: number; partial?: boolean; terms?: number[]; }
 interface RawPanel { key: string; raw: unknown; firstRow: number; rows: number[]; steps: RawStep[]; }
 
 /** Partition the delivered rows into panels, in first-appearance order. */
@@ -382,15 +390,18 @@ function emptyModel(raw: RawPanel, label: string | null, status: PanelStatus, un
 }
 
 /** Build one panel's bridge and levels from an opening and its delivered steps. */
-function buildPanel(raw: RawPanel, label: string | null, opening: number, input: PanelInput, steps: number, isOther = false, otherCount = 0, otherPartial = false): PanelModel {
+function buildPanel(raw: RawPanel, label: string | null, opening: number, input: PanelInput, steps: number, isOther = false, otherCount = 0, otherPartial = false, openingTerms?: number[]): PanelModel {
     const usable = raw.steps.filter(s => s.value !== null);
     const unusable = raw.steps.length - usable.length;
-    const running = compensatedRunning(opening, usable.map(s => s.value as number));
+    // A summed Other panel carries its original terms (fix round 8): every prefix, the closing, the net and the
+    // folded remainder are exact over the inputs. Any other panel has one term per step, as before.
+    const termsOf = (s: RawStep): number[] => s.terms ?? [s.value as number];
+    const running = compensatedRunning(openingTerms ?? opening, usable.map(s => s.terms ?? (s.value as number)));
     if (!running) return Object.assign(emptyModel(raw, label, "overflow", unusable), { opening, isOther, otherCount });
     const closing = running.length ? running[running.length - 1] : opening;
     // Net change is the exact sum of the deltas, never closing - opening: the endpoints are rounded
     // (1e16 + 1 closes at 1e16), the change is still +1 and must rank above +0.5.
-    const net = exactSum(usable.map(s => s.value as number));
+    const net = exactSum(([] as number[]).concat(...usable.map(termsOf)));
     if (net === null) return Object.assign(emptyModel(raw, label, "overflow", unusable), { opening, isOther, otherCount });
 
     // A usable step after an unusable row has a running total built on incomplete input.
@@ -419,7 +430,7 @@ function buildPanel(raw: RawPanel, label: string | null, opening: number, input:
     }
     if (usable.length > visible) {
         const rest = usable.slice(visible).map(s => s.value as number);
-        const otherValue = exactSum(rest);
+        const otherValue = exactSum(([] as number[]).concat(...usable.slice(visible).map(termsOf)));
         const before = visible === 0 ? opening : running[visible - 1];
         let restPartial = false;
         for (let j = visible; j < usable.length; j++) restPartial = restPartial || stepPartial(j);
@@ -571,13 +582,16 @@ export function sumOtherPanel(omitted: PanelModel[], rawInput: PanelInput, steps
         const entry = sums.get(key);
         // A synthetic negative index keeps step keys unique; it is reset to -1 (no source row) below.
         fake.steps.push({ rowIndex: -(fake.steps.length + 2), catKey: key, label: entry.label, value: exactSum(entry.terms),
-            covered: entry.panels, partial: entry.panels < omitted.length });
+            covered: entry.panels, partial: entry.panels < omitted.length, terms: entry.terms.slice() });
     }
     if (opening === null || fake.steps.some(s => s.value === null)) {
         return Object.assign(emptyModel(fake, label, "overflow", unusable), { isOther: true, otherCount: omitted.length });
     }
     const coverageIncomplete = fake.steps.some(s => s.partial);
-    const model = buildPanel(fake, label, opening, rawInput, steps, true, omitted.length, coverageIncomplete || unusable > 0);
+    // The original openings and deltas go in as terms (fix round 8, review 8 finding 1): the rounded per-step sums
+    // accumulated to $0 then $3 where the exact balance is 1 then 3.
+    const model = buildPanel(fake, label, opening, rawInput, steps, true, omitted.length, coverageIncomplete || unusable > 0,
+        omitted.map(p => p.opening));
     // The closing is the exact total of every omitted opening and delta (= the sum of their closings),
     // computed in ONE pass rather than re-accumulated from the aggregated steps.
     const deltas = omitted.reduce((terms, p) => terms.concat(p.levels.filter(l => l.delta !== null).map(l => l.delta as number)), [] as number[]);
