@@ -4953,6 +4953,62 @@ def h14(browser, g):
             c.close()
         g.check(f'control, {label}: the shipped card ({r["bg"]})', ok(r['bg']), r['bg'])
 
+
+B2_JS = """() => { const t = document.querySelector('.codex-card-signature-tl').parentElement; const se = document.scrollingElement;
+  const tr = t.getBoundingClientRect();
+  const one = cls => { const e = t.querySelector(':scope > .' + cls); if (!e) return null; const r = e.getBoundingClientRect();
+    return { w: e.style.width, display: getComputedStyle(e).display, box: [r.left, r.top, r.right, r.bottom] }; };
+  return { cw: t.clientWidth, ch: t.clientHeight, card: [tr.left, tr.top, tr.right, tr.bottom],
+           tl: one('codex-card-signature-tl'), br: one('codex-card-signature-br'),
+           scroll: [se.scrollWidth - se.clientWidth, se.scrollHeight - se.clientHeight, t.scrollWidth - t.clientWidth, t.scrollHeight - t.clientHeight] }; }"""
+# The shared accent's ceiling (cardSignature.ts DEFAULTS size 52, thickness 4); bfba6a0 drew every arm at the ceiling.
+B2_SIZE, B2_STROKE = 52, 4
+B2_LADDER = [(480, 360), (320, 240), (300, 200), (240, 160), (200, 150), (180, 130), (156, 156), (155, 155), (150, 110),
+             (130, 100), (120, 90), (110, 80), (100, 70), (96, 64), (90, 60), (400, 90), (90, 300)]
+
+
+def s2(browser, g):
+    """Shared round B2 (group S2: the name B2 is taken) (owner decision 2026-11-20): the corner accent shrinks on small cards, never grows:
+    arm = min(set size, max(12, floor(shorter inner side / 3))), the stroke unchanged, flat bar untouched. Over a size
+    ladder down to 90x60, with and without an 8 px border, Corner Brackets and Glass Tube, both corners: the arm equals
+    the formula over the root's inner box; it is never larger than at bfba6a0 (every arm there was the ceiling, the
+    painted box capped at the inner box); the painted accent stays inside the card; no scrollbar appears on the document
+    or the root. A Flat Bar keeps the ceiling (it has no arm to scale)."""
+    rows = [row(c, None, 1200, v) for c, v in zip(['Price', 'Volume', 'Mix', 'FX', 'Freight', 'Other'], [180, -60, 42, -12, 66, -30])]
+    rows = [{k: v for k, v in r.items() if k != 'panel'} for r in rows]
+    for border in (False, True):
+        for style in ('cornerBracket', 'glassTube', 'flatBar'):
+            for w, h in B2_LADDER:
+                objects = {'cardSignature': {'show': True, 'style': style}}
+                if border:
+                    objects['visualBorder'] = {'show': True, 'width': 8}
+                c = Case(browser, rows, objects, size=(w, h))
+                try:
+                    r = c.js(B2_JS)
+                finally:
+                    c.close()
+                tag = f'{w}x{h} {style} {"8 px border" if border else "no border"}'
+                inner = min(r['cw'], r['ch'])
+                want = B2_SIZE if style == 'flatBar' else min(B2_SIZE, max(12, inner // 3))
+                for corner in (('tl',) if style == 'flatBar' else ('tl', 'br')):
+                    a = r[corner]
+                    if not g.check(f'{tag} {corner}: accent present', a is not None, a):
+                        continue
+                    arm = float(a['w'][:-2]) if a['w'].endswith('px') else None
+                    if style != 'flatBar':
+                        g.check(f'{tag} {corner}: arm {arm} = min({B2_SIZE}, max(12, floor({inner}/3))) = {want}', arm == want, (arm, want))
+                        g.check(f'{tag} {corner}: arm {arm} never larger than bfba6a0\'s {B2_SIZE}', arm is not None and arm <= B2_SIZE, arm)
+                    if a['display'] != 'none':
+                        bx, cd = a['box'], r['card']
+                        inside = bx[0] >= cd[0] - 0.5 and bx[1] >= cd[1] - 0.5 and bx[2] <= cd[2] + 0.5 and bx[3] <= cd[3] + 0.5
+                        g.check(f'{tag} {corner}: painted accent inside the card', inside, (bx, cd))
+                        pw, ph = bx[2] - bx[0], bx[3] - bx[1]
+                        cap_w, cap_h = min(B2_SIZE + B2_STROKE, r['cw']), min(B2_SIZE + B2_STROKE, r['ch'])
+                        if style == 'cornerBracket':
+                            g.check(f'{tag} {corner}: painted {pw:.0f}x{ph:.0f} within bfba6a0\'s {cap_w}x{cap_h}', pw <= cap_w + 0.5 and ph <= cap_h + 0.5, (pw, ph))
+                g.check(f'{tag}: no scrollbar on the document or the root {r["scroll"]}', all(s <= 0 for s in r['scroll']), r['scroll'])
+
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -5014,7 +5070,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('H8 subnormal values draw', h8), ('H9 no Infinity percent', h9),
           ('H10 unique non-empty captions', h10), ('H11 quoted percent literal kept', h11),
           ('H12 summed Other running totals exact', h12), ('H13 quoted and escaped percent print as Microsoft prints', h13),
-          ('H14 Automatic follows a dark report theme', h14)]
+          ('H14 Automatic follows a dark report theme', h14), ('S2 corner accent shrinks, never grows', s2)]
 
 
 def main():
