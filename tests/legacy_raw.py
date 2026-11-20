@@ -43,6 +43,7 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render  # noqa: E402
 import pane_check  # noqa: E402
+import registered_deltas as RD  # noqa: E402
 
 
 def rows(cats, start, var):
@@ -91,6 +92,18 @@ FX['segment'] = {'rows': rows(C6, [1200] * 6, STEPS), 'segment': True, 'objects'
 FX['segment-nulls-h'] = {'rows': rows(C6, [1200] * 6, [180, None, 42, -30, 66, -12]), 'segment': True,
                          'objects': {'waterfallSettings': {'orientation': 'horizontal'}}}
 FX['noninteractive'] = {'rows': rows(C6, [1200] * 6, STEPS), 'allowInteractions': False, 'objects': {}}
+# Fix round 8: one pinned fixture per registered number/accent delta (tests/registered_deltas.py), so each registration
+# is exercised by a measured render (a delta that explains nothing is STALE). 'size' overrides the viewport.
+BIG = [182000, -95000, 42000, -30000, 66000, -12000]
+NOUNITS = {'labelSettings': {'displayUnits': 'none'}, 'axisSettings': {'displayUnits': 'none'}}
+FX['pin-grouping'] = {'rows': rows(C6, [1200000] * 6, BIG), 'formats': {'variance': '0', 'start': '0'}, 'objects': copy.deepcopy(NOUNITS)}
+FX['pin-scaling-comma'] = {'rows': rows(C6, [1200000] * 6, BIG), 'formats': {'variance': '#,0,', 'start': '#,0,'},
+                           'objects': copy.deepcopy(NOUNITS)}
+FX['pin-literal'] = {'rows': rows(C6, [1200] * 6, STEPS), 'formats': {'variance': '#,0.0" kg"', 'start': '#,0.0" kg"'},
+                     'objects': copy.deepcopy(NOUNITS)}
+FX['pin-accent-small'] = {'rows': rows(C6, [1200] * 6, STEPS), 'size': (150, 110),
+                          'objects': {'cardSignature': {'show': True, 'style': 'glassTube'},
+                                      'background': {'backgroundColor': {'solid': {'color': '#ffffff'}}}}}
 
 VARIANTS = {
     'none': {},
@@ -124,13 +137,20 @@ INTERACT = r"""async () => {
 
 CSS_JS = r"""() => { const h = document.getElementById('host'); const s = h.querySelector('svg.variance-waterfall');
   const b = s ? s.getBoundingClientRect() : null;
-  return {display: s ? getComputedStyle(s).display : null, box: b ? [b.x, b.y, b.width, b.height] : null,
-          scroll: [h.scrollWidth, h.clientWidth, h.scrollHeight, h.clientHeight]}; }"""
+  const scroll = [h.scrollWidth, h.clientWidth, h.scrollHeight, h.clientHeight];
+  // Fix round 8 G1: the inline-descender gap, measured: the host's scroll height with the svg made a block, then the
+  // inline style restored exactly (read after the html, png and model are taken).
+  let blockScroll = null;
+  if (s) { const was = s.getAttribute('style'); s.style.display = 'block'; blockScroll = h.scrollHeight;
+    if (was === null) s.removeAttribute('style'); else s.setAttribute('style', was); }
+  return {display: s ? getComputedStyle(s).display : null, box: b ? [b.x, b.y, b.width, b.height] : null, scroll, blockScroll}; }"""
 
 
 def css_differs(m, r):
     """Fix round 6: the root svg display inline -> block is the only registered CSS/DOM difference (review 6 item 1).
-    Returns None when main and branch agree up to that delta, else a short reason."""
+    Fix round 8 G1: exact. The branch host's scroll height must equal main's MINUS main's measured inline-descender gap
+    (main's scroll height with the svg as a block), nothing lower or higher. Returns None when main and branch agree up
+    to that delta, else a short reason."""
     if m['box'] != r['box']:
         return f'svg box {m["box"]} != {r["box"]}'
     if (m['display'], r['display']) != ('inline', 'block'):
@@ -139,13 +159,14 @@ def css_differs(m, r):
     rsw, rcw, rsh, rch = r['scroll']
     if (msw, mcw, mch) != (rsw, rcw, rch):
         return f'host widths/clientHeight {m["scroll"]} != {r["scroll"]}'
-    if rsh > rch or rsh > msh:
-        return f'host scrollHeight {rsh} (client {rch}, main {msh})'
+    gap = msh - m['blockScroll']
+    if msh - rsh != gap:
+        return f'host scrollHeight {rsh}: main {msh} less the measured inline-descender gap {gap} is {msh - gap}'
     return None
 
 
 def one(browser, bundle, fx, theme, vp, overlay):
-    w, h = render.VIEWPORTS[vp]
+    w, h = fx.get('size') or render.VIEWPORTS[vp]
     cfg = render.mount_config(fx, theme, w, h, overlay)
     ctx, page, errors = render.make_page(browser, w, h, bundle)
     try:
@@ -153,7 +174,8 @@ def one(browser, bundle, fx, theme, vp, overlay):
         page.evaluate('VW.settle()')
         html = page.evaluate("document.getElementById('host').innerHTML")
         png = page.screenshot()
-        model, _removed = json.loads(page.evaluate(pane_check.MODEL_JS, [pane_check.ADDED]))
+        model, _removed, _text = json.loads(page.evaluate(pane_check.MODEL_JS, [pane_check.ADDED + pane_check.NEW_CARD_PROPERTIES,
+                                                                                  pane_check.REGISTERED_TEXT]))
         css = page.evaluate(CSS_JS)
         rec = page.evaluate(INTERACT)
         return {'html': html, 'png': png, 'model': json.dumps(model, sort_keys=True), 'rec': rec, 'css': css, 'errors': list(errors)}
@@ -179,6 +201,9 @@ def main():
     branch = render.OUT_ROOT / 'bundle' / 'visual.js'
     summary = {v: [0, 0] for v in variants}
     css_delta = {v: 0 for v in variants}
+    reg = {v: {} for v in variants}
+    nodes = {v: 0 for v in variants}
+    fits, reg_cases = [], {}
     scroll_fixed = {v: 0 for v in variants}
     lines = []
     try:
@@ -195,6 +220,25 @@ def main():
                     for v in variants:
                         r = one(b, branch, fx, theme, vp, VARIANTS[v])
                         d = [k for k in ('html', 'png', 'rec', 'model') if r[k] != m[k]]
+                        # Fix round 8: registered deltas (tests/registered_deltas.py), conditions read from the inputs.
+                        objects = render.deep_merge(fx.get('objects'), VARIANTS[v])
+                        cond = RD.conditions(objects, fx.get('formats'), theme, fx.get('size') or render.VIEWPORTS[vp])
+                        used = set()
+                        for k in ('html', 'rec'):
+                            if k in d:
+                                e = RD.explain(cond, m[k], r[k], fx.get('formats')) if k == 'html' else RD.explain_rec(cond, m[k], r[k], fx.get('formats'))
+                                if e is not None:
+                                    d.remove(k)
+                                    used |= set(e[0])
+                                    if k == 'html':
+                                        nodes[v] += e[1]
+                                        if e[2]:
+                                            fits.append((f'{name}__{theme}__{vp}__{v}', '+'.join(x for x in e[0] if x.endswith('/fit')), e[2]))
+                        if 'png' in d and used and 'html' not in d and r['html'] != m['html']:
+                            d.remove('png')   # the drawing follows the registered DOM change
+                        for u in used:
+                            reg[v][u] = reg[v].get(u, 0) + 1
+                            reg_cases.setdefault(u, set()).add(name)
                         why = css_differs(m['css'], r['css'])
                         if why:
                             d.append('css:' + why)
@@ -233,7 +277,15 @@ def main():
     for v, (s, t) in summary.items():
         print(f'LEGACY_RAW {v}: {s}/{t} identical (dom raw, png, receipts, pane filtered, css up to the registered delta)')
         print(f'LEGACY_RAW {v} registered css delta (root svg inline -> block): {css_delta[v]}/{t}; main host scrolled and branch does not: {scroll_fixed[v]}/{t}')
-    rc = 0 if not lines else 1
+    for v in variants:
+        print(f'LEGACY_RAW {v} registered deltas (renders): {json.dumps(reg[v], sort_keys=True)}; grouping text nodes {nodes[v]}')
+    print(f'LEGACY_RAW fit changes (the number text got narrower or wider, so a category label truncates differently): {len(fits)} renders')
+    for k, which, f in fits[:8]:
+        print(f'LEGACY_RAW fit change {which} {k} {f}')
+    print(f'LEGACY_RAW registered fixtures: {json.dumps({k: sorted(x) for k, x in sorted(reg_cases.items())})}')
+    stale = [n for n in RD.NAMES if not any(k.split('/')[0] == n for k in reg_cases)]
+    print(f'LEGACY_RAW unregistered {len(lines)}; stale {len(stale)} {stale}')
+    rc = 0 if not lines and not stale else 1
     print(f'LEGACY_RAW_EXIT {rc}')
     sys.exit(rc)
 

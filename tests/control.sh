@@ -42,6 +42,10 @@ for v in "${VARIANTS[@]}"; do
 import json, sys
 from pathlib import Path
 base, run, variant = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+sys.path.insert(0, str(base.parent))
+import registered_deltas as RD  # fix round 8: the registered certified-behaviour deltas
+import render
+fixtures = render.load_fixtures()
 manifest = json.loads((base / 'manifest.json').read_text())
 png_control = manifest.get('pngsAreControl', False)
 names = sorted(p.stem for p in (base / 'dom').glob('*.txt'))
@@ -54,19 +58,35 @@ if missing:
     print(f'CONTROL {variant}: HARNESS ERROR {len(missing)} baseline cases were not rendered, e.g. {missing[:3]}')
     sys.exit(2)
 identical, different, findings = 0, [], []
+registered, reg_nodes, fits = {}, 0, []
 for n in names:
     a = (base / 'dom' / f'{n}.txt')
     b = (run / 'dom' / f'{n}.txt')
-    ok = b.exists() and a.read_bytes() == b.read_bytes()
+    dom_same = b.exists() and a.read_bytes() == b.read_bytes()
+    ok = dom_same
     if ok and png_control:
         pa, pb = base / 'png' / f'{n}.png', run / 'png' / f'{n}.png'
         ok = pb.exists() and pa.read_bytes() == pb.read_bytes()
+    if not dom_same and b.exists():
+        fx, theme, vp = n.split('__')
+        f = fixtures.get(fx, {})
+        cond = RD.conditions(f.get('objects'), f.get('formats'), theme, render.VIEWPORTS[vp])
+        e = RD.explain(cond, a.read_text(), b.read_text(), f.get('formats'))
+        if e is not None:
+            for u in e[0]:
+                registered[u] = registered.get(u, 0) + 1
+            reg_nodes += e[1]
+            if e[2]:
+                fits.append((n, e[2]))
+            ok = True   # differs from the baseline only by registered deltas (the png follows the dom)
     r = results.get(n, {})
     if r.get('exception') or r.get('pageErrors') or r.get('renderingFailed'):
         findings.append(n)
     if ok: identical += 1
     else: different.append(n)
-print(f'CONTROL {variant}: {identical}/{len(names)} identical (png compared: {png_control}; render findings: {len(findings)})')
+print(f'CONTROL {variant}: {identical}/{len(names)} identical up to the registered deltas (png compared: {png_control}; render findings: {len(findings)})')
+print(f'CONTROL {variant} registered deltas (renders): {json.dumps(registered, sort_keys=True)}; grouping text nodes {reg_nodes}')
+for k, fdet in fits[:10]: print(f'CONTROL {variant} fit change {k} {fdet}')
 for n in different[:40]: print('  DIFFERS', n)
 for n in findings: print('  FINDING', n)
 sys.exit(0 if not different and not findings else 1)

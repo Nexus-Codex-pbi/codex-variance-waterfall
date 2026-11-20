@@ -1,0 +1,238 @@
+"""Registered certified-behaviour deltas (fix round 8): the ONLY ways a legacy render may differ from main 75cda48
+beyond tests/legacy_raw.py's svg inline -> block CSS delta. Each is a NAMED NARROW delta: a condition read from the
+fixture's saved objects, formats, theme and size BEFORE looking at the output, and a mechanical proof of what the
+difference may be. A differing render whose difference is not removed by the masks of the deltas whose condition it
+meets is UNREGISTERED. A registered delta that explains no differing render in a run is STALE (both printed).
+
+  auto-follows-report-theme  (shared round 2, B1) Codex Theme Mode Automatic (or absent), page (report theme)
+        background dark, no Background colour saved, Background > Show not off, not high contrast. Proof: the render
+        equals main once every colour value (#rgb, #rrggbb, rgb(), rgba()) is masked on both sides. The pane's Mode
+        description is registered in tests/pane_check.py (REGISTERED_TEXT).
+  corner-accent-scales       (shared round 2, B2) Card signature on, a corner style (not Flat bar), the card's
+        shorter inner side (viewport minus 2 x border width) under 156 px. Proof: equal once the style attribute of the
+        two accent divs (codex-card-signature-tl / -br) is masked.
+  scaling-comma              (shared round 2) a format whose comma Microsoft scales (a comma before the decimal
+        point, at the end of the pattern, or before a literal). Proof: equal once number text (text nodes and
+        accessible names) is masked, and geometry numbers are masked where text changed.
+  literal-text-format        (shared rounds 2 and 3) a format with quoted, escaped or unquoted literal text, an
+        exponent, a zero-padded integer, or an explicit negative section. Proof as scaling-comma, with the format's own
+        literal texts (quoted, escaped, unquoted letters) removed from both sides first: the old copy dropped them.
+Receipts (tooltip items, JSON) are compared the same way value by value; their pointer coordinates are geometry and may
+move only where a text changed.
+  grouping-follows-pattern   (shared eaaa4f22, owner 2026-11-20 "no comma by default") a format without a grouping
+        comma in its integer part (including no format at all), or a `#,0...%` pattern. Proof: every text node and
+        accessible name is equal once digit-group commas are stripped from both sides; geometry numbers may move only
+        in a render where such a text changed (the narrower or wider text moves the layout). A render where the
+        stripped texts are equal but the SET of texts differs (a label that now fits, an ellipsis that went) is
+        counted apart as grouping-follows-pattern/fit, with the texts named.
+"""
+import re
+
+COLOUR = re.compile(r'#[0-9a-fA-F]{8}\b|#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|rgba?\([^)]*\)')
+DIGIT_COMMA = re.compile(r'(?<=\d),(?=\d)')
+TEXT_ATTRS = ('aria-label', 'aria-description', 'aria-roledescription', 'title', 'aria-valuetext')
+ATTR = re.compile(r'([\w:-]+)="([^"]*)"')
+TAG = re.compile(r'<[^>]*>')
+NUMBER = re.compile(r'-?\d+(?:\.\d+)?(?:e[-+]?\d+)?')
+ACCENT_STYLE = re.compile(r'(<div class="codex-card-signature codex-card-signature-(?:tl|br)"[^>]*?style=")[^"]*(")')
+
+NAMES = ('auto-follows-report-theme', 'corner-accent-scales', 'scaling-comma', 'literal-text-format', 'grouping-follows-pattern')
+DARK_PAGES = {'#07071a'}
+
+
+def _unquoted(f):
+    return re.sub(r'"[^"]*"|\'[^\']*\'|\\.', '', f)
+
+
+def format_classes(f):
+    """Which number-format deltas a saved format string can meet (None = no format)."""
+    out = set()
+    if f is None or f == '':
+        out.add('grouping-follows-pattern')
+        return out
+    u = _unquoted(f)
+    sections = u.split(';')
+    for s in sections:
+        integer = re.split(r'\.', s)[0]
+        digits = re.search(r'[0#][0#,]*', integer)
+        has_group = bool(digits and re.search(r'[0#],+[0#]', digits.group(0)))
+        if not has_group or '%' in s:
+            out.add('grouping-follows-pattern')
+    if re.search(r'[0#],+(?=\.|;|$|[^0#,])', u):
+        out.add('scaling-comma')
+    if re.search(r'"|\'|\\', f) or re.search(r'[Ee][+-]?0', u) or re.search(r'(?:^|;)0{2,}(?:$|;|\.)', u) \
+            or ';' in u or re.search(r'[A-DF-Za-df-z~]', u):
+        out.add('literal-text-format')
+    return out
+
+
+def conditions(objects, formats, theme, viewport):
+    """The registered deltas whose condition this render meets (read from inputs only)."""
+    o = objects or {}
+    cond = set()
+    mode = (o.get('codexTheme') or {}).get('mode')
+    bg = o.get('background') or {}
+    if theme == 'dark' and mode in (None, 'auto') and bg.get('backgroundColor') is None and bg.get('show') is not False:
+        cond.add('auto-follows-report-theme')
+    sig = o.get('cardSignature') or {}
+    border = o.get('visualBorder') or {}
+    bw = (border.get('width', 1) if border.get('show') else 0) or 0
+    if sig.get('show') and sig.get('style', 'corner') != 'flatBar' and min(viewport) - 2 * bw < 156:
+        cond.add('corner-accent-scales')
+    fmts = list((formats or {}).values()) or [None]
+    for f in fmts:
+        cond |= format_classes(f)
+    return cond
+
+
+def texts(html):
+    """Text nodes and accessible-name attribute values, in document order."""
+    out = [t for t in (x.strip() for x in TAG.split(html)) if t]
+    for m in ATTR.finditer(html):
+        if m.group(1) in TEXT_ATTRS and m.group(2):
+            out.append(m.group(2))
+    return out
+
+
+def _map_text(html, fn):
+    """Apply fn to text nodes and accessible-name values only."""
+    def attr(m):
+        return f'{m.group(1)}="{fn(m.group(2))}"' if m.group(1) in TEXT_ATTRS else m.group(0)
+    parts = re.split(r'(<[^>]*>)', html)
+    return ''.join(ATTR.sub(attr, p) if p.startswith('<') else fn(p) for p in parts)
+
+
+def _mask_geometry(html):
+    """Numbers inside tag attributes other than accessible names (x, width, transform, style lengths)."""
+    def attr(m):
+        return m.group(0) if m.group(1) in TEXT_ATTRS else f'{m.group(1)}="{NUMBER.sub("N", m.group(2))}"'
+    return re.sub(r'<[^>]*>', lambda t: ATTR.sub(attr, t.group(0)), html)
+
+
+def literals(formats):
+    """The literal texts of the saved formats (quoted, escaped, unquoted letter runs), longest first."""
+    out = set()
+    for f in (formats or {}).values():
+        if not f:
+            continue
+        for q in re.findall(r'"[^"]*"|\'[^\']*\'|\\.', f):
+            out.add(q[1:] if q[0] == '\\' else q[1:-1])
+        out |= set(re.findall(r'[A-DF-Za-df-z]+', _unquoted(f)))
+    return sorted((x for x in out if x.strip()), key=len, reverse=True)
+
+
+def explain_rec(cond, a, b, formats=None):
+    """Receipts JSON: the same masks value by value; 'coordinates' may differ only where some text changed."""
+    import json
+    if a == b:
+        return [], 0, None
+    try:
+        ja, jb = json.loads(a), json.loads(b)
+    except ValueError:
+        return None
+    sa, sb = [], []
+
+    def flat(x, out, path=''):
+        if isinstance(x, dict):
+            for k in sorted(x):
+                flat(x[k], out, path + '/' + k)
+        elif isinstance(x, list):
+            for i, e in enumerate(x):
+                flat(e, out, path + f'[{i}]' if not path.endswith('coordinates') else path)
+        else:
+            out.append((path, x))
+    flat(ja, sa)
+    flat(jb, sb)
+    if [p for p, _ in sa] != [p for p, _ in sb]:
+        return None
+    pairs = [(p, x, y) for (p, x), (_, y) in zip(sa, sb) if x != y]
+    text_changed = [(x, y) for p, x, y in pairs if isinstance(x, str)]
+    geometry = [(x, y) for p, x, y in pairs if not isinstance(x, str)]
+    pointer = ('coordinates', '/pos/x', '/pos/y')
+    if geometry and not (text_changed and all(p.endswith(pointer) for p, x, y in pairs if not isinstance(x, str))):
+        return None
+    used, nodes = set(), 0
+    for x, y in text_changed:
+        e = explain(cond, x, y, formats, text_only=True)
+        if e is None:
+            return None
+        used |= set(e[0])
+        nodes += e[1]
+    return sorted(used), nodes, None
+
+
+def explain(cond, a, b, formats=None, text_only=False):
+    """(deltas used, nodes changed by grouping, fit-change detail) when cond's masks make a == b, else None.
+    a, b: main and branch serialisations (raw innerHTML or normalised DOM text); text_only: a and b are one text."""
+    if text_only:
+        if a == b:
+            return [], 0, None
+        if 'grouping-follows-pattern' in cond and DIGIT_COMMA.sub('', a) == DIGIT_COMMA.sub('', b):
+            return ['grouping-follows-pattern'], 1, None
+        if cond & {'scaling-comma', 'literal-text-format'}:
+            def mt(t):
+                for lit in literals(formats):
+                    t = t.replace(lit, '')
+                return NUMBER.sub('N', DIGIT_COMMA.sub('', t)).strip()
+            if mt(a) == mt(b):
+                return sorted(cond & {'scaling-comma', 'literal-text-format'}), 0, None
+        return None
+    if a == b:
+        return [], 0, None
+    used = []
+    if 'auto-follows-report-theme' in cond:
+        a2, b2 = COLOUR.sub('C', a), COLOUR.sub('C', b)
+        if a2 != a or b2 != b:
+            if (a2, b2) != (a, b) and a != b:
+                used.append('auto-follows-report-theme')
+            a, b = a2, b2
+        if a == b:
+            return used, 0, None
+    if 'corner-accent-scales' in cond:
+        a2, b2 = ACCENT_STYLE.sub(r'\1S\2', a), ACCENT_STYLE.sub(r'\1S\2', b)
+        if a2 == b2 and a != b:
+            return used + ['corner-accent-scales'], 0, None
+        if (a2, b2) != (a, b):
+            used.append('corner-accent-scales')
+        a, b = a2, b2
+    nodes = 0
+    ta, tb = texts(a), texts(b)
+    number_deltas = []
+    fns = []
+    if 'grouping-follows-pattern' in cond:
+        nodes = sum(1 for x, y in zip(ta, tb) if x != y and DIGIT_COMMA.sub('', x) == DIGIT_COMMA.sub('', y))
+        if nodes:
+            number_deltas.append('grouping-follows-pattern')
+            fns.append(lambda t: DIGIT_COMMA.sub('', t))
+    if cond & {'scaling-comma', 'literal-text-format'}:
+        def mt(t):
+            for lit in literals(formats):
+                t = t.replace(lit, '')
+            return NUMBER.sub('N', DIGIT_COMMA.sub('', t)).strip()
+        if any(x != y and mt(x) == mt(y) for x, y in zip(ta, tb)):
+            number_deltas += sorted(cond & {'scaling-comma', 'literal-text-format'})
+            fns.append(mt)
+    if not fns:
+        return None
+    fn = fns[-1]   # the widest text mask that applies (literal/scaling masks numbers too, grouping strips commas)
+    a2, b2 = _map_text(a, fn), _map_text(b, fn)
+    if a2 == b2 or _mask_geometry(a2) == _mask_geometry(b2):
+        return used + number_deltas, nodes, None
+    # Fit change: the number text became narrower or wider, so the layout moved and a category label now truncates
+    # differently (or no longer truncates). Same elements (skeleton with every text replaced), every text pair equal
+    # under the mask or one the truncation of the other. Counted apart, with the texts named.
+    skel = lambda h: _mask_geometry(_map_text(h, lambda t: 'T' if t.strip() else t))
+    if len(ta) != len(tb) or skel(a) != skel(b):
+        return None
+    cut = lambda t: t[:-3] if t.endswith('...') else t[:-1] if t.endswith('\u2026') else None
+    trunc = []
+    for x, y in zip(ta, tb):
+        if fn(x) == fn(y):
+            continue
+        cx, cy = cut(x), cut(y)
+        if (cx is not None and (y.startswith(cx) or (cy is not None and (cy.startswith(cx) or cx.startswith(cy))))) \
+                or (cy is not None and x.startswith(cy)):
+            trunc.append((x, y))
+            continue
+        return None
+    return used + [d + '/fit' for d in number_deltas], nodes, {'truncation main -> branch': trunc[:8]}

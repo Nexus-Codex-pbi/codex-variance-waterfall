@@ -2,9 +2,12 @@
 """Format pane vs main. Builds main's source (git archive main) into $VW_OUT/main-out with this harness's
 build.cjs, mounts every legacy fixture in both bundles with the smallMultiples object absent, disabled,
 "bogus" and disabled-with-every-hidden-setting-non-default, and compares the full getFormattingModel() JSON.
-The intended differences, the new Small multiples card (uid smallMultiples-card) and the Content padding card
-(uid contentPadding-card), are removed before
-comparing; nothing else may differ.
+The intended differences are removed before comparing BY PROPERTY NAME (fix round 8 G1; until then the two new
+cards were dropped whole by uid, so a property added to either card later could not be seen): every property of
+NEW_CARD_PROPERTIES and ADDED is removed from both models, then a card left with no slice (only a card whose every
+slice was a named property) is dropped. A new property on either card stays in the model and differs. ONE registered
+text delta: REGISTERED_TEXT (the Codex Theme Mode description, shared round 2 B1, "Automatic follows ... the report
+theme"), replaced by main's text on the branch model and counted. Nothing else may differ.
 
   python3 tests/pane_check.py        (needs node tests/build.cjs first; builds main on first run)
 Prints "PANE: N/M formatting models identical to main (Small multiples and Content padding cards excluded)".
@@ -28,9 +31,17 @@ REPO = HERE.parent
 # slot) are removed from BOTH models before comparing (main has none, so only this branch's model changes); everything
 # else must still be identical. How many models held one is printed, so the filter is never silently idle.
 ADDED = [['codexTheme', 'keepReportColours'], ['background', 'show']]
-MODEL_JS = """([added]) => {
+# The two new cards, by property (capabilities.json objects smallMultiples and contentPadding at this round).
+NEW_CARD_PROPERTIES = [['smallMultiples', p] for p in ('enabled', 'style', 'columns', 'maxPanels', 'independentScales', 'panelSort', 'panelOverflow')] \
+    + [['contentPadding', p] for p in ('top', 'right', 'bottom', 'left')]
+REGISTERED_TEXT = [('Automatic follows your Background colour; Dark and Light force the Codex look',
+                    'Automatic follows your Background colour, or the report theme when none is set; Dark and Light force the Codex look')]
+MODEL_JS = """([added, registered]) => {
   const m = VW.instances.host.visual.getFormattingModel();
-  if (!window.PANE_KEEP_SM) m.cards = (m.cards || []).filter(c => c.uid !== 'smallMultiples-card' && c.uid !== 'contentPadding-card');
+  let text = 0;
+  if (!window.PANE_KEEP_SM) { const walkText = x => { if (Array.isArray(x)) x.forEach(walkText); else if (x && typeof x === 'object') {
+      for (const k in x) { if (typeof x[k] === 'string') { for (const [was, now] of registered) if (x[k] === now) { x[k] = was; text++; } } else walkText(x[k]); } } };
+    walkText(m); }
   const hit = d => !!d && added.some(([o, p]) => d.objectName === o && d.propertyName === p);
   let removed = 0;
   const walk = x => { if (Array.isArray(x)) { for (let i = x.length - 1; i >= 0; i--) {
@@ -40,9 +51,14 @@ MODEL_JS = """([added]) => {
         const t = x.topLevelToggle; if (t && hit(t.control && t.control.properties && t.control.properties.descriptor)) { delete x.topLevelToggle; removed++; }
         for (const k in x) walk(x[k]); } };
   if (!window.PANE_KEEP_SM) walk(m);
-  return JSON.stringify([m, removed]);
+  // A card left with no slice in any group held only named properties: drop it (and its now-empty shell).
+  const slices = c => (c.groups || []).reduce((n, g) => n + (g.slices || []).length + (g.container ? 1 : 0) + (g.topLevelToggle ? 1 : 0), 0)
+      + (c.topLevelToggle ? 1 : 0);
+  if (!window.PANE_KEEP_SM) m.cards = (m.cards || []).filter(c => slices(c) > 0);
+  return JSON.stringify([m, removed, text]);
 }"""
 REMOVED = {}
+TEXT = {}
 VARIANTS = (
     ('absent', {}),
     ('disabled', {'smallMultiples': {'enabled': False}}),
@@ -85,7 +101,8 @@ def models(browser, bundle, fixtures):
                     page.evaluate('window.PANE_KEEP_SM = true')
                 page.evaluate('c => VW.mountVisual(c)', config)
                 page.evaluate('VW.settle()')
-                m, removed = json.loads(page.evaluate(MODEL_JS, [ADDED]))
+                m, removed, text = json.loads(page.evaluate(MODEL_JS, [ADDED + NEW_CARD_PROPERTIES, REGISTERED_TEXT]))
+                TEXT[str(bundle)] = TEXT.get(str(bundle), 0) + (1 if text else 0)
                 out[f'{name}/{variant}'] = json.dumps(m)
                 REMOVED[str(bundle)] = REMOVED.get(str(bundle), 0) + (1 if removed else 0)
             finally:
@@ -112,8 +129,10 @@ def main():
         sys.exit(2)
     diffs = [k for k in a if a[k] != b[k]]
     same = len(a) - len(diffs)
-    print(f'PANE: {same}/{len(a)} formatting models identical to main {sha[:7]} (Small multiples and Content padding cards '
-          f'{"KEPT" if os.environ.get("PANE_KEEP_SM") else "excluded"})')
+    print(f'PANE: {same}/{len(a)} formatting models identical to main {sha[:7]} (Small multiples and Content padding properties '
+          f'{"KEPT" if os.environ.get("PANE_KEEP_SM") else "removed by name"})')
+    print(f'PANE registered text delta (Codex Theme Mode description, B1): {TEXT.get(str(render.OUT_ROOT / "bundle" / "visual.js"), 0)}'
+          f'/{len(b)} branch models, {TEXT.get(str(mb), 0)}/{len(a)} main models')
     print(f'PANE added properties {[".".join(x) for x in ADDED]}: present in {REMOVED.get(str(render.OUT_ROOT / "bundle" / "visual.js"), 0)}'
           f'/{len(b)} branch models, {REMOVED.get(str(mb), 0)}/{len(a)} main models (removed before comparing)')
     for d in diffs[:10]:
