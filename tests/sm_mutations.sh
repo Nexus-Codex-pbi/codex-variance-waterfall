@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (one hundred and fifty-five run (fix round 7 adds S135-S146; fix round 8 adds S147-S162 and retires S17, S18 and S143, code removed); S68, S116, S118 and S159 kept as comments, not run) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (one hundred and fifty-seven run (fix round 7 adds S135-S146; fix round 8 adds S147-S164 and retires S17, S18 and S143, code removed); S68, S116, S118 and S159 kept as comments, not run) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once (a HARNESS ERROR, counted), or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -431,6 +431,11 @@ run S161-auto-background-never-unset H14 src/visual.ts \
   'autoBgIsUnset: !backgroundOff && backgroundColorIsUnset(options.dataViews?.[0]?.metadata?.objects),' 'autoBgIsUnset: false && backgroundColorIsUnset(options.dataViews?.[0]?.metadata?.objects),'
 run S162-auto-background-always-unset H14 src/visual.ts \
   'autoBgIsUnset: !backgroundOff && backgroundColorIsUnset(options.dataViews?.[0]?.metadata?.objects),' 'autoBgIsUnset: !backgroundOff || backgroundColorIsUnset(options.dataViews?.[0]?.metadata?.objects),'
+# Fix round 8 gate follow-up: plots rank before headings (H4 fell 3 -> 0 at 480 x 360..380 under A5).
+run S163-compact-fit-beats-scrolling-plots H4 src/multiplesRenderers.ts \
+  'if (!scrolled.compact && (once.compact || (scrolled.heads ?? 0) >= (once.heads ?? 0))) return scrolled;' 'if (!scrolled.compact && ((scrolled.heads ?? 0) >= (once.heads ?? 0))) return scrolled;'
+run S164-column-search-ignores-plots H4 src/multiplesRenderers.ts \
+  'const p = tried.compact ? 0 : 1;' 'const p = 0;'
 # Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
 # mutant the tests "caught". Not counted in the harness-error total above.
 printf '\nconst broken: = 5;\n' >> src/visual.ts

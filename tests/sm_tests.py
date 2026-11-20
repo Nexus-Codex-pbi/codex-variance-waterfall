@@ -1221,8 +1221,8 @@ def r5(browser, g):
         got = {x['key']: x for x in c.js(R5_JS)}
         P, Q = got['s:P']['sub'] or '', got['s:Q']['sub'] or ''
         g.check('endpoints do not fit: P and Q keep both endpoints (wrapped), one marker, at the end of P',
-                '123,456,789.25' in P and P.endswith(' (partial)') and P.count('partial') == 1
-                and '223,456,789.25' in Q and 'partial' not in Q, (P, Q))
+                '123456789.25' in P and P.endswith(' (partial)') and P.count('partial') == 1
+                and '223456789.25' in Q and 'partial' not in Q, (P, Q))
     finally:
         c.close()
 
@@ -2487,7 +2487,7 @@ def c4(browser, g):
             # A compact grid (fix round 7: the card is too short for a row) has no marks: the panel's accessible
             # name carries the full closing value instead.
             aria = c.js("() => Array.from(document.querySelectorAll('.wf-sm-mark, .wf-sm-compact')).map(e => e.getAttribute('aria-label')).join(' | ')")
-            g.check(f'{style}: full closing value in the accessible name/tooltip', '123,456,789,012,346.000000' in aria, aria[:200])
+            g.check(f'{style}: full closing value in the accessible name/tooltip', '123456789012346.000000' in aria, aria[:200])
         finally:
             c.close()
         if style == 'horizontalRanked':

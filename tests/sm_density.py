@@ -93,7 +93,9 @@ COUNT_JS = """(plant) => {
     if (!n) n = Math.max(0, ...gutters.filter(g => Math.abs(g.top - b.top) < 1).map(g => g.n));
     names += n;
   });
-  return {values, drawn, names, panels: panels.length, plots: root.querySelectorAll('svg.wf-sm-plot').length, scrolls: !!(sc && sc.scrollHeight > sc.clientHeight + 0.5), columns: getComputedStyle(root.querySelector('.wf-sm-grid') || root).gridTemplateColumns.split(' ').length};
+  const heads = Array.from(root.querySelectorAll('.wf-sm-head')).filter(h => { const r = h.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && (!v || (r.top >= v.top - 0.5 && r.bottom <= v.bottom + 0.5)); }).length;
+  return {values, drawn, names, heads, panels: panels.length, plots: root.querySelectorAll('svg.wf-sm-plot').length, scrolls: !!(sc && sc.scrollHeight > sc.clientHeight + 0.5), columns: getComputedStyle(root.querySelector('.wf-sm-grid') || root).gridTemplateColumns.split(' ').length};
 }"""
 
 
@@ -149,14 +151,21 @@ def main():
         sys.exit(2)
     dips = {'values': [], 'names': [], 'plots': []}
     known = []
+    trades = []
     for name, series in results.items():
         for key in dips:
-            best, at = -1, None
+            best, at, best_r = -1, None, None
             for size, r in series:
                 if r[key] < best:
-                    (known if (name, tuple(size)) in KNOWN else dips[key]).append((key, name, at, best, size, r[key]))
+                    # Fix round 8 (ruling A5): a larger card never shows less in the order plots, whole headings in
+                    # view, value labels, step names. A values or names dip is the ruling's cost only where the larger
+                    # card shows strictly more of a higher count, (plots, headings), than the size the best was at.
+                    if key != 'plots' and (r['plots'], r['heads']) > (best_r['plots'], best_r['heads']):
+                        trades.append((key, name, at, best, size, r[key], (best_r['plots'], best_r['heads']), (r['plots'], r['heads'])))
+                    else:
+                        (known if (name, tuple(size)) in KNOWN else dips[key]).append((key, name, at, best, size, r[key]))
                 if r[key] > best:
-                    best, at = r[key], size
+                    best, at, best_r = r[key], size, r
     if args.json:
         Path(args.json).write_text(json.dumps({k: [[list(s), r] for s, r in v] for k, v in results.items()}))
     for key, ds in dips.items():
@@ -164,8 +173,10 @@ def main():
             print(f'  DIP {key} {name}: {best} at {at[0]}x{at[1]} but {got} at {size[0]}x{size[1]}')
     for key, name, at, best, size, got in known:
         print(f'  REGISTERED OPEN DIP {key} {name}: {best} at {at[0]}x{at[1]} but {got} at {size[0]}x{size[1]}')
+    for key, name, at, best, size, got, was, now in trades:
+        print(f'  A5 TRADE {key} {name}: {best} at {at[0]}x{at[1]} but {got} at {size[0]}x{size[1]}; (plots, headings) {was} -> {now}')
     print(f'SM_DENSITY: {renders} renders in {len(results)} sweeps; values dips {len(dips["values"])}; names dips {len(dips["names"])}; plots dips {len(dips["plots"])}; '
-          f'registered open dips {len(known)}')
+          f'registered open dips {len(known)}; A5 trades {len(trades)}')
     rc = 1 if dips['values'] or dips['names'] or dips['plots'] else 0
     print(f'SM_DENSITY_EXIT {rc}')
     sys.exit(rc)

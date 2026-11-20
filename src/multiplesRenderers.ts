@@ -447,14 +447,17 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     if (first.full && (first.heads ?? 0) >= total) return finish(null);
     const auto = first.result.grid.columns;
     const cap = ctx.settings.columns > 0 ? Math.min(ctx.settings.columns, total) : total;
-    let best = { columns: auto, labels: first.labels, heads: first.heads ?? 0 };
-    const better = (h: number, l: number, c: number) => h > best.heads || (h === best.heads && (l > best.labels
-        || (l === best.labels && best.columns !== auto && Math.abs(c - auto) < Math.abs(best.columns - auto))));
+    // Plots rank first (a compact candidate draws none), then whole headings, then labels.
+    let best = { columns: auto, plots: first.compact ? 0 : 1, labels: first.labels, heads: first.heads ?? 0 };
+    const better = (p: number, h: number, l: number, c: number) => p > best.plots || (p === best.plots && (h > best.heads
+        || (h === best.heads && (l > best.labels
+        || (l === best.labels && best.columns !== auto && Math.abs(c - auto) < Math.abs(best.columns - auto))))));
     for (let c = 1; c <= cap; c++) {
         if (c === auto) continue;
         const tried = measured(c);
         if (tried.result.grid.columns !== c) break;   // the card cannot hold c columns (nor any more)
-        if (better(tried.heads ?? 0, tried.labels, c)) best = { columns: c, labels: tried.labels, heads: tried.heads ?? 0 };
+        const p = tried.compact ? 0 : 1;
+        if (better(p, tried.heads ?? 0, tried.labels, c)) best = { columns: c, plots: p, labels: tried.labels, heads: tried.heads ?? 0 };
     }
     return finish(best.columns === auto ? null : best.columns);
 }
@@ -486,8 +489,10 @@ function renderMultiplesOnce(ctx: SmRenderContext): Once {
     if (once.plotsOnScroll && !ctx.forceScroll) {
         clear();
         const scrolled = renderMultiplesOnce(Object.assign({}, ctx, { forceScroll: true }));
-        // Fix round 8 (review 8 A5): ... unless scrolling shows fewer panel headings whole than fitting does.
-        if (!scrolled.compact && (scrolled.heads ?? 0) >= (once.heads ?? 0)) return scrolled;
+        // Fix round 8 (review 8 A5): ... unless scrolling shows fewer panel headings whole than a fit WITH plots does.
+        // Plots rank before headings: a compact fit (every heading whole, no plot) never beats scrolling plots (H4:
+        // 480 wide, heights 360..380 drew 0 plots when the compact fit's headings won).
+        if (!scrolled.compact && (once.compact || (scrolled.heads ?? 0) >= (once.heads ?? 0))) return scrolled;
         clear();
         once = layoutOnce(Object.assign({}, ctx, { scrollbar: ctx.scrollbar }));
         if (once.narrowBy) { clear(); once = layoutOnce(Object.assign({}, ctx, { scrollbar: (ctx.scrollbar || 0) + once.narrowBy })); }

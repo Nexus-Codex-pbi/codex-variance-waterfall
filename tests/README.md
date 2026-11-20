@@ -236,6 +236,15 @@ Fix round 8 (review 8 and shared round 2):
   Re-anchored to round 8's code: S1, S9, S25, S32, S131 (now caught by H15), S135, S144, S145 and the two type
   self-checks. Retired (code removed in d48ba79): S17, S18, S143. S159 (the `drawn` reuse) is kept as a comment: no
   case was found where the reuse fires.
+- Gate follow-up (found by the full gate run at 5c819bd): A5 ranked headings above plots in two places. The Bars
+  against baseline plots-on-scroll switch kept a compact fit (every heading whole, no plot) over scrolling plots, and
+  the column search had no plots key, so H4 fell 3 -> 0 plots at 480 x 360..380 and L1's 300 x 200 Other case went
+  compact (both pass at 9bcbffe, fail from f40820f). Now a compact fit never beats scrolling plots and the column
+  search ranks plots, then headings, then labels (S163, S164; catcher H4). `sm_density.py` reads the A5 order: a
+  values or names dip counts as the ruling's trade ("A5 TRADE", printed) only where the larger card shows strictly
+  more (plots, whole headings); a plots dip always fails. `segment_check.sh` counts a DOM-only difference that a
+  registered delta explains (PNG identical) as registered, never as identical. C4 and R5 expected grouped text: since
+  fa81ebf (owner ruling "no comma by default") a value with no format prints no separators.
 - Open (Finding 9 residual, measured, not fixed): an inexact measurement (the box would end inside a row) is still
   redone as a full render per candidate. Three panels x five drivers at 120 x 200 -> 119: marks created / shown
   Vertical bridge 63 / 21 and Horizontal ranked 63 / 21 at head and at bfba6a0 (hidden scrollbars); Bars against
