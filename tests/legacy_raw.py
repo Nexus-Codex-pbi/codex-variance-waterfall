@@ -101,6 +101,10 @@ FX['pin-scaling-comma'] = {'rows': rows(C6, [1200000] * 6, BIG), 'formats': {'va
                            'objects': copy.deepcopy(NOUNITS)}
 FX['pin-literal'] = {'rows': rows(C6, [1200] * 6, STEPS), 'formats': {'variance': '#,0.0" kg"', 'start': '#,0.0" kg"'},
                      'objects': copy.deepcopy(NOUNITS)}
+FX['pin-negzero'] = {'rows': rows(C6, [1200] * 6, [180, -0.004, 42, -0.001, 66, -12]),
+                     'formats': {'variance': '$#,0.00;($#,0.00)', 'start': '$#,0.00;($#,0.00)'},
+                     'objects': copy.deepcopy(NOUNITS)}
+FX['pin-general'] = {'rows': rows(C6, [1.5e15] * 6, [2.5e14, -1e14, 4.2e13, -3e13, 6.6e13, -1.2e13]), 'objects': copy.deepcopy(NOUNITS)}
 FX['pin-accent-small'] = {'rows': rows(C6, [1200] * 6, STEPS), 'size': (150, 110),
                           'objects': {'cardSignature': {'show': True, 'style': 'glassTube'},
                                       'background': {'backgroundColor': {'solid': {'color': '#ffffff'}}}}}

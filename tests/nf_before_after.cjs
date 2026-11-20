@@ -82,6 +82,7 @@ function classifyComposed(v, f, ref, out) {
 
 // The format's shape, for the registration table (first match wins).
 function shape(f) {
+    if (f === null || f === undefined || f === '') return 'no format';
     const u = f.replace(/"[^"]*"|'[^']*'|\\./g, ' ');
     if (/[Ee][+-]?0/.test(u)) return 'exponent';
     if (/[0#],+(?:\.|;|$)/.test(f)) return 'scaling comma';
@@ -110,7 +111,8 @@ for (const [v, f, ref] of rows) {
 const LEGACY = [null, '0', '$#,0.00;($#,0.00)', '0.0%', '0.0%;(0.0%)', '$#,0.00', '0.00%', '#,##0.00', '#,0.0;(#,0.0)'];
 const VALUES = [0, 1, -1, 0.5, -0.5, 180, -95, 42, -30, 66, -12, 1200, 1297, -1234.5, 0.1, -0.05, 0.02, -0.01, 0.003, -0.2,
     1e6, -1e6, 123456.789, -0.004, 1e15, -1e-7, 5e-324, -1e308];
-let n2 = 0, n2fail = 0, n2inf = 0, n2group = 0;
+let n2 = 0, n2fail = 0, n2inf = 0, n2group = 0, n2ref = 0;
+const n2refRows = [];
 const n2groupFormats = {};
 const refOf = new Map(own.map(([v, f, r]) => [JSON.stringify([v, f]), r]));
 for (const f of LEGACY) for (const v of VALUES) {
@@ -121,11 +123,15 @@ for (const f of LEGACY) for (const v of VALUES) {
     // `0.0%;(0.0%)`): the new text is in the finite-not-infinity class against the recorded reference.
     const ref = refOf.get(JSON.stringify([v, f]));
     if (o !== n && (/∞|Infinity/.test(o) || (ref !== undefined && /∞|Infinity/.test(ref))) && !/∞|Infinity|NaN/.test(n)) { n2inf++; continue; }
+    // Fix round 8 (Step S, fa1de0ba): a change that equals the recorded reference text (the grid is recorded in the
+    // oracle) is Power BI's own output; counted apart and listed.
+    if (o !== n && ref !== undefined && n === ref && noGroup(o) !== noGroup(n)) { n2ref++; n2refRows.push([v, f, o, n]); continue; }
     if (o !== n && noGroup(o) === noGroup(n)) { n2group++; n2groupFormats[String(f)] = (n2groupFormats[String(f)] || 0) + 1; continue; }
     if (o !== n) { n2fail++; if (n2fail <= 5) console.log('N2 FAIL', JSON.stringify({ v, f, old: fmt(OLD, v, f), new: fmt(NEW, v, f) })); }
 }
 for (const x of fails.slice(0, 25)) console.log('N1 FAIL', JSON.stringify(x));
 console.log('changed outputs by format shape:', JSON.stringify(shapes));
 console.log('changed outputs in a named class:', JSON.stringify(classes));
-console.log(`NF_BEFORE_AFTER rows ${rows.length} (own ${own.length}, placement ${placement.length}), changed ${changed}, equal to reference ${equalRef}, named class ${changed - equalRef - fails.length}, UNCLASSIFIED ${fails.length} | N2 legacy ${n2}, changed ${n2fail} (finite-not-infinity ${n2inf}, grouping-follows-pattern ${n2group} ${JSON.stringify(n2groupFormats)}) | N3 ${n3}`);
+for (const [v, f, o, n] of n2refRows) console.log('N2 equal to reference', JSON.stringify({ v, f, old: o.length > 40 ? o.slice(0, 40) + '...' : o, new: n }));
+console.log(`NF_BEFORE_AFTER rows ${rows.length} (own ${own.length}, placement ${placement.length}), changed ${changed}, equal to reference ${equalRef}, named class ${changed - equalRef - fails.length}, UNCLASSIFIED ${fails.length} | N2 legacy ${n2}, changed ${n2fail} (finite-not-infinity ${n2inf}, grouping-follows-pattern ${n2group} ${JSON.stringify(n2groupFormats)}, equal to reference ${n2ref}) | N3 ${n3}`);
 process.exit(fails.length || n2fail || n3 ? 1 : 0);

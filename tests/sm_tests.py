@@ -991,11 +991,10 @@ TLS_COUNT_JS = """() => { if (!window.__tls) { const orig = Number.prototype.toL
 
 
 def f5(browser, g):
-    """Codex round 2 #5: the cold first draw. Small multiples formats through one cached Intl.NumberFormat per
-    (locale, digits) instead of a toLocaleString(locale, options) per value. (a) Every format/locale/units/places/
-    value gives the same string as the shared formatter path the single chart uses; (b) a cold Small multiples draw
-    with a plain or currency format makes no per-value toLocaleString(locale, options) call; (c) a percent or
-    sectioned format still goes through the shared formatter (the fast path does not claim it)."""
+    """Small multiples formats as the single chart does. (a) Every format/locale/units/places/value gives the same
+    string as the shared formatter path the single chart uses; (b) fix round 8 (Step S): smModelNumber prints exactly
+    formatModelNumber's text on every B3 row. Codex round 2 #5's cached Intl.NumberFormat path (no per-value
+    toLocaleString on a cold draw) is retired; the cold-draw cost is held by tests/sm_timing.py."""
     c = Case(browser, [row('a', 'P', 100, 5), row('b', 'P', 100, -3)], sm())
     try:
         res = c.js("""([formats, locales, values]) => { const v = VW.instances.host.visual; const units = ['auto', 'none', 'thousands', 'millions', 'billions'];
@@ -1012,31 +1011,18 @@ def f5(browser, g):
             [v.modelFormat, v.hostLocale] = saved; return {n, over, bad}; }""", [F5_FORMATS, F5_LOCALES, F5_VALUES])
         g.check(f'cached formatter equals the shared formatter on {res["n"]} format/locale/units/places/value combinations ({res["over"]} finite percent overflows held to finite digits instead)',
                 res['n'] == len(F5_FORMATS) * len(F5_LOCALES) * 5 * 4 * len(F5_VALUES) and not res['bad'], res['bad'])
-        # formatMeasure always passes a magnitude and a format with min == max digits, so the two checks above
-        # cannot reach the cached formatter's negative-currency sign or its max-digit key (S17/S18 survived them).
-        # Direct calls with literal expectations, in this order: '#,##0' first caches (0, 0) digits for en-US.
-        direct = [(12.345, '#,##0', 'en-US', '12'), (12.345, '#,##0.##', 'en-US', '12.35'), (12.3, '#,##0.##', 'en-US', '12.3'),
-                  (-12.345, '$#,##0.00', 'en-US', '-$12.35'), (-0.001, '$#,##0.00', 'en-US', '$0.00'),
-                  (1234.5, '€ #,##0', 'de-DE', '€1.235'), (-1234.5, '#,##0.0', 'de-DE', '-1.234,5')]
-        got = c.js("""(cases) => { const v = VW.instances.host.visual; v.smNumberFormats.clear();
-            return cases.map(([n, f, l]) => v.smModelNumber(n, f, l)); }""", [list(d[:3]) for d in direct])
-        g.check('cached formatter, direct: literal strings incl. max digits and negative currency', got == [d[3] for d in direct],
-                list(zip([d[3] for d in direct], got)))
+        # Fix round 8 (Step S, shared fa1de0ba): Small multiples prints exactly the shared formatModelNumber's text
+        # (the cached Intl path is retired). Every B3 row (this repo's oracle rows plus the shared placement rows),
+        # en-US, through smModelNumber, against the shared formatter run in node (tests/nf_rows.cjs).
+        import subprocess
+        rows = json.loads(subprocess.run(['node', str(Path(__file__).resolve().parent / 'nf_rows.cjs')], capture_output=True, text=True, check=True).stdout)
+        bad = c.js("""(rows) => { const v = VW.instances.host.visual; const dec = x => typeof x === 'string' ? Number(x) : x; const bad = [];
+            for (const [x, f, want] of rows) { let got; try { got = String(v.smModelNumber(dec(x), f, 'en-US')); } catch (e) { got = 'THROW'; }
+              if (got !== want && bad.length < 6) bad.push([x, f, want, got]); }
+            return bad; }""", rows)
+        g.check(f'Small multiples prints formatModelNumber\'s text on all {len(rows)} B3 rows', len(rows) > 3000 and not bad, bad)
     finally:
         c.close()
-    distinct = [row(f'k{j}', f'P{i}', 1000 + i * 13.25, round((j * 37 + i * 11) % 997 - 498.5 + j / 7, 3)) for i in range(6) for j in range(10)]
-    for fmt, want_zero in [('0', True), ('$#,##0.00', True), ('0.0%', False), ('#,0.00;(#,0.00)', False)]:
-        for style in STYLES:
-            c = Case(browser, distinct, dict(sm(style=style)), extra={'formats': {'variance': fmt, 'start': fmt}})
-            try:
-                c.js(TLS_COUNT_JS)
-                c.update({'width': 1180, 'height': 760})
-                n = c.js('() => window.__tls.n')
-                marks = c.js("() => document.querySelectorAll('.wf-sm-mark').length")
-                g.check(f'{style} format {fmt}: cold redraw toLocaleString(locale, options) calls '
-                        + ('= 0' if want_zero else '> 0 (shared path kept)'), marks > 0 and ((n == 0) if want_zero else (n > 0)), (n, marks))
-            finally:
-                c.close()
 
 
 def r1_num(x, signed=False):

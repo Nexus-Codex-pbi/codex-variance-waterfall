@@ -25,6 +25,12 @@ move only where a text changed.
         in a render where such a text changed (the narrower or wider text moves the layout). A render where the
         stripped texts are equal but the SET of texts differs (a label that now fits, an ellipsis that went) is
         counted apart as grouping-follows-pattern/fit, with the texts named.
+  negative-rounds-to-zero    (shared fa1de0ba) a negative value whose printed digits are all zero prints as Power BI
+        prints it: no "-" in a single-section format, the negative section (parentheses) where the format has one.
+        Proof: the two texts hold no nonzero digit and are equal once "-", "+" and parentheses are removed.
+  no-format-general          (shared fa1de0ba) no format saved: Power BI's General reading (exponent form past 15
+        digits or below the smallest fixed text, at most three decimals). Proof: equal once number text is masked.
+Every proof above is checked against the recorded reference by tests/nf_before_after.cjs (N2: legacy grid).
 """
 import re
 
@@ -36,7 +42,8 @@ TAG = re.compile(r'<[^>]*>')
 NUMBER = re.compile(r'-?\d+(?:\.\d+)?(?:e[-+]?\d+)?')
 ACCENT_STYLE = re.compile(r'(<div class="codex-card-signature codex-card-signature-(?:tl|br)"[^>]*?style=")[^"]*(")')
 
-NAMES = ('auto-follows-report-theme', 'corner-accent-scales', 'scaling-comma', 'literal-text-format', 'grouping-follows-pattern')
+NAMES = ('auto-follows-report-theme', 'corner-accent-scales', 'scaling-comma', 'literal-text-format', 'grouping-follows-pattern',
+         'negative-rounds-to-zero', 'no-format-general')
 DARK_PAGES = {'#07071a'}
 
 
@@ -48,7 +55,7 @@ def format_classes(f):
     """Which number-format deltas a saved format string can meet (None = no format)."""
     out = set()
     if f is None or f == '':
-        out.add('grouping-follows-pattern')
+        out |= {'grouping-follows-pattern', 'no-format-general'}
         return out
     u = _unquoted(f)
     sections = u.split(';')
@@ -79,6 +86,7 @@ def conditions(objects, formats, theme, viewport):
     bw = (border.get('width', 1) if border.get('show') else 0) or 0
     if sig.get('show') and sig.get('style', 'corner') != 'flatBar' and min(viewport) - 2 * bw < 156:
         cond.add('corner-accent-scales')
+    cond.add('negative-rounds-to-zero')   # any format: the proof itself is the narrow part
     fmts = list((formats or {}).values()) or [None]
     for f in fmts:
         cond |= format_classes(f)
@@ -107,6 +115,28 @@ def _mask_geometry(html):
     def attr(m):
         return m.group(0) if m.group(1) in TEXT_ATTRS else f'{m.group(1)}="{NUMBER.sub("N", m.group(2))}"'
     return re.sub(r'<[^>]*>', lambda t: ATTR.sub(attr, t.group(0)), html)
+
+
+def _nrz(t):
+    """A text with no nonzero digit, without its sign and parentheses ("-0.0%" and "(0.0%)" -> "0.0%")."""
+    return re.sub(r'[-+()\u2212]', '', t) if re.search(r'\d', t) and not re.search(r'[1-9]', t) else t
+
+
+GEN_NUM = re.compile(r'-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?')
+
+
+def _general_same(a, b):
+    """Same text around the numbers, and each number pair the same value: equal, or within three-decimal rounding
+    (5e-4), or within one part in 1e15 (a 15-digit General reading)."""
+    a2, b2 = DIGIT_COMMA.sub('', a), DIGIT_COMMA.sub('', b)
+    if GEN_NUM.sub('N', a2) != GEN_NUM.sub('N', b2):
+        return False
+    xa, xb = [float(x) for x in GEN_NUM.findall(a2)], [float(x) for x in GEN_NUM.findall(b2)]
+    return bool(xa) and len(xa) == len(xb) and all(x == y or abs(x - y) <= 5e-4 + 1e-12 or abs(x - y) <= abs(x) * 1e-15 for x, y in zip(xa, xb))
+
+
+def _general(t):
+    return GEN_NUM.sub('N', DIGIT_COMMA.sub('', t))
 
 
 def literals(formats):
@@ -169,6 +199,10 @@ def explain(cond, a, b, formats=None, text_only=False):
             return [], 0, None
         if 'grouping-follows-pattern' in cond and DIGIT_COMMA.sub('', a) == DIGIT_COMMA.sub('', b):
             return ['grouping-follows-pattern'], 1, None
+        if (_nrz(a) != a or _nrz(b) != b) and _nrz(a) == _nrz(b):
+            return ['negative-rounds-to-zero'], 0, None
+        if 'no-format-general' in cond and _general_same(a, b):
+            return ['no-format-general'], 0, None
         if cond & {'scaling-comma', 'literal-text-format'}:
             def mt(t):
                 for lit in literals(formats):
@@ -212,9 +246,21 @@ def explain(cond, a, b, formats=None, text_only=False):
         if any(x != y and mt(x) == mt(y) for x, y in zip(ta, tb)):
             number_deltas += sorted(cond & {'scaling-comma', 'literal-text-format'})
             fns.append(mt)
+    if any(x != y and (_nrz(x) != x or _nrz(y) != y) and _nrz(x) == _nrz(y) for x, y in zip(ta, tb)):
+        number_deltas.insert(0, 'negative-rounds-to-zero')
+        fns.insert(0, _nrz)
+    if 'no-format-general' in cond and any(x != y and _general_same(x, y) for x, y in zip(ta, tb)) \
+            and all(x == y or _general_same(fns[0](x) if fns else x, fns[0](y) if fns else y) or _general_same(x, y)
+                    or (_nrz(x) == _nrz(y)) or DIGIT_COMMA.sub('', x) == DIGIT_COMMA.sub('', y) for x, y in zip(ta, tb) if _general(x) != x):
+        number_deltas.append('no-format-general')
+        fns.append(_general)
     if not fns:
         return None
-    fn = fns[-1]   # the widest text mask that applies (literal/scaling masks numbers too, grouping strips commas)
+
+    def fn(t):   # the masks of every delta that applies, composed in order
+        for m in fns:
+            t = m(t)
+        return t
     a2, b2 = _map_text(a, fn), _map_text(b, fn)
     if a2 == b2 or _mask_geometry(a2) == _mask_geometry(b2):
         return used + number_deltas, nodes, None

@@ -26,7 +26,7 @@ import { ColorHelper } from "powerbi-visuals-utils-colorutils";
 
 import { VisualFormattingSettingsModel, textAlignFor } from "./settings";
 import { unitScale, clamp } from "./utils";
-import { formatModelNumber, numericSections, fractionDigitsFor } from "./shared/numberFormat";
+import { formatModelNumber, numericSections } from "./shared/numberFormat";
 import { toRgba, compositeOver, contrastInk, contrastRatio, mutedInk } from "./shared/colorHelpers";
 import { Theme, directionColor, accentToken } from "./shared/bandEngine";
 import { surfaceTokens, TABULAR_NUMS, mix } from "./shared/designTokens";
@@ -216,52 +216,10 @@ export class Visual implements IVisual {
         }
         return out;
     }
-    /** Small multiples only: the cold draw at the 36 x 30 bound formats about 2,300 distinct values, and
-     *  `toLocaleString(locale, options)` builds a new Intl.NumberFormat on every call (measured in Chrome:
-     *  2,300 calls 227.8 ms, against 4.9 ms through one cached formatter). ECMA-402 defines
-     *  Number.prototype.toLocaleString(locales, options) as constructing Intl.NumberFormat(locales, options)
-     *  and formatting with it, so the cached formatter returns the same string by specification.
-     *  Only the two branches of the shared formatModelNumber that end in exactly that call are taken here:
-     *  a single-section format with no backslash literal and no percent, decimal or leading-symbol currency,
-     *  with the same digit reading (fractionDigitsFor) and the same currency test. Every other format goes
-     *  to the shared formatter unchanged. tests/sm_tests.py group F5 compares the two over formats, locales,
-     *  units, places and values. */
-    private smNumberFormats = new Map<string, Intl.NumberFormat>();
-    private smModelNumber = (n: number, format: string | null | undefined, locale?: string): string => {
-        // Fix round 8 (review 8 findings 2 and 3): every format but a plain digit pattern goes to the shared formatter,
-        // which (shared round 2, home 3447cf67) reads quoted and escaped literals, so `0.0"%"` prints 2 as "2.0%" (a
-        // quoted percent is text, never x100: the local percent test was `indexOf("%")`), keeps each section's affixes,
-        // scales by commas as Microsoft's formatter does, and writes a finite percent beyond the float range in digits
-        // in every section (`0.00%;(0.00%)` read "+Infinity%"). The local percent formatter of fix round 7 is retired.
-        if (!format || !Visual.smPlainFormat(format)) {
-            return formatModelNumber(n, format, locale);
-        }
-        const { min, max } = fractionDigitsFor(format);
-        // Shared numberFormat at eaaa4f22 (owner, 2026-11-20: "no comma by default"): thousands separators only where
-        // the pattern has a grouping comma (a plain format holds no scaling comma, so any comma here groups).
-        const grouping = format.indexOf(",") >= 0;
-        const key = `${String(locale)}\u0000${min}|${max}|${grouping ? 1 : 0}`;
-        let nf = this.smNumberFormats.get(key);
-        if (!nf) {
-            nf = new Intl.NumberFormat(locale, { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping: grouping });
-            if (this.smNumberFormats.size > 64) this.smNumberFormats.clear();
-            this.smNumberFormats.set(key, nf);
-        }
-        const cm = format.match(/^([^#0]*)([#0][,#0]*(?:\.[0#]+)?)/);
-        if (cm && cm[1] && /[$£€¥]/.test(cm[1])) {
-            const body = nf.format(Math.abs(n));
-            const sign = n < 0 && /[1-9]/.test(body) ? "-" : "";
-            return `${sign}${cm[1].trim()}${body}`;
-        }
-        return nf.format(n);
-    };
-
-    /** The formats the cached Intl path reproduces exactly (F5): an optional leading currency symbol, digit
-     *  placeholders with grouping commas, an optional fraction. No literal, percent, section, or scaling comma (a comma
-     *  just before the decimal point or closing the pattern divides by 1000 in the shared formatter). */
-    private static smPlainFormat(format: string): boolean {
-        return /^(?:[$£€¥]\s?)?[#0][#0,]*(?:\.[#0]+)?$/.test(format) && !/,(?:\.|$)/.test(format);
-    }
+    /** Small multiples prints exactly the shared formatModelNumber's text for every value and format (fix round 8,
+     *  shared fa1de0ba: the cached Intl.NumberFormat path of fix round 7 is retired; the render memoises per value,
+     *  see renderMultiples). */
+    private smModelNumber = (n: number, format: string | null | undefined, locale?: string): string => formatModelNumber(n, format, locale);
 
     /** Every quoted or escaped literal of the model format, in any section ("FY25" of `0.00% "FY25"`, "€" of
      *  `0.00\€`): the digits of a literal are not the number's, so "does this print a nonzero digit" and the exponent
