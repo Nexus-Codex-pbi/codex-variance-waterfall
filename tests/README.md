@@ -217,6 +217,31 @@ Fix round 8 (review 8 and shared round 2):
   the winner's measurement learned (it used to build every mark at the card's width, then lay out again narrower),
   and the round-7 early return for no-label candidates is gone (A5 had to redo it as a full render to count
   headings). H2 runs its nine cases in overlay and real-scrollbar Chromium (18 checks).
+- H15 (A5 in `sm_tests.py`): short 1 px ladders in real scrollbars, the order verdict, including W Bars against
+  baseline 200-262 at 350 (bfba6a0 falls from 256: (3, 2, 2, 15) to (3, 1, 1, 15)); the ranking itself (neg3 300 x 300
+  shows 2 whole headings, bfba6a0 1) and its tie rule (labels decide where headings tie: lease Vertical bridge
+  400 x 300 keeps 16 labels, neg3 300 x 420 keeps 17). Y9 now checks the same order (the ruling's cost is its old
+  per-count check: neg3 at 300 gives up value labels 6 -> 4 / 6 -> 0 for a second whole heading). H16 (A6, A7):
+  review 8 cases 33, 35, 69, 71 as drawn and in every style, the 2 x 7 repro and case 70 Vertical bridge (where an
+  unclamped hollow box starts 4.6 px above its plot): no tag overlap, no mixed total labels, every hollow box inside
+  its plot.
+- H12's announced totals past 2^53 are Power BI's text since shared fa1de0ba (-144115188075855872 is announced
+  "-$144,115,188,075,855,900.00", which does not parse back to the double): such a text is checked against the shared
+  formatter's text for the exact value (`nf_rows.cjs --format`); the model's running totals stay exact.
+- `legacy_raw.py` checks its own exact CSS validator before every run (planted scroll heights either side of the
+  measured gap must be rejected; a loosened validator is a harness error, exit 2).
+- `sm_mutations.sh`: S147-S162 cover A1 (Other terms), A2 (quoted percent token), A3/A8 (exponent section and
+  affixes), A4 (NFC, invisible-only names), A5 (headings in the ranking, the key fold), A6 (clamp), A7 (placement in
+  the fit), Finding 9 (learned scrollbar), the shared number path (`smModelNumber`) and B1 (unset never / always).
+  Re-anchored to round 8's code: S1, S9, S25, S32, S131 (now caught by H15), S135, S144, S145 and the two type
+  self-checks. Retired (code removed in d48ba79): S17, S18, S143. S159 (the `drawn` reuse) is kept as a comment: no
+  case was found where the reuse fires.
+- Open (Finding 9 residual, measured, not fixed): an inexact measurement (the box would end inside a row) is still
+  redone as a full render per candidate. Three panels x five drivers at 120 x 200 -> 119: marks created / shown
+  Vertical bridge 63 / 21 and Horizontal ranked 63 / 21 at head and at bfba6a0 (hidden scrollbars); Bars against
+  baseline with Content padding 0 saved 45 / 15 at head against 30 / 15 at bfba6a0; Vertical bridge in real
+  scrollbars 63 / 21 at head against 21 / 21 at bfba6a0 (round 7's early return, which A5 removed). Bounded by
+  the candidate count; not in H2 since it fails at head.
 - S2 (shared round B2's accent ladder): the arm equals min(52, max(12, floor(shorter inner side / 3))) over a ladder
   down to 90x60, with and without an 8 px border, never above bfba6a0's 52, inside the card, no scrollbar.
 - F5 now compares Small multiples' text with the shared `formatModelNumber` on every B3 row (`nf_rows.cjs`):

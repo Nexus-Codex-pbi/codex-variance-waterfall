@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (one hundred and forty-three run (fix round 7 adds S135-S146); S68, S116 and S118 kept as comments, not run) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (one hundred and fifty-five run (fix round 7 adds S135-S146; fix round 8 adds S147-S162 and retires S17, S18 and S143, code removed); S68, S116, S118 and S159 kept as comments, not run) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once (a HARNESS ERROR, counted), or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -33,7 +33,7 @@ PY
     echo "  mutant does not typecheck: $(grep -m1 'error TS' "$VW_OUT/tsc.log" | cut -c1-160)"; return 2
   fi
 }
-SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1 W2 W3 W4 W6 Y1 Y2 Y3 Y4 Y5 Y6 Y7 Y8 Y9 H1 H2 H3 H4 H5 H6 H8 H9 H10 H11"
+SM_GROUPS="G6 G7 G8 G10 G11 G12 G15 S9 C1 C3 T2 F1 F2 F3 F4 F5 R1 R2 R3 R6 R5 R8 R7 R4 V1 V2 V3 X1 X2 X3 X4 X5 N1 N2 N3 N4 N5 N9 N8 E1 E2 E3 E4 E5 P1 P2 P3 P4 P5 P6 P7 K1 B1 B2 B3 B4 L1 L2 PA1 W1 W2 W3 W4 W6 Y1 Y2 Y3 Y4 Y5 Y6 Y7 Y8 Y9 H1 H2 H3 H4 H5 H6 H8 H9 H10 H11 H12 H14 H15 H16"
 # Fix round 7: a targeted run. SM_ONLY="S1,S16,..." runs only those mutants (by the name before the first "-"; the
 # self-checks always run) and SM_ONLY_GROUPS sets the control's groups. Unset: the whole catalogue.
 SM_GROUPS="${SM_ONLY_GROUPS:-$SM_GROUPS}"
@@ -64,7 +64,7 @@ run() {  # name group file anchor replacement
 }
 # Fix round 7: compensatedRunning carries Shewchuk partials (review 7 item 1); S1 re-anchored: a plain running sum.
 run S1-no-compensation G6 src/multiples.ts \
-  'value = partials ? roundPartials(partials) : null;' 'value = (out.length ? out[out.length - 1] : start) + terms[k];'
+  'value = partials ? roundPartials(partials) : exactSum(flat);' 'value = (out.length ? out[out.length - 1] : startTerms[0]) + add[0];'
 run S2-typed-key G12 src/multiples.ts \
   'if (typeof value === "number") return `n:${' 'if (typeof value === "number") return `s:${'
 run S3-locale-order S9 src/multiples.ts \
@@ -81,7 +81,7 @@ run S8-sm-segment-notice-removed G11 src/visual.ts \
   'notices.push(this.smText("Segment_Notice_Panels",' 'void (this.smText("Segment_Notice_Panels",'
 # Round 1 (Codex T2): net change, step colour direction and the Other step order each need their own catch.
 run S9-net-from-endpoints C1 src/multiples.ts \
-  'const net = exactSum(usable.map(s => s.value as number));' 'const net = closing - opening;'
+  'const net = exactSum(([] as number[]).concat(...usable.map(termsOf)));' 'const net = closing - opening;'
 run S10-colour-swap T2 src/multiplesRenderers.ts \
   'return p.stepColor(step.kind, step.rowIndex);' 'return p.stepColor(step.kind === "positive" ? "negative" : "positive", step.rowIndex);'
 run S11-order-first-seen-union C3 src/multiples.ts \
@@ -97,10 +97,12 @@ run S15-summary-ignores-blank-measure F3 src/multiplesRenderers.ts \
   'return pm.status === "ok" && (hostTruncated || pm.unusable > 0 || pm.otherPartial);' 'return pm.status === "ok" && hostTruncated;'
 run S16-precision-state-fixed-threshold F4 src/multiplesRenderers.ts \
   '.every(v => !showsNonZero(format(v)));' '.every(v => Math.abs(v) < 1e-12);'
-run S17-cached-formatter-key-ignores-max-digits F5 src/visual.ts \
-  '${min}|${max}' '${min}|${min}'
-run S18-cached-currency-drops-sign F5 src/visual.ts \
-  'const sign = n < 0 && /[1-9]/.test(body) ? "-" : "";' 'const sign = "";'
+# Retired fix round 8 (code removed in d48ba79: Small multiples prints the shared formatModelNumber):
+# run S17-cached-formatter-key-ignores-max-digits F5 src/visual.ts \
+#   '${min}|${max}' '${min}|${min}'
+# Retired fix round 8 (code removed in d48ba79: Small multiples prints the shared formatModelNumber):
+# run S18-cached-currency-drops-sign F5 src/visual.ts \
+#   'const sign = n < 0 && /[1-9]/.test(body) ? "-" : "";' 'const sign = "";'
 run S19-running-total-from-cumstart R1 src/visual.ts \
   'n(s.cumEnd)' 'n(s.cumStart)'
 run S20-level-change-shows-level R1 src/visual.ts \
@@ -114,7 +116,7 @@ run S23-negative-zero-shares-cache-entry R6 src/visual.ts \
 run S24-header-marker-only-for-host-truncation R5 src/multiplesRenderers.ts \
   'format(pm.closing)) + (isPartial(pm) ? PARTIAL : "")' 'format(pm.closing)) + (ctx.partialTotals ? PARTIAL : "")'
 run S25-alike-names-not-typed R8 src/multiples.ts \
-  '(first.get(n) as number) > 1' '(first.get(n) as number) > 99'
+  'count(first, n) > 1' 'count(first, n) > 99'
 run S26-key-never-collapses R7 src/multiplesRenderers.ts \
   'const KEY_MAX_SHARE = 0.25;' 'const KEY_MAX_SHARE = 9;'
 run S27-escape-never-clears-selection R4 src/visual.ts \
@@ -128,7 +130,7 @@ run S30-blank-driver-drops-its-slot V3 src/multiples.ts \
 run S31-panel-footer-repeats-blank-rows X1 src/multiplesRenderers.ts \
   'if (pm.otherCoverage) feet.push(ctx.text.partialCoverage);' 'if (pm.otherCoverage || pm.unusable > 0) feet.push(ctx.text.partialCoverage);'
 run S32-blank-slot-drawn-as-a-line X2 src/multiplesRenderers.ts \
-  'rect.attr("x", from).attr("y", level - len / 2).attr("width", Math.max(2, thickness)).attr("height", len);' 'rect.attr("x", from).attr("y", level - 0.75).attr("width", Math.max(2, thickness)).attr("height", 1.5);'
+  'rect.attr("x", from).attr("y", inside(level - len / 2)).attr("width", Math.max(2, thickness)).attr("height", len);' 'rect.attr("x", from).attr("y", level - 0.75).attr("width", Math.max(2, thickness)).attr("height", 1.5);'
 run S33-horizontal-connector-broken-at-blank X3 src/multiplesRenderers.ts \
   'svg.append("line").classed("wf-sm-connector", true).attr("x1", lx).attr("x2", lx).attr("y1", yOf(i)).attr("y2", yOf(i) + barH)' 'svg.append("line").classed("wf-sm-connector", true).attr("x1", lx).attr("x2", lx).attr("y1", yOf(i)).attr("y2", yOf(i))'
 run S34-closing-never-gets-its-own-slot X4 src/multiplesRenderers.ts \
@@ -357,8 +359,8 @@ run S129-tooltip-raised-from-the-configured-places Y7 src/visual.ts \
   'const from = Math.max(this.currentDecimalPlaces + 1, fraction ? fraction[1].length : 0);' 'const from = this.currentDecimalPlaces + 1 + 0 * (fraction ? 1 : 0);'
 run S130-label-sign-on-a-zero-reading Y7 src/multiplesRenderers.ts \
   'return (v > 0 && showsNonZero(body) ? "+" : "") + body;' 'return (v > 0 ? "+" : "") + body;'
-run S131-no-column-search-for-labels Y9 src/multiplesRenderers.ts \
-  'if (first.full) { clear(); return renderMultiplesOnce(ctx).result; }' 'if (first.full || first.labels >= 0) { clear(); return renderMultiplesOnce(ctx).result; }'
+run S131-no-column-search-for-labels H15 src/multiplesRenderers.ts \
+  'if (first.full && (first.heads ?? 0) >= total) return finish(null);' 'if (first.full || first.labels >= 0) return finish(null);'
 run S132-labelled-mark-reads-the-trimmed-form Y1 src/visual.ts \
   'const own = (v: number) => d.labelled ? this.smTipNumber(v, false)' 'const own = (v: number) => !d ? this.smTipNumber(v, false)'
 run S133-labelled-flag-never-set Y1 src/multiplesRenderers.ts \
@@ -368,7 +370,7 @@ run S134-RM1-trim-below-the-configured-places Y1 src/visual.ts \
 # Fix round 7 (review 7): one or more catches per item. S1, S16, S117, S130 and S131 above were re-anchored to the
 # code this round rewrote (their old anchors matched 0 times).
 run S135-running-partials-collapsed H1 src/multiples.ts \
-  'partials = addPartial(partials, terms[k]);' 'partials = addPartial([roundPartials(partials)], terms[k]);'
+  'if (partials) partials = addPartial(partials, t);' 'if (partials) partials = addPartial([roundPartials(partials)], t);'
 run S136-every-candidate-drawn-in-full H2 src/multiplesRenderers.ts \
   'const m = renderMultiplesOnce(at(c, true));' 'const m = renderMultiplesOnce(at(c, false));'
 run S137-layout-ignores-the-scrollbar H3 src/multiplesRenderers.ts \
@@ -383,14 +385,52 @@ run S141-dashes-ignore-kept-dashes H6 src/multiplesRenderers.ts \
   'if (meets) d.remove(); else labels.push(b);' 'if (meets) d.remove();'
 run S142-subnormal-tick-step-unguarded H8 src/multiplesRenderers.ts \
   'if (!Number.isFinite(inc) || inc === 0) return [];' 'if (inc === 0) return [];'
-run S143-percent-product-overflows H9 src/visual.ts \
-  'if (Number.isFinite(product)) {' 'if (!Number.isNaN(product)) {'
+# Retired fix round 8 (code removed in d48ba79: Small multiples prints the shared formatModelNumber):
+# run S143-percent-product-overflows H9 src/visual.ts \
+#   'if (Number.isFinite(product)) {' 'if (!Number.isNaN(product)) {'
 run S144-empty-text-caption-empty H10 src/multiples.ts \
-  'const isEmpty = (p: PanelModel) => typeof p.label === "string" && p.label.trim() === "";' 'const isEmpty = (p: PanelModel) => typeof p.label === "string" && p.label === "\u0001";'
+  'const isEmpty = (p: PanelModel) => typeof p.label === "string" && visuallyEmpty(p.label);' 'const isEmpty = (p: PanelModel) => typeof p.label === "string" && p.label === "\u0001";'
 run S145-ordinal-lands-on-a-shown-caption H10 src/multiples.ts \
-  'do { k++; name = `${n} (${k})`; } while (used.has(name));' 'do { k++; name = `${n} (${k})`; } while (false);'
+  'do { k++; name = `${n} (${k})`; } while (used.has(reads(name)));' 'do { k++; name = `${n} (${k})`; } while (false);'
 run S146-literal-digits-count-as-nonzero H11 src/multiplesRenderers.ts \
   'for (const l of literals) if (l) text = text.split(l).join("");' 'for (const l of literals) if (l && !l) text = text.split(l).join("");'
+# Fix round 8 (review 8 A1-A8, shared round B1, Finding 9): touched code only.
+run S147-other-opening-terms-dropped H12 src/multiples.ts \
+  '        omitted.map(p => p.opening));' '        undefined);'
+run S148-other-step-terms-dropped H12 src/multiples.ts \
+  'terms: entry.terms.slice() });' '});'
+run S149-quoted-percent-is-a-token H11 src/visual.ts \
+  'return section.replace(/"[^"]*"?|'"'"'[^'"'"']*'"'"'?|\\./g, "").indexOf("%") >= 0;' 'return section.indexOf("%") >= 0;'
+run S150-exponent-section-choice-skipped H11 src/visual.ts \
+  'const section = (v < 0 && sections.length > 1 ? sections[1] : sections[0]) || "";' 'const section = sections[0] || "";'
+run S151-exponent-affixes-dropped H11 src/visual.ts \
+  'return Visual.smWithDigits(this.smFmt(v < 0 ? -1 : 1, this.currentDisplayUnits, this.currentDecimalPlaces), body, v < 0, this.smLiterals());' 'return (v < 0 ? "-" : "") + body;'
+run S152-caption-normalisation-removed H10 src/multiples.ts \
+  'const nfc = typeof text.normalize === "function" ? text.normalize("NFC") : text;' 'const nfc = text;'
+run S153-invisible-only-name-not-empty H10 src/multiples.ts \
+  'export function visuallyEmpty(text: string): boolean {' 'export function visuallyEmpty(text: string): boolean {
+    if (text.length > 0) return text.trim() === "";'
+run S154-headings-dropped-from-ranking H15 src/multiplesRenderers.ts \
+  'const better = (h: number, l: number, c: number) => h > best.heads || (h === best.heads && (l > best.labels' 'const better = (h: number, l: number, c: number) => h < 0 || (h === h && (l > best.labels'
+run S155-key-never-folds-for-rows H15 src/multiplesRenderers.ts \
+  'if (key && !key.classed("wf-sm-key-collapsed") && rowsIn(availH + keyH - subLineH) > rowsIn(availH)) {' 'if (key && !key.classed("wf-sm-key-collapsed") && rowsIn(availH + keyH - subLineH) < 0) {'
+run S156-gap-box-not-clamped H16 src/multiplesRenderers.ts \
+  'const inside = (v: number): number => Math.max(room.min, Math.min(room.max - len, v));' 'const inside = (v: number): number => v + 0 * room.min;'
+run S157-total-fit-skips-placement H16 src/multiplesRenderers.ts \
+  'return text !== null && baselineLabelAt(ctx, pm, text, i, v, width, plotH, y, x, barW, shown, ownClosing) !== null;' 'return text !== null || baselineLabelAt(ctx, pm, text as string, i, v, width, plotH, y, x, barW, shown, ownClosing) !== null;'
+run S158-learned-scrollbar-unused H2 src/multiplesRenderers.ts \
+  'if (!once.plotsOnScroll && !once.narrowBy) once.learned = scrollbar;' 'if (!once.plotsOnScroll && !once.narrowBy && scrollbar < 0) once.learned = scrollbar;'
+# S159 kept as a comment, not run (fix round 8): no case found where the `drawn` reuse fires. The reuse needs the
+# winner to be the LAST candidate measured and inexact; a probe over 3x5 and 12x6 data, three paddings, three styles and
+# small cards, and H2's cases, built the same marks with and without it (measured on a scratch build).
+# run S159-full-measure-redrawn H2 src/multiplesRenderers.ts \
+#   'if (drawn && drawn.c === c) return drawn.result;' 'if (drawn && drawn.c === c && c === -1) return drawn.result;'
+run S160-sm-number-first-section-only F5 src/visual.ts \
+  'private smModelNumber = (n: number, format: string | null | undefined, locale?: string): string => formatModelNumber(n, format, locale);' 'private smModelNumber = (n: number, format: string | null | undefined, locale?: string): string => formatModelNumber(n, format ? format.split(";")[0] : format, locale);'
+run S161-auto-background-never-unset H14 src/visual.ts \
+  'autoBgIsUnset: !backgroundOff && backgroundColorIsUnset(options.dataViews?.[0]?.metadata?.objects),' 'autoBgIsUnset: false && backgroundColorIsUnset(options.dataViews?.[0]?.metadata?.objects),'
+run S162-auto-background-always-unset H14 src/visual.ts \
+  'autoBgIsUnset: !backgroundOff && backgroundColorIsUnset(options.dataViews?.[0]?.metadata?.objects),' 'autoBgIsUnset: !backgroundOff || backgroundColorIsUnset(options.dataViews?.[0]?.metadata?.objects),'
 # Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
 # mutant the tests "caught". Not counted in the harness-error total above.
 printf '\nconst broken: = 5;\n' >> src/visual.ts
@@ -406,11 +446,11 @@ else echo "HARNESS-CHECK zero-match anchor: NOT reported as a harness error: $ze
 # Harness self-checks (fix round 4, review 4 item 5): a type-only mutant (behaviour unchanged) and a type error that also
 # changes behaviour (the G6 arithmetic) must each be a HARNESS ERROR (type error), never caught or survived. Run in
 # subshells so they are not counted above.
-t1=$(run SELFCHECK-type-only G6 src/multiples.ts 'value = partials ? roundPartials(partials) : null;' 'value = partials ? roundPartials(partials) as unknown as string : null;')
+t1=$(run SELFCHECK-type-only G6 src/multiples.ts 'value = partials ? roundPartials(partials) : exactSum(flat);' 'value = partials ? roundPartials(partials) as unknown as string : exactSum(flat);')
 if echo "$t1" | grep -q "MUTATION SELFCHECK-type-only: HARNESS ERROR (type error: tsc --noEmit failed)"; then
   echo "HARNESS-CHECK type-only mutant: HARNESS ERROR (type error), as required"
 else echo "HARNESS-CHECK type-only mutant: NOT reported as a type error: $t1"; fail=1; fi
-t2=$(run SELFCHECK-type-and-behaviour G6 src/multiples.ts 'value = partials ? roundPartials(partials) : null;' 'value = partials ? partials.length as unknown as string : null;')
+t2=$(run SELFCHECK-type-and-behaviour G6 src/multiples.ts 'value = partials ? roundPartials(partials) : exactSum(flat);' 'value = partials ? partials.length as unknown as string : exactSum(flat);')
 if echo "$t2" | grep -q "MUTATION SELFCHECK-type-and-behaviour: HARNESS ERROR (type error: tsc --noEmit failed)"; then
   echo "HARNESS-CHECK type-error-plus-behaviour mutant: HARNESS ERROR (type error), as required"
 else echo "HARNESS-CHECK type-error-plus-behaviour mutant: NOT reported as a type error: $t2"; fail=1; fi

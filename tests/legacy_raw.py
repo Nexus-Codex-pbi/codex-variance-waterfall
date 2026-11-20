@@ -169,6 +169,18 @@ def css_differs(m, r):
     return None
 
 
+def css_selfcheck():
+    """G1's validator is exact (review 8 measured 215 vs 211 at 335x211): planted host scroll heights one either side of
+    main's height less its measured gap are rejected, the exact one accepted, and any other display is rejected. Runs
+    before every legacy_raw run; a failure is a harness error."""
+    m = {'box': [0, 0, 335, 207], 'display': 'inline', 'scroll': [335, 335, 215, 211], 'blockScroll': 211}
+    def r(sh, display='block'):
+        return {'box': [0, 0, 335, 207], 'display': display, 'scroll': [335, 335, sh, 211]}
+    bad = [x for x, want in ((r(211), None), (r(212), 'reject'), (r(210), 'reject'), (r(215), 'reject'),
+                             (r(211, 'inline'), 'reject')) if (css_differs(m, x) is None) != (want is None)]
+    return bad
+
+
 def one(browser, bundle, fx, theme, vp, overlay):
     w, h = fx.get('size') or render.VIEWPORTS[vp]
     cfg = render.mount_config(fx, theme, w, h, overlay)
@@ -194,6 +206,11 @@ def main():
     ap.add_argument('--out', default=str(render.OUT_ROOT / 'legacy-raw'))
     args = ap.parse_args()
     variants = [v for v in args.variants.split(',') if v]
+    planted = css_selfcheck()
+    if planted:
+        print(f'LEGACY_RAW: HARNESS ERROR the exact CSS validator accepted or rejected wrongly: {planted}')
+        print('LEGACY_RAW_EXIT 2')
+        sys.exit(2)
     unknown = [v for v in variants if v not in VARIANTS]
     if unknown:
         print(f'LEGACY_RAW: HARNESS ERROR unknown variants {unknown}')

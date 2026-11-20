@@ -4127,8 +4127,14 @@ def y8(browser, g):
 def y9(browser, g):
     """Fix round 6 Y9 (review 6 item 4). A larger card never shows fewer labels: at dca1b5c three panels going from
     250 to 300 px wide moved from one column to two and dropped their value labels (Vertical bridge 17 to 6,
-    Horizontal ranked 17 to 0). Spot pairs from review 6's sweep; the full 10 px sweep is tests/sm_density.py."""
+    Horizontal ranked 17 to 0). Spot pairs from review 6's sweep; the full 10 px sweep is tests/sm_density.py.
+    Fix round 8 (coordinator ruling A5, for the owner's review): the check is the ORDER (plots, panel headings wholly
+    in view, value labels wholly in view, names served), never falling lexicographically, and headings in the DOM never
+    falling. The ruling's stated cost is this group's old per-count check: neg3 at 300 px now takes the second column
+    that brings more whole panels into view and gives up value labels (Vertical bridge 6 -> 4, Horizontal ranked
+    6 -> 0, measured at d4c3a3e); the labels stay in the tooltips."""
     import sm_density
+    import sm_ladder as lad
     for dn, st, sizes in (('neg3', 'verticalBridge', ((250, 300), (300, 300))), ('neg3', 'horizontalRanked', ((250, 300), (300, 300))),
                           ('lease', 'horizontalRanked', ((200, 300), (250, 300), (300, 300))), ('shops9', 'horizontalRanked', ((250, 300), (300, 300)))):
         rows, fmt = sm_density.SETS[dn]
@@ -4136,12 +4142,13 @@ def y9(browser, g):
         for size in sizes:
             c = Case(browser, rows, sm(style=st), size=size, extra={'formats': fmt} if fmt else None)
             try:
-                counts.append((size, c.js(sm_density.COUNT_JS, False)))
+                counts.append((size, c.js(lad.COUNT_JS, 0)))
             finally:
                 c.close()
-        v = [(sz[0], r['values'], r['names']) for sz, r in counts]
-        g.check(f'{dn} {st}: value labels and names never fall as the card widens {v}',
-                all(v[i + 1][1] >= v[i][1] and v[i + 1][2] >= v[i][2] for i in range(len(v) - 1)), counts)
+        v = [(sz[0],) + tuple(r[k] for k in ('plots', 'visible', 'values', 'names')) for sz, r in counts]
+        ok = all(max(t[1:] for t in v[:i + 1]) <= v[i + 1][1:] for i in range(len(v) - 1)) \
+            and all(counts[i + 1][1]['headings'] >= counts[i][1]['headings'] for i in range(len(counts) - 1))
+        g.check(f'{dn} {st}: (plots, visible, values, names) never falls as the card widens {v}', ok, counts)
 
 
 
@@ -4549,7 +4556,7 @@ def h11(browser, g):
     # "$". The section's own text is kept around the exponent digits, x100 only for an unquoted percent.
     for fmt, v, want in (('0.00% "FY25"', 1e-190, ['1e-188%', 'FY25']), ('$#,0.00', -5e-324, ['-$5e-324']),
                          ('#,0.00;(#,0.00)', -5e-324, ['(5e-324)']), ('0.00"%"', 1e-200, ['1e-200%']),
-                         ('"EUR "0.00', 3e-310, ['EUR 3e-310'])):
+                         ('"EUR "0.00', 3e-310, ['EUR 3e-310']), ('#,0.00;-0.00%', -1e-200, ['-1e-198%'])):
         rows = [row('Leg 0', 'Dock', 0, v), row('Leg 1', 'Dock', 0, 1)]
         for st in STYLES:
             c = Case(browser, rows, sm(style=st), size=(1100, 620), extra={'formats': {'variance': fmt}})
@@ -4622,7 +4629,7 @@ def h12_sets(seed, count):
     return sets
 
 
-def h12_check(other_ref, got, style, seen=None):
+def h12_check(other_ref, got, style, seen=None, defer=None):
     """The summed Other panel the visual built and announced vs the exact reference: every running total (bridge
     cumEnd, baseline level), the closing, and every number in its accessible names, each the exact value rounded
     once. Returns a list of mismatches."""
@@ -4664,8 +4671,26 @@ def h12_check(other_ref, got, style, seen=None):
             if seen is not None:
                 seen.append(k)
             if v is None or f(v) != f(exact):
-                bad.append(('aria', style, m['kind'], k, items[k], f(exact)))
+                # Fix round 8 (Step S, shared fa1de0ba): Power BI prints at most 17 significant digits, so a total
+                # past 2^53 is announced as Microsoft prints the exact value (-$144,115,188,075,855,900.00 for
+                # -144115188075855872), which no longer parses back to the double. Such a text is checked against
+                # the shared formatter's text for the exact value (h12_resolve); `defer` None keeps the strict test.
+                if defer is not None and v is not None:
+                    defer.append((items[k].replace(' (partial)', ''), f(exact), ('aria', style, m['kind'], k, items[k], f(exact))))
+                else:
+                    bad.append(('aria', style, m['kind'], k, items[k], f(exact)))
     return bad
+
+
+def h12_resolve(defer, fmt='$#,0.00'):
+    """Deferred announced totals (text, exact double, report): wrong unless the text is exactly what the shared
+    formatModelNumber prints for the exact value (tests/nf_rows.cjs --format, one node run)."""
+    if not defer:
+        return []
+    import subprocess
+    texts = json.loads(subprocess.run(['node', str(Path(__file__).resolve().parent / 'nf_rows.cjs'), '--format'],
+                                      input=json.dumps([[x, fmt] for _, x, _ in defer]), capture_output=True, text=True, check=True).stdout)
+    return [rep for (text, _, rep), want in zip(defer, texts) if text != want]
 
 
 def h12_other(data, st):
@@ -4817,8 +4842,9 @@ def h12(browser, g):
             c = Case(browser, data, obj(st), size=(1100, 620), extra=fmt)
             try:
                 got = json.loads(c.js(H12_JS, [[data]]))[0]
-                seen = []
-                bad = h12_check(exp, got, st, seen)
+                seen, defer = [], []
+                bad = h12_check(exp, got, st, seen, defer)
+                bad += h12_resolve(defer)
                 # Bars against baseline draws this panel compact (its levels cannot make a 16 px bar beside the 2^54
                 # opening): no mark announces a level there, and the model levels are what is checked.
                 g.check(f'{label} {st}: Other running totals, levels, closing and {len(seen)} announced totals exact', not bad and (len(seen) >= 3 or st == 'baselineBars'), bad[:3])
@@ -4833,16 +4859,18 @@ def h12(browser, g):
         sets = h12_sets(20261120, 3000)
         c = Case(browser, sets[0], obj(st), size=(1100, 620), extra=fmt)
         try:
-            bad_here, seen = [], []
+            bad_here, seen, defer, deferred = [], [], [], 0
             for lo in range(0, len(sets), 100):
                 chunk = sets[lo:lo + 100]
                 outs = json.loads(c.js(H12_JS, [chunk]))
                 for data, got in zip(chunk, outs):
                     exp = h12_other(data, st)
-                    b = h12_check(exp, got, st, seen)
+                    b = h12_check(exp, got, st, seen, defer)
                     total += 1
                     if b:
                         bad_here.append(b[0])
+            deferred = len(defer)
+            bad_here += h12_resolve(defer)
             wrong[st] = bad_here
             # Focus tooltips on a sample: they state exactly what the accessible names state (checked above).
             tips_n, tbad = 0, []
@@ -4854,7 +4882,7 @@ def h12(browser, g):
                         tbad.append((t['aria'], t['items']))
             g.check(f'{st}: 30 seeded sets, {tips_n} Other focus tooltips equal the accessible names', tips_n and not tbad, tbad[:2])
             g.check(f'{st}: 3000 seeded summed-Other sequences, every prefix, level, closing and announced total exact '
-                    f'({len(bad_here)} wrong, {len(seen)} announced totals read)', not bad_here and len(seen) >= 3000, bad_here[:2])
+                    f'({len(bad_here)} wrong, {len(seen)} announced totals read, {deferred} past 17 digits checked against the shared formatter)', not bad_here and len(seen) >= 3000, bad_here[:2])
         finally:
             c.close()
     print(f'  H12 seeded: {total} panel renders, wrong per style ' + ', '.join(f'{k} {len(v)}' for k, v in wrong.items()))
@@ -4952,6 +4980,102 @@ def h14(browser, g):
         finally:
             c.close()
         g.check(f'control, {label}: the shipped card ({r["bg"]})', ok(r['bg']), r['bg'])
+
+
+def h15(browser, g):
+    """Fix round 8 A5 (review 8): one pixel larger never shows less. The ruling (coordinator, for the owner's review):
+    (plots, wholly visible headings, wholly visible value labels, served names) never falls lexicographically against
+    the running maximum along a 1 px ladder, and headings in the DOM never fall. Short ladders around review 8's sizes
+    (three panels, Columns 3: Bars against baseline 480 wide 229 -> 230 high, Vertical bridge 150 -> 151, Horizontal
+    ranked 350 high 93 -> 94 wide) and the key-fold sizes (a narrower card wrapped the key open, 255 -> 256 wide),
+    each size a fresh mount, in a Chromium with real scrollbars. tests/sm_ladder.py runs the full ladders."""
+    import sm_ladder as lad
+    ladders = [('H baselineBars', 'baselineBars', [(480, h) for h in range(220, 241)]),
+               ('H verticalBridge', 'verticalBridge', [(480, h) for h in range(140, 161)]),
+               ('W horizontalRanked', 'horizontalRanked', [(w, 350) for w in range(85, 101)])]
+    # bfba6a0's full ladder fell here (order falls 51, all W baselineBars: (3, 2, 2, 15) at 206x350 but (3, 1, 1, 15)
+    # from 256x350, the key wrapped open on the narrower card); the review's H sizes are not order falls at bfba6a0.
+    ladders += [('W key baselineBars', 'baselineBars', [(w, 350) for w in range(200, 263)])]
+    ladders += [(f'W key {st}', st, [(w, 350) for w in range(245, 266)]) for st in STYLES if st != 'baselineBars']
+    order = ('plots', 'visible', 'values', 'names')
+    real = real_scrollbars(browser)
+    try:
+        for name, st, sizes in ladders:
+            best = at = None
+            hbest = -1
+            falls, hfalls = [], []
+            for size in sizes:
+                c = Case(real, lad.ROWS, sm(style=st, columns=3), size=size, docmode='standards')
+                try:
+                    r = c.js(lad.COUNT_JS, 0)
+                finally:
+                    c.close()
+                t = tuple(r[k] for k in order)
+                if best is not None and t < best:
+                    falls.append((at, best, size, t))
+                if best is None or t > best:
+                    best, at = t, size
+                if r['headings'] < hbest:
+                    hfalls.append((size, r['headings']))
+                hbest = max(hbest, r['headings'])
+            g.check(f'{name} {sizes[0][0]}x{sizes[0][1]}..{sizes[-1][0]}x{sizes[-1][1]}: (plots, visible, values, names) never falls; '
+                    f'headings never fall ({len(sizes)} sizes)', not falls and not hfalls, (falls[:2], hfalls[:2]))
+        # The ranking itself (ruling point 2): where a second column brings more whole panels into view the search
+        # takes it and gives up labels. Review 6's neg3 at 300 x 300 (Y9's pair): one column shows 1 whole heading and
+        # 6 labels, two columns 2 and 4 (Vertical bridge) or 0 (Horizontal ranked); head chooses two (measured at
+        # d4c3a3e, in the shared browser as Y9 runs it; with real scrollbars both builds keep one column), bfba6a0 chose
+        # one.
+        import sm_density
+        rows, fmt = sm_density.SETS['neg3']
+        for st in ('verticalBridge', 'horizontalRanked'):
+            c = Case(browser, rows, sm(style=st), size=(300, 300), extra={'formats': fmt} if fmt else None)
+            try:
+                r = c.js(lad.COUNT_JS, 0)
+            finally:
+                c.close()
+            g.check(f'neg3 {st} 300x300: the search ranks whole headings first (2 whole headings, {r["columns"]} columns)', r['visible'] >= 2, r)
+        # Where whole headings tie, labels decide (ruling point 2): one column keeps every value label that two
+        # columns lose (lease Vertical bridge 400 x 300: 16 labels against 0; neg3 Vertical bridge 300 x 420: 17
+        # against 6; measured at d4c3a3e against a build without the column search).
+        for dn, st, size, want in (('lease', 'verticalBridge', (400, 300), 16), ('neg3', 'verticalBridge', (300, 420), 17)):
+            rows, fmt = sm_density.SETS[dn]
+            c = Case(browser, rows, sm(style=st), size=size, extra={'formats': fmt} if fmt else None)
+            try:
+                r = c.js(lad.COUNT_JS, 0)
+            finally:
+                c.close()
+            g.check(f'{dn} {st} {size[0]}x{size[1]}: headings tie, so the search keeps the labels ({r["values"]} >= {want}, {r["columns"]} columns)',
+                    r['values'] >= want, r)
+    finally:
+        real.close()
+
+
+H16_GAP_JS = """() => { const out = []; document.querySelectorAll('svg.wf-sm-plot').forEach(svg => { const H = svg.getBoundingClientRect();
+  svg.querySelectorAll('rect.wf-sm-gap, .wf-sm-gap rect').forEach(r => { const b = r.getBoundingClientRect();
+    if (b.top < H.top - 0.5 || b.bottom > H.bottom + 0.5 || b.left < H.left - 0.5 || b.right > H.right + 0.5)
+      out.push([b.top - H.top, H.bottom - b.bottom, b.left - H.left, H.right - b.right].map(x => +x.toFixed(1))); }); }); return out; }"""
+
+
+def h16(browser, g):
+    """Fix round 8 A6 and A7 (review 8). A6: a vertical bridge's hollow blank-step box crossed the header's "own
+    scale" tag (matrix case 69, 40.1 x 2.8 px). A7: Bars against baseline showed total labels in some panels and not
+    others (cases 33, 71 and the 69 / 71 Bars against baseline variants: "E4 total labels mixed"). Review 8's matrix
+    cases 33, 35, 69 and 71 as drawn, then each in all three styles: no A6 overlap and no E4 mixed labels
+    (tests/sm_overlap_check.py's layout checks)."""
+    from sm_overlap_check import review8_case, REVIEW8_EXTRA
+    # (33, 2 x 7, Vertical bridge): the A6 repro at head, where the round-8 layout no longer draws case 69's crossing.
+    # (70, Vertical bridge, 801 x 501): without the clamp two hollow boxes start 4.6 px above their plot.
+    cases = [(i, None, None, None) for i in (33, 35, 69, 71)] + [(i, None, None, st) for i, st in REVIEW8_EXTRA] + [(33, 2, 7, 'verticalBridge'), (70, None, None, 'verticalBridge')]
+    for i, n, k, st in cases:
+        fixture, theme, size = review8_case(i, n, k, style=st)
+        c = Case(browser, fixture['rows'], fixture['objects'], theme=theme, size=size, extra={'formats': fixture['formats']}, docmode='standards')
+        try:
+            out = c.js(LAYOUT_JS, MIN_PLOT_H)
+            outside = c.js(H16_GAP_JS)
+        finally:
+            c.close()
+        probs = [q for q in out['problems'] if q.startswith('A6 ') or q.startswith('E4 ')] + [f'gap box outside its plot {o}' for o in outside]
+        g.check(f'review 8 case {i}{f" {n}x{k}" if n else ""} {st or "as drawn"} {size[0]}x{size[1]} {theme}: no A6 tag overlap, no mixed labels, every hollow box inside its plot', not probs, probs[:3])
 
 
 B2_JS = """() => { const t = document.querySelector('.codex-card-signature-tl').parentElement; const se = document.scrollingElement;
@@ -5070,7 +5194,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('H8 subnormal values draw', h8), ('H9 no Infinity percent', h9),
           ('H10 unique non-empty captions', h10), ('H11 quoted percent literal kept', h11),
           ('H12 summed Other running totals exact', h12), ('H13 quoted and escaped percent print as Microsoft prints', h13),
-          ('H14 Automatic follows a dark report theme', h14), ('S2 corner accent shrinks, never grows', s2)]
+          ('H14 Automatic follows a dark report theme', h14), ('S2 corner accent shrinks, never grows', s2),
+          ('H15 one pixel more never shows less', h15), ('H16 review 8 blank-step box and total labels', h16)]
 
 
 def main():
