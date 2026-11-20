@@ -94,6 +94,15 @@ export function formatModelNumber(n: number, format: string | null | undefined, 
                 // rendered with the positive section, never as "(0.00)".
                 return /[1-9]/.test(body) ? `(${body})` : formatModelNumber(0, sections[0], locale);
             }
+            // Any other explicit negative section prints the magnitude with
+            // that section as written (shared-code round 3, 2026-11-20):
+            // `0.0" gain";0.0" loss"` printed -3.5 as "-3.5", never "3.5 loss".
+            if (negative && typeof n === "number" && isFinite(n)) {
+                const own = formatNegativeSection(n, sections[1], locale);
+                if (own !== null) return own;
+            }
+            // An empty negative section means the positive one, with a minus.
+            if (!negative && typeof n === "number" && isFinite(n)) return formatModelNumber(n, sections[0], locale);
         } else if (n === 0 && sections.length >= 3 && sections[2].trim()) {
             return formatModelNumber(0, sections[2], locale);
         } else {
@@ -117,6 +126,17 @@ export function formatModelNumber(n: number, format: string | null | undefined, 
     // its unit. A section whose literals the legacy path already renders (no
     // literal at all, or an escaped currency prefix such as Desktop's own
     // `\$#,0.00`) keeps that path byte for byte.
+    // Exponent formats, literals inside the digit run, zero-padded integer
+    // patterns and unquoted text around the number (shared-code round 3,
+    // 2026-11-20). The branches below read only a decimal count, so `0.00E+00`
+    // printed 0.00125 as "0.00", `00000` printed 42 as "42", `"part "00"-"00`
+    // printed 1234 as "1,234", and `0.0 kg` and `+0.0;-0.0` lost " kg" and "+".
+    if (typeof n === "number" && isFinite(n)) {
+        const plan = placementPlan(format);
+        if (plan && (planIsStrict(plan) || plan.rawText)) {
+            return formatPlaced(n, plan, locale, planIsStrict(plan), true).text;
+        }
+    }
     if (typeof n === "number" && isFinite(n)) {
         const layout = literalLayout(format);
         if (layout) return formatWithLiterals(n, layout, locale);
@@ -313,4 +333,209 @@ function formatWithLiterals(n: number, layout: LiteralLayout, locale?: string): 
     }
     const negative = digits.charAt(0) === "-";
     return `${negative ? "-" : ""}${layout.prefix}${negative ? digits.slice(1) : digits}${layout.suffix}`;
+}
+
+type SlotKind = "int" | "frac" | "lit" | "point" | "exp";
+
+interface PlacementSlot { kind: SlotKind; text: string; raw?: boolean; }
+
+interface PlacementPlan {
+    slots: PlacementSlot[];
+    /** A grouping comma sits between integer digit placeholders. */
+    group: boolean;
+    percent: boolean;
+    exp: { letter: string; sign: string; digits: number } | null;
+    /** A literal sits between the first and the last digit placeholder. */
+    interior: boolean;
+    /** Unquoted text the older branches drop (`0.0 kg`, `+0.0`, `0.00 EUR`). */
+    rawText: boolean;
+    /** Integer positions that always print (from the leftmost `0` rightwards). */
+    intRequired: number;
+    intSlots: number;
+    fracMin: number;
+    fracMax: number;
+}
+
+/**
+ *  One section read position by position, the way .NET custom numeric formats
+ *  (and powerbi-visuals-utils-formattingutils 6.1.2, the measured reference)
+ *  place digits: integer digits fill the placeholders right to left, surplus
+ *  digits join the first placeholder, and every literal prints where it was
+ *  written. Null for shapes this reader does not take (no integer placeholder,
+ *  a second decimal point, per-mille, a section separator, an unterminated
+ *  quote); those stay on the older branches.
+ */
+function placementPlan(section: string): PlacementPlan | null {
+    // Standard format strings ("N0", "P1", "F2") are not custom patterns.
+    if (/^\s*[A-Za-z]\d*\s*$/.test(section)) return null;
+    const tokens = tokenizeSection(section);
+    if (!tokens) return null;
+    const isDigit = (t: FormatToken | undefined): boolean => !!t && t.raw && (t.text === "0" || t.text === "#");
+    let point = -1;
+    let lastIntDigit = -1;
+    for (let i = 0; i < tokens.length; i++) {
+        const t = tokens[i];
+        if (!t.raw) continue;
+        if (t.text === ";" || t.text === "\u2030") return null;
+        if (t.text === ".") { if (point >= 0) return null; point = i; }
+        if (isDigit(t) && point < 0) lastIntDigit = i;
+    }
+    if (lastIntDigit < 0) return null;
+
+    const slots: PlacementSlot[] = [];
+    const plan: PlacementPlan = { slots, group: false, percent: false, exp: null, interior: false, rawText: false, intRequired: 0, intSlots: 0, fracMin: 0, fracMax: 0 };
+    let seenDigit = false;
+    let firstZero = -1;
+    let fracZeros = 0;
+    for (let i = 0; i < tokens.length; i++) {
+        const t = tokens[i];
+        if (!t.raw) { slots.push({ kind: "lit", text: t.text }); continue; }
+        const c = t.text;
+        if (c === "0" || c === "#") {
+            seenDigit = true;
+            if (point < 0 || i < point) {
+                if (c === "0" && firstZero < 0) firstZero = plan.intSlots;
+                plan.intSlots++;
+                slots.push({ kind: "int", text: c });
+            } else {
+                plan.fracMax++;
+                if (c === "0") fracZeros++;
+                slots.push({ kind: "frac", text: c });
+            }
+        } else if (c === ".") {
+            slots.push({ kind: "point", text: c });
+        } else if (c === ",") {
+            // Between integer placeholders a comma asks for grouping. Any other
+            // comma still here is one the scaling step did not take (`#,0,K`,
+            // `#,0,"K"`): the reference prints the unscaled number with the
+            // "K" (1234.5 as "1,235K"), which reads a thousand times too large.
+            // Those patterns stay on the older path (the number, no unit) until
+            // the owner rules on them.
+            if (seenDigit && i < lastIntDigit) plan.group = true;
+            else return null;
+        } else if ((c === "E" || c === "e") && seenDigit && !plan.exp) {
+            let j = i + 1;
+            let sign = "";
+            if (tokens[j] && tokens[j].raw && (tokens[j].text === "+" || tokens[j].text === "-")) { sign = tokens[j].text; j++; }
+            let digits = 0;
+            while (tokens[j] && tokens[j].raw && tokens[j].text === "0") { digits++; j++; }
+            if (digits > 0) {
+                plan.exp = { letter: c, sign, digits };
+                slots.push({ kind: "exp", text: c });
+                i = j - 1;
+            } else {
+                slots.push({ kind: "lit", text: c, raw: true });
+            }
+        } else {
+            if (c === "%") plan.percent = true;
+            slots.push({ kind: "lit", text: c, raw: true });
+        }
+    }
+    // Same reading as fractionDigitsFor: required = the `0`s, permitted = all.
+    plan.fracMin = fracZeros;
+    plan.intRequired = firstZero < 0 ? 0 : plan.intSlots - firstZero;
+    let first = -1;
+    let last = -1;
+    slots.forEach((s, i) => { if (s.kind === "int" || s.kind === "frac") { if (first < 0) first = i; last = i; } });
+    plan.interior = slots.some((s, i) => s.kind === "lit" && i > first && i < last);
+    // The older currency branch prints a whole prefix that holds a currency
+    // symbol, so raw text there is already kept.
+    const dropped = (s: PlacementSlot): boolean => s.kind === "lit" && !!s.raw && !/^[\s%]$/.test(s.text);
+    const currencyPrefix = slots.slice(0, first).some((s) => s.kind === "lit" && /[$\u00a3\u20ac\u00a5]/.test(s.text));
+    plan.rawText = slots.some((s, i) => dropped(s) && (i > first || !currencyPrefix));
+    return plan;
+}
+
+/** Shapes whose grouping follows the pattern itself; the rest keep the older grouping. */
+function planIsStrict(plan: PlacementPlan): boolean {
+    return !!plan.exp || plan.interior || plan.intRequired > 1;
+}
+
+/**
+ *  Print |n| through a placement plan. `strict` groups only where the section
+ *  has a grouping comma (what the reference prints); otherwise the grouping of
+ *  the older branches is kept (every non-percent pattern groups), so a negative
+ *  section and its positive section group alike. An exponent never groups, and
+ *  a percent sign does not scale an exponent mantissa (reference behaviour).
+ */
+function formatPlaced(n: number, plan: PlacementPlan, locale: string | undefined, strict: boolean, signed: boolean): { text: string; nonZero: boolean } {
+    const v = Math.abs(n);
+    let intDigits: string;
+    let fracDigits: string;
+    let expText = "";
+    if (plan.exp) {
+        const parts = (v === 0 ? "0e+0" : v.toExponential(Math.min(plan.fracMax, 100))).split("e");
+        const mantissa = parts[0].split(".");
+        intDigits = mantissa[0];
+        fracDigits = mantissa[1] || "";
+        while (fracDigits.length < plan.fracMin) fracDigits += "0";
+        while (fracDigits.length > plan.fracMin && fracDigits.charAt(fracDigits.length - 1) === "0") fracDigits = fracDigits.slice(0, -1);
+        const e = Number(parts[1]);
+        const sign = e < 0 ? "-" : plan.exp.sign === "+" ? "+" : "";
+        let magnitude = String(Math.abs(e));
+        while (magnitude.length < plan.exp.digits) magnitude = "0" + magnitude;
+        expText = plan.exp.letter + sign + magnitude;
+    } else {
+        const options = { minimumFractionDigits: plan.fracMin, maximumFractionDigits: plan.fracMax, useGrouping: false };
+        const plain = plan.percent ? percentDigits(v, plan.fracMin, plan.fracMax, "en-US") : v.toLocaleString("en-US", options);
+        const split = plain.split(".");
+        intDigits = split[0];
+        fracDigits = split[1] || "";
+    }
+    const nonZero = /[1-9]/.test(intDigits + fracDigits);
+    if (strict && intDigits === "0" && plan.intRequired === 0) intDigits = "";
+    while (intDigits.length < plan.intRequired) intDigits = "0" + intDigits;
+
+    const sample = (1234.5).toLocaleString(locale);
+    const pointChar = sample.replace(/[\d\s]/g, "").slice(-1) === "," ? "," : ".";
+    const groupMatch = (12345678).toLocaleString(locale).match(/\D/);
+    const groupChar = groupMatch ? groupMatch[0] : ",";
+    const group = !plan.exp && (strict ? plan.group : !plan.percent);
+
+    // Each integer digit, with its separator, goes to a placeholder from the
+    // right; digits beyond the placeholders stay with the first one.
+    const pieces: string[] = [];
+    for (let k = 0; k < intDigits.length; k++) {
+        const right = intDigits.length - 1 - k;
+        pieces.push(intDigits.charAt(k) + (group && right > 0 && right % 3 === 0 ? groupChar : ""));
+    }
+    const surplus = Math.max(0, pieces.length - plan.intSlots);
+    const empty = Math.max(0, plan.intSlots - pieces.length);
+    let intIndex = 0;
+    let fracIndex = 0;
+    let out = "";
+    for (const slot of plan.slots) {
+        if (slot.kind === "lit") {
+            out += slot.text;
+        } else if (slot.kind === "int") {
+            if (intIndex === 0) out += pieces.slice(0, surplus + (empty > 0 ? 0 : 1)).join("");
+            else if (intIndex >= empty) out += pieces[intIndex - empty + surplus] || "";
+            intIndex++;
+        } else if (slot.kind === "point") {
+            if (fracDigits) out += pointChar;
+        } else if (slot.kind === "frac") {
+            out += fracDigits.charAt(fracIndex);
+            fracIndex++;
+        } else {
+            out += expText;
+        }
+    }
+    return { text: (signed && n < 0 && nonZero ? "-" : "") + out, nonZero };
+}
+
+/**
+ *  A negative value through its own (second) section: the magnitude, with the
+ *  section's text exactly as written and no added sign (the reference prints
+ *  "-0.00" for -0.004 through `0.00;-0.00`, and so does this). Null leaves
+ *  the caller on its older path.
+ */
+function formatNegativeSection(n: number, negative: string, locale?: string): string | null {
+    const scaled = scalePowerOf(negative);
+    const plan = placementPlan(scaled.stripped);
+    if (!plan) {
+        const tokens = tokenizeSection(negative);
+        if (!tokens || tokens.some((t) => t.raw && !/^\s$/.test(t.text))) return null;
+        return tokens.map((t) => t.text).join("");
+    }
+    return formatPlaced(Math.abs(n) / Math.pow(1000, scaled.power), plan, locale, planIsStrict(plan), false).text;
 }
