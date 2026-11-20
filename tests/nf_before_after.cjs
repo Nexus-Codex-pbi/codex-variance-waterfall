@@ -9,10 +9,11 @@
 //
 //   N1  every output that CHANGES (OLD != NEW) equals the reference, or falls in ONE named class of
 //       _shared/tests/numberFormat.placement.cjs (classify(), copied verbatim below). A changed output in no class
-//       fails (the round's stop condition). grouping-kept is the owner's open question: the reference groups only
-//       where the pattern has a grouping comma; digits are equal once commas are removed. Counted, never skipped.
-//   N2  the legacy formats (finite-not-infinity changes counted apart: OLD's "-∞%" at -1e308) (no format, $#,0.00;($#,0.00), 0.0%, 0.0%;(0.0%), and the other formats this repo's
-//       tests use) print exactly what OLD printed over the fixture values: no certified output changes there.
+//       fails (the round's stop condition). Since eaaa4f22 (owner: "no comma by default") separators follow the
+//       pattern, so a row that differs from the reference only by separators is a failure, not a class.
+//   N2  the legacy formats (no format, $#,0.00;($#,0.00), 0.0%, 0.0%;(0.0%), and the other formats this repo's tests
+//       use) print what OLD printed over the fixture values, except two named deltas counted apart: finite-not-infinity
+//       (OLD's "-∞%" at -1e308) and grouping-follows-pattern (equal once every comma is stripped from both).
 //   N3  no NEW output for a finite value holds NaN, Infinity or ∞.
 // Control: NF_NEW=bfba6a0 NF_REF_ONLY=1 compares OLD's own outputs with the reference: N1 must FAIL there (the old
 // copy's x100 quoted percent, dropped literals and infinity are in no class).
@@ -38,7 +39,7 @@ const own = JSON.parse(fs.readFileSync(path.join(__dirname, 'nf_before_after.ora
 const placementFile = path.resolve(ROOT, '..', '_shared', 'tests', 'numberFormat.placement.oracle.json');
 const placement = JSON.parse(fs.readFileSync(placementFile, 'utf8')).rows.map(r => [r[1], r[2], r[3]]);
 
-// Verbatim from _shared/tests/numberFormat.placement.cjs (round 3, home bd06a5db).
+// Verbatim from _shared/tests/numberFormat.placement.cjs (home eaaa4f22; its grouping-kept class is gone).
 const dig = s => s.replace(/[^0-9.]/g, '');
 const noGroup = s => s.replace(/,/g, '');
 function classify(v, f, ref, out) {
@@ -49,7 +50,6 @@ function classify(v, f, ref, out) {
     if (/[Ee]0/.test(unquoted) && /E\d/i.test(out)) return 'unsigned-exponent';
     if (/[0#][^;]*e[+-]?0/.test(unquoted) && /e[+-]?\d/.test(out) && /e[+-]?\d/.test(ref)) return 'lowercase-exponent-rounding';
     if (/[0#],+(?![0#,.;]|$)/.test(f) && dig(noGroup(ref)) === dig(noGroup(out)) && !/[1-9]/.test(out.replace(/[\d,.\-()]/g, ''))) return 'unscaled-comma-left-as-today';
-    if (noGroup(ref) === noGroup(out)) return 'grouping-kept';
     if (Math.abs(v) >= 1e15 && ref.replace(/\d/g, '') === out.replace(/\d/g, '')
         && Math.abs(Number(dig(ref)) - Number(dig(out))) <= Number(dig(out)) * 1e-15) return 'same-double';
     if (/R\$ /.test(f) && ref.replace('R$ ', 'R$') === out) return 'currency-prefix-space';
@@ -66,10 +66,9 @@ function classify(v, f, ref, out) {
     return null;
 }
 
-// Two compositions the verbatim classifier cannot see, each still ONE named class (fix round 8 finding for the shared
-// test, reported): (1) a quoted literal holding digits ("FY25") makes dig() read "25" as the number's, so a
-// negative-zero row is missed: classify again with the format's literal texts removed from both outputs; (2) a
-// grouping-kept output that is also a same-double one: classify again with grouping commas removed from both.
+// One composition the verbatim classifier cannot see, still ONE named class (fix round 8 finding for the shared test,
+// reported): a quoted literal holding digits ("FY25") makes dig() read "25" as the number's, so a negative-zero row is
+// missed: classify again with the format's literal texts removed from both outputs.
 function literalsOf(f) { return (f.match(/"[^"]*"|'[^']*'|\\./g) || []).map(q => q.charAt(0) === '\\' ? q.slice(1) : q.slice(1, -1)).filter(Boolean); }
 function classifyComposed(v, f, ref, out) {
     const c = classify(v, f, ref, out);
@@ -78,8 +77,6 @@ function classifyComposed(v, f, ref, out) {
     for (const l of literalsOf(f)) { r = r.split(l).join(''); o = o.split(l).join(''); }
     const c2 = classify(v, f, r.trim(), o.trim());
     if (c2) return c2 + ' (literal digits ignored)';
-    const c3 = classify(v, f, noGroup(ref), noGroup(out));
-    if (c3) return 'grouping-kept + ' + c3;
     return null;
 }
 
@@ -113,7 +110,8 @@ for (const [v, f, ref] of rows) {
 const LEGACY = [null, '0', '$#,0.00;($#,0.00)', '0.0%', '0.0%;(0.0%)', '$#,0.00', '0.00%', '#,##0.00', '#,0.0;(#,0.0)'];
 const VALUES = [0, 1, -1, 0.5, -0.5, 180, -95, 42, -30, 66, -12, 1200, 1297, -1234.5, 0.1, -0.05, 0.02, -0.01, 0.003, -0.2,
     1e6, -1e6, 123456.789, -0.004, 1e15, -1e-7, 5e-324, -1e308];
-let n2 = 0, n2fail = 0, n2inf = 0;
+let n2 = 0, n2fail = 0, n2inf = 0, n2group = 0;
+const n2groupFormats = {};
 const refOf = new Map(own.map(([v, f, r]) => [JSON.stringify([v, f]), r]));
 for (const f of LEGACY) for (const v of VALUES) {
     n2++;
@@ -123,10 +121,11 @@ for (const f of LEGACY) for (const v of VALUES) {
     // `0.0%;(0.0%)`): the new text is in the finite-not-infinity class against the recorded reference.
     const ref = refOf.get(JSON.stringify([v, f]));
     if (o !== n && (/∞|Infinity/.test(o) || (ref !== undefined && /∞|Infinity/.test(ref))) && !/∞|Infinity|NaN/.test(n)) { n2inf++; continue; }
+    if (o !== n && noGroup(o) === noGroup(n)) { n2group++; n2groupFormats[String(f)] = (n2groupFormats[String(f)] || 0) + 1; continue; }
     if (o !== n) { n2fail++; if (n2fail <= 5) console.log('N2 FAIL', JSON.stringify({ v, f, old: fmt(OLD, v, f), new: fmt(NEW, v, f) })); }
 }
 for (const x of fails.slice(0, 25)) console.log('N1 FAIL', JSON.stringify(x));
 console.log('changed outputs by format shape:', JSON.stringify(shapes));
 console.log('changed outputs in a named class:', JSON.stringify(classes));
-console.log(`NF_BEFORE_AFTER rows ${rows.length} (own ${own.length}, placement ${placement.length}), changed ${changed}, equal to reference ${equalRef}, named class ${changed - equalRef - fails.length}, UNCLASSIFIED ${fails.length} | N2 legacy ${n2}, changed ${n2fail} (finite-not-infinity ${n2inf}) | N3 ${n3}`);
+console.log(`NF_BEFORE_AFTER rows ${rows.length} (own ${own.length}, placement ${placement.length}), changed ${changed}, equal to reference ${equalRef}, named class ${changed - equalRef - fails.length}, UNCLASSIFIED ${fails.length} | N2 legacy ${n2}, changed ${n2fail} (finite-not-infinity ${n2inf}, grouping-follows-pattern ${n2group} ${JSON.stringify(n2groupFormats)}) | N3 ${n3}`);
 process.exit(fails.length || n2fail || n3 ? 1 : 0);

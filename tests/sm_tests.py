@@ -4719,21 +4719,14 @@ H13_SINGLE_JS = """() => ({ ticks: Array.from(document.querySelectorAll('.chart-
   aria: Array.from(document.querySelectorAll('.chart-area [aria-label]'), e => e.getAttribute('aria-label')) })"""
 
 
-def h13_known(want, got, fmt):
-    """The named class grouping-kept (_shared/tests/numberFormat.placement.cjs): Microsoft groups only where the
-    pattern has a grouping comma; the shared file keeps its older rule (non-percent patterns group, percent patterns do
-    not) until the owner rules on it. Digits equal once grouping commas are removed. Counted, never silent."""
-    return got != want and got.replace(',', '') == want.replace(',', '')
-
-
 def h13(browser, g):
     """Fix round 8 H13 (review 8 finding 2, High). A quoted or escaped percent multiplied by 100: under `0.0"%"` the
     value 2 printed "200.0%" (the local test was `indexOf("%")`). Eight formats x five values through every print path,
     each against Microsoft's recorded output: direct calls (the single chart's formatMeasure and Small multiples'
     smFmt), the single chart rendered (data labels and axis ticks), and each Small multiples style rendered (value
     labels, header sub-lines, accessible names, focus tooltips). Display units None and the format's own one place,
-    so the label settings do not re-precision. The grouping class is counted as KNOWN, never passed silently."""
-    known = []
+    so the label settings do not re-precision. Since the eaaa4f22 copy (separators follow the pattern) there is no
+    grouping exception: every output equals Microsoft's text exactly."""
     c = Case(browser, [row('Leg', 'A', 0, 1)], sm(), size=(1100, 620))
     try:
         res = c.js("""([fmts, values]) => { const v = VW.instances.host.visual; const saved = v.modelFormat; const out = [];
@@ -4744,8 +4737,8 @@ def h13(browser, g):
             for w, (single, small) in zip(want, got):
                 for path, s in (('single', single), ('small multiples', small)):
                     if s != w:
-                        (known if h13_known(w, s, fmt) else bad).append((fmt, path, w, s))
-        g.check(f'direct: {len(H13_FORMATS) * len(H13_VALUES) * 2} single-chart and small-multiples outputs equal the oracle (KNOWN grouping {len(known)})', not bad, bad[:6])
+                        bad.append((fmt, path, w, s))
+        g.check(f'direct: {len(H13_FORMATS) * len(H13_VALUES) * 2} single-chart and small-multiples outputs equal the oracle', not bad, bad[:6])
     finally:
         c.close()
     # Rendered: one panel per value (opening 0, one step), so every number a panel prints is O(0), O(v) or +O(v).
@@ -4772,14 +4765,10 @@ def h13(browser, g):
                     for kind, t in texts:
                         seen += 1
                         if t not in ok:
-                            w2 = next((x for x in ok if h13_known(x, t, fmt)), None)
-                            (known.append((fmt, st, kind, w2, t)) if w2 else bad.append((name, kind, t, sorted(ok))))
+                            bad.append((name, kind, t, sorted(ok)))
                     # Header sub-lines carry the closing (and net): the oracle's text, never the x100 reading.
                     sub = ' '.join(p['subs'])
-                    grouped_known = w.replace(',', '') in sub.replace(',', '') and w not in sub
-                    if grouped_known:
-                        known.append((fmt, st, 'sub-line', w, sub))
-                    if v != 0 and w not in sub and not grouped_known:
+                    if v != 0 and w not in sub:
                         bad.append((name, 'sub-line', sub, w))
                 g.check(f'{st} {fmt}: {seen} labels, accessible-name and tooltip values equal the oracle; sub-lines state it', seen >= 15 and not bad, bad[:4])
             finally:
@@ -4799,7 +4788,7 @@ def h13(browser, g):
                 ok = {want[2], w, '+' + w} | ({raised, '+' + raised} if raised and v == 0.046 else set())
                 for kind, t in [('label', x) for x in r['labels']] + [('aria', a.split(': ', 1)[1]) for a in r['aria'] if ': ' in a]:
                     n += 1
-                    if t not in ok and not any(h13_known(x, t, fmt) for x in ok):
+                    if t not in ok:
                         bad.append((v, kind, t, sorted(ok)))
                 for t in r['ticks']:
                     ticks += 1
@@ -4809,8 +4798,6 @@ def h13(browser, g):
             g.check(f'single chart {fmt}: {n} data labels and accessible names equal the oracle; {ticks} axis ticks inside the span', n >= 15 and ticks >= 5 and not bad, bad[:4])
         finally:
             c.close()
-    g.check(f'KNOWN grouping class (shared formatter groups a section with no comma): {len(known)} outputs, each the oracle with grouping only',
-            True, sorted({k[0] for k in known}))
 
 
 def h12(browser, g):
