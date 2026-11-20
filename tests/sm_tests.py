@@ -4451,9 +4451,22 @@ def h9(browser, g):
     """Fix round 7 H9 (review 7 item 9). Deltas +1e308 and -1e308 under '0.00%' read 'Infinity%' (the product
     n x 100 overflowed in the shared formatter). The visual's own percent path prints the whole digits: no
     'Infinity' or '∞' in any text, accessible name or tooltip, three styles, then three more percent formats."""
-    for fmt in ('0.00%', '0%', '#,0.0%', '0.00% "FY25"'):
-        rows = [row(f'Leg {j}', 'Dock', 0, v) for j, v in enumerate([1e308, -1e308])]
-        for st in STYLES if fmt == '0.00%' else ('verticalBridge',):
+    # Fix round 8 (review 8 finding 3): multi-section percent formats read "+Infinity%" at +-1e308 (the section was
+    # chosen after the x100 overflowed). Extended to +-1e300 and to two-section formats in all three styles; the
+    # negative section's parentheses must reach the text.
+    # (A quoted literal in a negative section, `-0.0%"!"`, is not printed by the shared formatter at any magnitude:
+    # pre-existing and unchanged by the copy, recorded as a KNOWN class in tests/README.md, so not asserted here.)
+    for fmt in ('0.00%', '0%', '#,0.0%', '0.00% "FY25"', '0.00%;(0.00%)', '#,0.0%;-#,0.0%'):
+        rows = [row(f'Leg {j}', 'Dock', 0, v) for j, v in enumerate([1e308, -1e308, 1e300, -1e300])]
+        if ';' in fmt:
+            c = Case(browser, rows, sm(), size=(1100, 620), extra={'formats': {'variance': fmt}})
+            try:
+                aria = ' | '.join(m['aria'] or '' for m in c.marks())
+                mark = '(1000' if fmt.startswith('0.00%;') else '-1000'
+                g.check(f'{fmt}: the negative section ("{mark}") prints for -1e308 and -1e300', aria.count(mark) >= 2 and 'Infinity' not in aria and '∞' not in aria, aria[:300])
+            finally:
+                c.close()
+        for st in STYLES if fmt in ('0.00%', '0.00%;(0.00%)') else ('verticalBridge',):
             c = Case(browser, rows, sm(style=st), size=(1100, 620), extra={'formats': {'variance': fmt}})
             try:
                 text = c.js(ALL_TEXT_JS)
@@ -4481,6 +4494,38 @@ def h10(browser, g):
             g.check(f'{label}: group names unique', len({a for _, a in caps}) == len(caps), caps)
         finally:
             c.close()
+    # Fix round 8 (review 8 finding 4): names that READ alike (NFC: precomposed "Café" and "Cafe" + U+0301) or show
+    # nothing (zero-width U+200B, U+FEFF, spaces) collided or announced "Panel: , ...". Panels and drivers: every
+    # caption is visually non-empty and unique as it reads (NFC, invisible characters removed), while each raw value
+    # keeps its own panel / step (identity is not merged).
+    import unicodedata
+    reads = lambda s: re.sub('[​-‏⁠-⁤﻿­᠎͏]', '', unicodedata.normalize('NFC', s))
+    names = ['Café', 'Café', '​', '', '  ', '﻿​', 'North']
+    rows = [row('Fees', n, 100, i + 1) for i, n in enumerate(names)]
+    c = Case(browser, rows, sm(maxPanels=12), size=(1280, 720))
+    try:
+        titles = c.js("() => Array.from(document.querySelectorAll('.wf-sm-panel'), p => (p.querySelector('.wf-sm-title') || {}).textContent || '')")
+        rd = [reads(t).strip() for t in titles]
+        g.check(f'NFC / invisible panels: {len(titles)} panels kept apart, captions visible and unique as read {titles}',
+                len(titles) == len(names) and all(rd) and len(set(rd)) == len(rd), titles)
+    finally:
+        c.close()
+    drv = ['Café', 'Café', '​', '', '  ', 'Tax']
+    rows = [row(n, 'P', 100, i + 1) for i, n in enumerate(drv)]
+    for st in STYLES:
+        c = Case(browser, rows, sm(style=st, maxPanels=12), size=(1280, 720))
+        try:
+            steps = [h12_items(m['aria']) for m in c.marks() if m['kind'] not in ('start', 'end')]
+            caps = [it[1][0] for it in steps if len(it) > 1]
+            rd = [reads(x).strip() for x in caps]
+            tips = c.js(H13_TIPS_JS)
+            tip_caps = [items[1][0] for _, items in tips if items and len(items) > 1 and items[1][0] not in ('Forecast', 'Actual')]
+            g.check(f'NFC / invisible drivers {st}: {len(caps)} step captions visible and unique as read {caps}',
+                    len(caps) == len(drv) and all(rd) and len(set(rd)) == len(rd), caps)
+            g.check(f'NFC / invisible drivers {st}: focus tooltips name the steps as the accessible names do',
+                    sorted(set(tip_caps)) == sorted(set(caps)), (tip_caps, caps))
+        finally:
+            c.close()
 
 
 def h11(browser, g):
@@ -4500,6 +4545,23 @@ def h11(browser, g):
                 # The literal's digits ("25" of FY25) are not the number's: a step that prints zero carries no sign.
                 zero = [v for v in pct if re.search(r'\+\s*0(?:[.,]0+)?\s*%', v)]
                 g.check(f'{fmt} {st}: a step that prints zero carries no "+" {zero}', not zero, pct)
+            finally:
+                c.close()
+    # Fix round 8 (review 8 finding 8, Low): the exponent fallback (a nonzero no precision can show) dropped the
+    # format's affixes: `0.00% "FY25"` at 1e-190 read "1e-188%" without FY25, the currency subnormal "-5e-324" without
+    # "$". The section's own text is kept around the exponent digits, x100 only for an unquoted percent.
+    for fmt, v, want in (('0.00% "FY25"', 1e-190, ['1e-188%', 'FY25']), ('$#,0.00', -5e-324, ['-$5e-324']),
+                         ('#,0.00;(#,0.00)', -5e-324, ['(5e-324)']), ('0.00"%"', 1e-200, ['1e-200%']),
+                         ('"EUR "0.00', 3e-310, ['EUR 3e-310'])):
+        rows = [row('Leg 0', 'Dock', 0, v), row('Leg 1', 'Dock', 0, 1)]
+        for st in STYLES:
+            c = Case(browser, rows, sm(style=st), size=(1100, 620), extra={'formats': {'variance': fmt}})
+            try:
+                aria = [m['aria'] for m in c.marks() if m['aria'] and 'Leg 0' in m['aria']]
+                tips = c.js(H13_TIPS_JS)
+                tip = [json.dumps(items) for _, items in tips if items and any(k == 'Leg 0' for k, _ in items)]
+                blob = ' '.join(aria + tip)
+                g.check(f'{fmt} {v} {st}: the exponent form keeps its affixes {want}', aria and tip and all(w in blob for w in want), blob[:240])
             finally:
                 c.close()
 

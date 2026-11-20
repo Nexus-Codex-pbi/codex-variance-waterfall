@@ -124,33 +124,49 @@ function kindOfKey(key: string): PanelValueKind {
 export function panelDisplayNames(panels: PanelModel[], blank: string, otherName: (n: number) => string,
     kindName: (kind: PanelValueKind) => string, empty = blank): string[] {
     // A text of only spaces reads as empty too (a caption " " shows nothing): it takes the empty caption, numbered
-    // apart from the empty string when both are shown.
-    const isEmpty = (p: PanelModel) => typeof p.label === "string" && p.label.trim() === "";
+    // apart from the empty string when both are shown. Fix round 8 (review 8 finding 4): "visually empty" includes
+    // zero-width characters (a U+200B-only panel announced "Panel: , ..."), and captions are compared as they READ:
+    // Unicode canonical composition (NFC), so precomposed "Café" and "Cafe" + U+0301 collide and take ordinals. Display
+    // only: the panel keys (selection and data identity) are untouched.
+    const isEmpty = (p: PanelModel) => typeof p.label === "string" && visuallyEmpty(p.label);
     const captioned = (p: PanelModel) => p.isOther || p.label === null || isEmpty(p);
     const base = panels.map(p => p.isOther ? otherName(p.otherCount) : p.label === null ? blank : isEmpty(p) ? empty : p.label as string);
-    const tally = (names: string[]) => names.reduce((m, n) => m.set(n, (m.get(n) || 0) + 1), new Map<string, number>());
+    const reads = (n: string) => readKey(n);
+    const tally = (names: string[]) => names.reduce((m, n) => m.set(reads(n), (m.get(reads(n)) || 0) + 1), new Map<string, number>());
+    const count = (m: Map<string, number>, n: string) => m.get(reads(n)) as number;
     const first = tally(base);
-    const typed = base.map((n, i) => (first.get(n) as number) > 1 && !captioned(panels[i])
+    const typed = base.map((n, i) => count(first, n) > 1 && !captioned(panels[i])
         ? `${n} ${kindName(kindOfKey(panels[i].key))}` : n);
     const second = tally(typed);
     // A panel showing its own caption (not typed) that no other panel shows the same way keeps it: reserved.
     const own = new Map<string, number>();
-    typed.forEach((n, i) => { if (n === base[i]) own.set(n, (own.get(n) || 0) + 1); });
+    typed.forEach((n, i) => { if (n === base[i]) own.set(reads(n), (own.get(reads(n)) || 0) + 1); });
     const reserved = new Set<string>();
-    typed.forEach((n, i) => { if (n === base[i] && own.get(n) === 1) reserved.add(n); });
-    const used = new Set<string>(typed.filter((n, i) => (second.get(n) as number) < 2 && !(n !== base[i] && reserved.has(n))));
+    typed.forEach((n, i) => { if (n === base[i] && own.get(reads(n)) === 1) reserved.add(reads(n)); });
+    const used = new Set<string>(typed.filter((n, i) => count(second, n) < 2 && !(n !== base[i] && reserved.has(reads(n)))).map(reads));
     reserved.forEach(n => used.add(n));
     const seen = new Map<string, number>();
     return typed.map((n, i) => {
-        const keeps = (second.get(n) as number) < 2 || (n === base[i] && reserved.has(n));
+        const keeps = count(second, n) < 2 || (n === base[i] && reserved.has(reads(n)));
         if (keeps) return n;
-        let k = seen.get(n) || 0;
+        let k = seen.get(reads(n)) || 0;
         let name: string;
-        do { k++; name = `${n} (${k})`; } while (used.has(name));
-        seen.set(n, k);
-        used.add(name);
+        do { k++; name = `${n} (${k})`; } while (used.has(reads(name)));
+        seen.set(reads(n), k);
+        used.add(reads(name));
         return name;
     });
+}
+
+/** Text that shows nothing: whitespace and zero-width or invisible format characters only (fix round 8). */
+export function visuallyEmpty(text: string): boolean {
+    return /^[\s​-‏⁠-⁤﻿­᠎͏]*$/.test(text);
+}
+
+/** How a caption reads, for collisions only (fix round 8): canonical composition (NFC), invisible characters removed. */
+export function readKey(text: string): string {
+    const nfc = typeof text.normalize === "function" ? text.normalize("NFC") : text;
+    return nfc.replace(/[​-‏⁠-⁤﻿­᠎͏]/g, "");
 }
 
 /** The running totals after each term, starting from `start`: each one the EXACTLY rounded sum of the opening and
@@ -294,6 +310,8 @@ export interface BridgeStep {
     partial: boolean;
     /** Aggregate Other panel: how many summed panels have this step (0 elsewhere). */
     covered: number;
+    /** The driver's typed category key (display names only, fix round 8); absent on the anchors and the folded remainder. */
+    catKey?: string;
 }
 
 export interface Level {
@@ -305,6 +323,8 @@ export interface Level {
     delta: number | null;
     /** An unusable step precedes this one: the level is reconstructed from incomplete deltas. */
     partial: boolean;
+    /** The driver's typed category key (display names only, fix round 8). */
+    catKey?: string;
 }
 
 export interface PanelModel {
@@ -421,11 +441,11 @@ function buildPanel(raw: RawPanel, label: string | null, opening: number, input:
         const s = raw.steps[d];
         const before = visible === 0 ? opening : running[visible - 1];
         if (s.value === null) {
-            bridge.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, kind: "gap", value: 0, cumStart: before, cumEnd: before, folded: 0, partial: true, covered: s.covered ?? 0 });
+            bridge.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, kind: "gap", value: 0, cumStart: before, cumEnd: before, folded: 0, partial: true, covered: s.covered ?? 0, catKey: s.catKey });
             continue;
         }
         const v = s.value;
-        bridge.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, kind: v > 0 ? "positive" : v < 0 ? "negative" : "zero", value: v, cumStart: before, cumEnd: running[visible], folded: 0, partial: stepPartial(visible), covered: s.covered ?? 0 });
+        bridge.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, kind: v > 0 ? "positive" : v < 0 ? "negative" : "zero", value: v, cumStart: before, cumEnd: running[visible], folded: 0, partial: stepPartial(visible), covered: s.covered ?? 0, catKey: s.catKey });
         visible++;
     }
     if (usable.length > visible) {
@@ -444,11 +464,11 @@ function buildPanel(raw: RawPanel, label: string | null, opening: number, input:
     let k = 0, seenGap = false;
     for (const s of raw.steps) {
         if (s.value === null) {
-            levels.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, level: null, delta: null, partial: true });
+            levels.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, level: null, delta: null, partial: true, catKey: s.catKey });
             seenGap = true;
             continue;
         }
-        levels.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, level: running[k], delta: s.value, partial: seenGap || !!s.partial });
+        levels.push({ key: `${raw.key}|r${s.rowIndex}`, label: s.label, rowIndex: s.rowIndex, level: running[k], delta: s.value, partial: seenGap || !!s.partial, catKey: s.catKey });
         k++;
     }
     const shownLevels = Math.min(levels.length, steps);

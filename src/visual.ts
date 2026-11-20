@@ -37,7 +37,7 @@ import { resolveCodexTheme, neonColorFor, neonFilter, forcedInk, forcedChrome, i
 import { settle } from "./shared/motion";
 import { applyHighContrast, statusGlyph, HighContrastResolved } from "./shared/highContrast";
 import { LicenseGate } from "./shared/licensing";
-import { buildMultiples, resolveSmSettings, panelDisplayNames, MultiplesModel, PanelInput, PanelModel, PanelValueKind } from "./multiples";
+import { buildMultiples, resolveSmSettings, panelDisplayNames, MultiplesModel, PanelInput, PanelModel, PanelValueKind, typedKey, labelOf, visuallyEmpty } from "./multiples";
 import { renderMultiples, renderConfigState, panelPartial, showsNonZero, SmMarkDatum, SmPalette } from "./multiplesRenderers";
 
 type Selection<T extends d3Selection.BaseType> = d3Selection.Selection<T, unknown, null, undefined>;
@@ -186,6 +186,8 @@ export class Visual implements IVisual {
     private smModel: MultiplesModel | null = null;
     /** Displayed panel names (disambiguated on collision), shared by titles, summaries and tooltips. */
     private smNames = new Map<string, string>();
+    /** Displayed driver names by typed category key (fix round 8), disambiguated as panel names are. */
+    private smStepNames = new Map<string, string>();
     private smIds = new Map<string, ISelectionId>();
     private smFormat: (v: number) => string = v => String(v);
     /** Small multiples only: one update formats the same value many times (header, sub-line, label fit,
@@ -2387,6 +2389,19 @@ export class Visual implements IVisual {
         };
         const names = panelDisplayNames(model.panels, blank, otherPanel, kind => kinds[kind], this.smText("SM_Empty_Text", "(Empty text)"));
         this.smNames = new Map(model.panels.map((p, i) => [p.key, names[i]]));
+        // Driver captions (fix round 8, review 8 finding 4): the panel rule applied to the delivered categories, so a
+        // driver of two spaces or zero-width text reads "(Empty text)", and drivers whose names read alike (NFC, or
+        // the empty string beside spaces) take the same type and ordinal disambiguation. Display only.
+        const cats: PanelModel[] = [];
+        const seenCat = new Set<string>();
+        for (const v of (this.smCatCol?.values || []) as unknown[]) {
+            const k = typedKey(v);
+            if (seenCat.has(k)) continue;
+            seenCat.add(k);
+            cats.push({ key: k, label: labelOf(v), isOther: false, otherCount: 0 } as PanelModel);
+        }
+        const catNames = panelDisplayNames(cats, blank, otherPanel, kind => kinds[kind], this.smText("SM_Empty_Text", "(Empty text)"));
+        this.smStepNames = new Map(cats.map((c, i) => [c.key, catNames[i]]));
         const text = {
             noOpening: this.smText("SM_Panel_NoOpening", "No numeric opening balance for this panel."),
             inconsistentOpening: this.smText("SM_Panel_Inconsistent", "Start Value differs within this panel, so it has no single opening balance."),
@@ -2460,12 +2475,15 @@ export class Visual implements IVisual {
     /** A panel or driver caption that is never empty (fix round 7, review 7 item 10): a blank reads "(Blank)", the
      *  empty string "(Empty text)", so no accessible name reads "Panel: , ..." or ", : $5". */
     private smCaption(label: string | null): string {
-        return label === null ? this.smText("SM_Blank", "(Blank)") : label === "" ? this.smText("SM_Empty_Text", "(Empty text)") : label;
+        return label === null ? this.smText("SM_Blank", "(Blank)") : visuallyEmpty(label) ? this.smText("SM_Empty_Text", "(Empty text)") : label;
     }
 
-    /** A driver's caption: its delivered category, null and the empty string told apart by the category value. */
-    private smStepName(label: string, rowIndex: number): string {
-        if (label !== "") return label;
+    /** A driver's caption: its delivered category, null and the empty string told apart by the category value; a
+     *  driver whose name reads like another's, or shows nothing, takes the caption built for it (fix round 8). */
+    private smStepName(label: string, rowIndex: number, catKey?: string): string {
+        const named = catKey !== undefined ? this.smStepNames.get(catKey) : undefined;
+        if (named !== undefined) return named;
+        if (label !== "" && !visuallyEmpty(label)) return label;
         const raw = rowIndex >= 0 ? this.smCatCol?.values?.[rowIndex] : undefined;
         return this.smCaption(raw === null || raw === undefined ? null : "");
     }
@@ -2500,8 +2518,45 @@ export class Visual implements IVisual {
             const out = this.smFmt(v, this.currentDisplayUnits, places);
             if (showsNonZero(out, this.smLiterals())) return out;
         }
-        const percent = (this.modelFormat || "").indexOf("%") >= 0;
-        return percent ? `${(v * 100).toExponential()}%` : v.toExponential();
+        // Fix round 8 (review 8 finding 8): the exponent form keeps the selected section's affixes. `0.00% "FY25"` at
+        // 1e-190 read "1e-188%" without FY25, and the subnormal currency fixture "-5e-324" without its symbol. The
+        // section's own text (of +-1) supplies prefix, suffix, currency and parentheses; only its digits are replaced. The
+        // x100 belongs to an unquoted, unescaped percent of that section only; display units divide as formatMeasure
+        // does (never for a format that holds "%").
+        const format = this.modelFormat || "0";
+        const sections = numericSections(format);
+        const section = (v < 0 && sections.length > 1 ? sections[1] : sections[0]) || "";
+        const divisor = format.indexOf("%") >= 0 ? 1 : unitScale(v, this.currentDisplayUnits).divisor;
+        const body = (Math.abs(v) / divisor * (Visual.smRawPercent(section) ? 100 : 1)).toExponential();
+        // The section's text comes from a unit value of the same sign (+-1): the value itself prints zero, and a zero
+        // loses its sign and the negative section's parentheses.
+        return Visual.smWithDigits(this.smFmt(v < 0 ? -1 : 1, this.currentDisplayUnits, this.currentDecimalPlaces), body, v < 0, this.smLiterals());
+    }
+
+    /** True when a format section holds a percent token: a "%" outside quotes and not escaped (fix round 8, review 8
+     *  finding 2: `0.0"%"` and `0.0\%` print the sign as text and never multiply by 100). */
+    static smRawPercent(section: string): boolean {
+        return section.replace(/"[^"]*"?|'[^']*'?|\\./g, "").indexOf("%") >= 0;
+    }
+
+    /** `text` (a number the format printed) with its digit run, the first one outside the format's literals, replaced
+     *  by `digits`; a negative gets a leading "-" unless the text already carries "-" or the section's parentheses. */
+    static smWithDigits(text: string, digits: string, negative: boolean, literals: string[]): string {
+        const inLiteral: boolean[] = [];
+        for (const l of literals) {
+            if (!l) continue;
+            for (let at = text.indexOf(l); at >= 0; at = text.indexOf(l, at + 1)) for (let k = at; k < at + l.length; k++) inLiteral[k] = true;
+        }
+        const re = /[0-9]+(?:[.,  '’][0-9]+)*/g;
+        let m: RegExpExecArray | null, out = text;
+        while ((m = re.exec(text)) !== null) {
+            if (inLiteral[m.index]) continue;
+            out = text.slice(0, m.index) + digits + text.slice(m.index + m[0].length);
+            break;
+        }
+        if (out === text) out = digits;
+        // The sign test reads the format's text, not the result: the exponent carries its own "-" ("5e-324").
+        return negative && text.indexOf("-") < 0 && text.indexOf("(") < 0 ? "-" + out : out;
     }
 
     /** The grid's number (smFormat) with the zero decimals beyond the configured places removed. Equal to the
@@ -2546,7 +2601,7 @@ export class Visual implements IVisual {
                 : "";
             if (s.kind === "gap") {
                 // The step's own reading was unusable: no value, said in words (as Style A's gap level).
-                items.push({ displayName: this.smStepName(s.label, s.rowIndex), value: this.smText("SM_Tip_NoValue", "No numeric value") });
+                items.push({ displayName: this.smStepName(s.label, s.rowIndex, s.catKey), value: this.smText("SM_Tip_NoValue", "No numeric value") });
             } else if (s.kind === "start") {
                 items.push({ displayName: s.label, value: own(s.value) });
             } else if (s.kind === "end") {
@@ -2556,7 +2611,7 @@ export class Visual implements IVisual {
                 addNote(why);
             } else {
                 const why = reasons(s.partial && !covered, true).concat(covered ? [covered] : []);
-                items.push({ displayName: this.smStepName(s.label, s.rowIndex), value: sgn(s.value) });
+                items.push({ displayName: this.smStepName(s.label, s.rowIndex, s.catKey), value: sgn(s.value) });
                 // "Running Total" is the single chart's own tooltip literal (shared wording): left as it is there.
                 items.push({ displayName: "Running Total", value: n(s.cumEnd) + (why.length ? partialMark : "") });
                 if (s.kind === "other") items.push({ displayName: this.smText("SM_Tip_Folded", "Steps in Other"), value: String(s.folded) });
@@ -2565,7 +2620,7 @@ export class Visual implements IVisual {
         } else if (d.level) {
             const l = d.level;
             const why = l.level === null ? [] : reasons(l.partial, true);
-            items.push({ displayName: this.smStepName(l.label, l.rowIndex), value: l.level === null ? this.smText("SM_Tip_NoValue", "No numeric value") : own(l.level) + (why.length ? partialMark : "") });
+            items.push({ displayName: this.smStepName(l.label, l.rowIndex, l.catKey), value: l.level === null ? this.smText("SM_Tip_NoValue", "No numeric value") : own(l.level) + (why.length ? partialMark : "") });
             if (l.delta !== null) items.push({ displayName: this.smText("SM_Tip_Change", "Change"), value: sgn(l.delta) });
             addNote(why);
         } else if (d.panel.status === "ok") {
