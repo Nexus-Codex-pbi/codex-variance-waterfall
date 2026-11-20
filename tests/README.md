@@ -191,6 +191,59 @@ id. A total is not a data row, so a click on one leaves the selection as it is (
 handler neither selects nor clears) and its context menu opens with an empty selector (no row actions). No test treats
 this as a defect, and none should.
 
+Fix round 8 (review 8 and shared round 2):
+
+- **A5 ruling (made under delegation by the coordinator; it goes to the owner for review).** "A larger card never
+  shows less" is held as ONE lexicographic order, not five independent counts: (plots, panel headings wholly in view,
+  value labels wholly in view, served step names) never falls against the running maximum as the card grows by 1 px,
+  and headings in the DOM never fall at all. Layout candidates cross (a candidate with more plots can show fewer whole
+  headings), so independent counts cannot all be monotonic; the order says which wins. The column search ranks
+  candidates by whole headings in view, then labels, then the column count nearer the automatic one. No hysteresis.
+  **Its cost (review 6 item 4's label trade):** ranking headings above labels lets a layout that brings more panels
+  into view drop value labels a labels-first ranking would have kept (on the 1 px ladders, 108 value-label dips remain,
+  every one with plots and whole headings held or rising). A single layout that lost whole rows as the card narrowed
+  (the key stayed open on a narrower card and took the space) is fixed as geometry: a scrolling grid folds the key
+  when folding shows more whole rows. Gate: `python3 tests/sm_ladder.py` (1 px ladders, widths 90-1280 at height 350
+  and heights 60-720 at width 480, three styles, real scrollbars, a fresh mount per size): `order falls 0; headings
+  falls 0` at head, a fall at bfba6a0 (control), and two plants (`--plant 1` removes headings, `--plant 2` moves one
+  out of view) that must fail.
+- **H12 ruling:** Horizontal ranked keeps panels by the net it displays, ties in data order.
+- A6: a blank step's hollow box stays inside its plot along the value axis (it crossed the header's "own scale" tag).
+  A7: Bars against baseline's grid-wide total-label choice runs the same placement the drawing runs, so a panel can no
+  longer drop its total after the grid chose totals on. `sm_overlap_check.py` adds review 8's 72-case matrix
+  (`r8-matNN`) and its A6/A7 cases in all three styles (`r8-xNN-<style>`), and checks every "own scale" tag against
+  every plot mark; N1 skips a whitespace-only step name, which draws no glyph.
+- Finding 9 and an A5 follow-up: the chosen layout is built once. The final render starts from the scrollbar width
+  the winner's measurement learned (it used to build every mark at the card's width, then lay out again narrower),
+  and the round-7 early return for no-label candidates is gone (A5 had to redo it as a full render to count
+  headings). H2 runs its nine cases in overlay and real-scrollbar Chromium (18 checks).
+- S2 (shared round B2's accent ladder): the arm equals min(52, max(12, floor(shorter inner side / 3))) over a ladder
+  down to 90x60, with and without an 8 px border, never above bfba6a0's 52, inside the card, no scrollbar.
+- F5 now compares Small multiples' text with the shared `formatModelNumber` on every B3 row (`nf_rows.cjs`):
+  `smModelNumber` calls the shared function directly; the cached Intl path is gone.
+- **Registered certified-behaviour deltas** (`registered_deltas.py`, used by `legacy_raw.py` and `control.sh`): the
+  only ways a legacy render may differ from main 75cda48 beyond the svg inline -> block CSS delta. Each has a
+  condition read from the saved inputs before the output is looked at, and a mechanical mask of what may differ:
+  `auto-follows-report-theme`, `corner-accent-scales`, `scaling-comma`, `literal-text-format`,
+  `grouping-follows-pattern`, `negative-rounds-to-zero`, `no-format-general` (definitions in the module docstring).
+  A differing render no condition explains is UNREGISTERED; a delta that explains nothing in a run is STALE; both fail
+  the gate. Pinned fixtures (`pin-grouping`, `pin-scaling-comma`, `pin-literal`, `pin-negzero`, `pin-general`,
+  `pin-accent-small`) keep every delta exercised. `nf_before_after.cjs` (B3) ties every changed formatter output to
+  Microsoft's recorded output; its named classes are `finite-not-infinity`, `lowercase-exponent-rounding`,
+  `empty-negative-section`, `standard-format-string` and, on the legacy grid, `grouping-follows-pattern`.
+- **G1: the four new settings are new, not legacy changes** (`python3 tests/new_settings.py`, standards and quirks;
+  absent = the role or property not saved, compared with main's live bundle by raw innerHTML, PNG bytes and the
+  interaction receipts; present = saved, required to differ in innerHTML or PNG):
+
+  | Behaviour | Absent (identical to main) | Present (differs from main) | Also |
+  |---|---|---|---|
+  | Panel role bound, Small multiples toggle off | 3/3 | 3/3 (the chart gives way to "Small multiples are turned off, so the Panel field is not drawn.") | toggle on with no Panel field: 3/3 identical; Panel field with the toggle on: 3/3 differ |
+  | Content padding saved (16 px each side) | 3/3 | 3/3 | |
+  | Background > Show Background off | 3/3 | 2/2 (light) | high contrast: 1/1 identical (by design) |
+  | Codex Theme > Keep report colours on (forced Dark, set colours) | 3/3 | 2/2 (light) | high contrast: 1/1 identical (by design) |
+
+  Counts per document mode (light wide, light narrow, high contrast wide; the same in standards and quirks).
+
 ## Owner decisions (open; behaviour unchanged until ruled)
 
 Measured findings that are a design call, not a defect. Nothing here changes until the owner rules.
