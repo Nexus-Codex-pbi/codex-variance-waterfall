@@ -77,7 +77,9 @@ export function numericSections(format: string): string[] {
  *  function's business to unify.
  */
 export function formatModelNumber(n: number, format: string | null | undefined, locale?: string): string {
-    if (!format) return n.toLocaleString(locale);
+    // No format string: no thousands separator, as Power BI prints it (owner
+    // decision 2026-11-20, "no comma by default"). Decimals as before.
+    if (!format) return n.toLocaleString(locale, { useGrouping: false });
     // Multi-section formats (`pos;neg[;zero]`): route a non-negative value to
     // its own section instead of feeding the whole string to the branches below
     // (astra pass three added only the accounting negative). Then unescape .NET
@@ -187,8 +189,36 @@ function scalePowerOf(section: string): { stripped: string; power: number } {
     return { stripped: section.slice(0, start) + section.slice(anchor), power: anchor - start };
 }
 
+/**
+ *  Thousands separators are printed only where the pattern asks for them: an
+ *  unquoted comma followed by a digit placeholder in the integer part
+ *  (`#,0`, `#,##0.00`, `$#,0`). `0`, `0.0`, `0.0%` and `$0.00` print 2000 as
+ *  "2000", as Power BI does (owner decision 2026-11-20: "no comma by
+ *  default"; before it every non-percent pattern was grouped and no percent
+ *  pattern was). Standard format strings keep .NET's rule: G, F, D, E and X
+ *  are not grouped, the others (N, C, P) are; "General" is not.
+ */
+function wantsGrouping(section: string): boolean {
+    const word = section.trim();
+    if (/^[A-Za-z]\d*$/.test(word)) return !/^[GgFfDdEeXx]/.test(word);
+    if (/^general$/i.test(word)) return false;
+    const tokens = tokenizeSection(section);
+    if (!tokens) return true;
+    const isDigit = (t: FormatToken): boolean => t.raw && (t.text === "0" || t.text === "#");
+    if (!tokens.some(isDigit)) return true;
+    let pendingComma = false;
+    for (const t of tokens) {
+        if (!t.raw) continue;
+        if (t.text === ".") break;
+        if (isDigit(t) && pendingComma) return true;
+        if (t.text === ",") pendingComma = true;
+    }
+    return false;
+}
+
 /** One numeric section through the legacy branches (no literal handling). */
 function formatSection(n: number, format: string, locale?: string): string {
+    const useGrouping = wantsGrouping(format);
     if (format.indexOf("\\") >= 0) format = format.replace(/\\(.)/g, "$1");
 
     // Percentage formats: "0.00%;-0.00%;0.00%", "0%", "0.0%". Power BI stores
@@ -197,10 +227,10 @@ function formatSection(n: number, format: string, locale?: string): string {
         // Same min/max reading as the decimal branch: "0.##%" permits two optional
         // digits, "0.0#%" requires one and permits two. The old `/0\.(0+)%/` regex
         // saw only required digits and rendered 0.1234 as "12%" for both (NEXUS
-        // re-review 2026-09-11, Callback Card and Equaliser Bar). No grouping, so
-        // "0.00%" keeps rendering exactly as before for large percentages.
+        // re-review 2026-09-11, Callback Card and Equaliser Bar). Grouped only
+        // where the pattern has a grouping comma (`#,0.0%`).
         const { min, max } = fractionDigitsFor(format);
-        return `${percentDigits(n, min, max, locale)}%`;
+        return `${percentDigits(n, min, max, locale, useGrouping)}%`;
     }
 
     const { min, max } = fractionDigitsFor(format);
@@ -216,13 +246,13 @@ function formatSection(n: number, format: string, locale?: string): string {
         // Sign OUTSIDE the symbol: "-$10.00", never "$-10.00" (NEXUS cycle-14 §6
         // caught the helper emitting the latter). A value that rounds to zero at
         // `max` digits carries no sign.
-        const body = Math.abs(n).toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max });
+        const body = Math.abs(n).toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping });
         const sign = n < 0 && /[1-9]/.test(body) ? "-" : "";
         return `${sign}${sym}${body}`;
     }
 
     // Decimal formats: "0.0", "0.00", "#,##0", "#,##0.00", "0.##"…
-    return n.toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max });
+    return n.toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping });
 }
 
 /**
@@ -234,15 +264,19 @@ function formatSection(n: number, format: string, locale?: string): string {
  *  would print with grouping off. Intl cannot do it: it clamps a decimal
  *  string above the binary64 range to infinity as well (measured, V8 11.3).
  */
-function percentDigits(n: number, min: number, max: number, locale?: string): string {
+function percentDigits(n: number, min: number, max: number, locale?: string, useGrouping = false): string {
     const scaled = n * 100;
     if (isFinite(scaled) || !isFinite(n)) {
-        return scaled.toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping: false });
+        return scaled.toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping });
     }
     const parts = Math.abs(n).toExponential().split("e");
     const exponent = Number(parts[1]) + 2;
     const mantissa = parts[0].replace(".", "");
-    const whole = mantissa + "0".repeat(Math.max(0, exponent + 1 - mantissa.length));
+    let whole = mantissa + "0".repeat(Math.max(0, exponent + 1 - mantissa.length));
+    if (useGrouping) {
+        const sep = ((12345678).toLocaleString(locale).match(/\D/) || [","])[0];
+        whole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+    }
     const point = (1.5).toLocaleString(locale).replace(/\d/g, "") || ".";
     return `${n < 0 ? "-" : ""}${whole}${min > 0 ? point + "0".repeat(min) : ""}`;
 }
@@ -322,14 +356,15 @@ function literalLayout(format: string): LiteralLayout | null {
 function formatWithLiterals(n: number, layout: LiteralLayout, locale?: string): string {
     if (layout.only) return layout.prefix;
     const { min, max } = fractionDigitsFor(layout.core);
+    const useGrouping = wantsGrouping(layout.core);
     let digits: string;
     if (layout.percent) {
-        digits = percentDigits(n, min, max, locale);
+        digits = percentDigits(n, min, max, locale, useGrouping);
     } else if (layout.currency) {
-        const body = Math.abs(n).toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max });
+        const body = Math.abs(n).toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping });
         return `${n < 0 && /[1-9]/.test(body) ? "-" : ""}${layout.prefix}${body}${layout.suffix}`;
     } else {
-        digits = n.toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max });
+        digits = n.toLocaleString(locale, { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping });
     }
     const negative = digits.charAt(0) === "-";
     return `${negative ? "-" : ""}${layout.prefix}${negative ? digits.slice(1) : digits}${layout.suffix}`;
@@ -452,11 +487,11 @@ function planIsStrict(plan: PlacementPlan): boolean {
 }
 
 /**
- *  Print |n| through a placement plan. `strict` groups only where the section
- *  has a grouping comma (what the reference prints); otherwise the grouping of
- *  the older branches is kept (every non-percent pattern groups), so a negative
- *  section and its positive section group alike. An exponent never groups, and
- *  a percent sign does not scale an exponent mantissa (reference behaviour).
+ *  Print |n| through a placement plan. Thousands separators are printed only
+ *  where the section has a grouping comma (owner decision 2026-11-20, as the
+ *  reference prints). `strict` also drops a lone integer "0" under a pattern
+ *  with no required integer digit. An exponent never groups, and a percent
+ *  sign does not scale an exponent mantissa (reference behaviour).
  */
 function formatPlaced(n: number, plan: PlacementPlan, locale: string | undefined, strict: boolean, signed: boolean): { text: string; nonZero: boolean } {
     const v = Math.abs(n);
@@ -490,7 +525,7 @@ function formatPlaced(n: number, plan: PlacementPlan, locale: string | undefined
     const pointChar = sample.replace(/[\d\s]/g, "").slice(-1) === "," ? "," : ".";
     const groupMatch = (12345678).toLocaleString(locale).match(/\D/);
     const groupChar = groupMatch ? groupMatch[0] : ",";
-    const group = !plan.exp && (strict ? plan.group : !plan.percent);
+    const group = !plan.exp && plan.group;
 
     // Each integer digit, with its separator, goes to a placeholder from the
     // right; digits beyond the placeholders stay with the first one.
