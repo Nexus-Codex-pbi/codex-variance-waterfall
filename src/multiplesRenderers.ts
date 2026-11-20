@@ -415,22 +415,27 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     const measured = (c: number | null) => {
         clear();
         const m = renderMultiplesOnce(at(c, true));
-        if (!m.inexact) return m;
+        if (!m.inexact && !m.headsUnknown) return m;
         clear();
         return renderMultiplesOnce(at(c, false));
     };
+    // Fix round 8 (review 8 A5): one pixel more hid panel headings (three panels, Columns 3: Bars against baseline
+    // 480 wide, 229 -> 230 high, wholly visible headings 3 -> 2), since the ranking counted labels only. Candidates are
+    // ranked by panel headings wholly in view first, then labels; the first layout is kept only when it shows every
+    // label AND every heading whole. tests/sm_ladder.py sweeps 1 px ladders for all five counts.
     const first = measured(null);
-    if (first.full) { clear(); return renderMultiplesOnce(ctx).result; }
+    const total = ctx.model.panels.length;
+    if (first.full && (first.heads ?? 0) >= total) { clear(); return renderMultiplesOnce(ctx).result; }
     const auto = first.result.grid.columns;
-    const cap = ctx.settings.columns > 0 ? Math.min(ctx.settings.columns, ctx.model.panels.length) : ctx.model.panels.length;
-    let best = { columns: auto, labels: first.labels };
+    const cap = ctx.settings.columns > 0 ? Math.min(ctx.settings.columns, total) : total;
+    let best = { columns: auto, labels: first.labels, heads: first.heads ?? 0 };
+    const better = (h: number, l: number, c: number) => h > best.heads || (h === best.heads && (l > best.labels
+        || (l === best.labels && best.columns !== auto && Math.abs(c - auto) < Math.abs(best.columns - auto))));
     for (let c = 1; c <= cap; c++) {
         if (c === auto) continue;
         const tried = measured(c);
         if (tried.result.grid.columns !== c) break;   // the card cannot hold c columns (nor any more)
-        if (tried.labels > best.labels || (tried.labels === best.labels && best.columns !== auto && Math.abs(c - auto) < Math.abs(best.columns - auto))) {
-            best = { columns: c, labels: tried.labels };
-        }
+        if (better(tried.heads ?? 0, tried.labels, c)) best = { columns: c, labels: tried.labels, heads: tried.heads ?? 0 };
     }
     clear();
     return renderMultiplesOnce(best.columns === auto ? ctx : at(best.columns, false)).result;
@@ -440,7 +445,7 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
  *  the step names every drawn panel shows (a name drawn once for a column counts for each panel it serves); `full` is
  *  true when every label the data has is drawn. */
 type Once = { result: { grid: GridLayout; panels: number; marks: number }; labels: number; full: boolean; inexact?: boolean;
-    compact?: boolean; plotsOnScroll?: boolean; narrowBy?: number };
+    compact?: boolean; plotsOnScroll?: boolean; narrowBy?: number; heads?: number; headsUnknown?: boolean };
 
 function renderMultiplesOnce(ctx: SmRenderContext): Once {
     const clear = () => { while (ctx.root.firstChild) ctx.root.removeChild(ctx.root.firstChild); };
@@ -459,7 +464,8 @@ function renderMultiplesOnce(ctx: SmRenderContext): Once {
     if (once.plotsOnScroll && !ctx.forceScroll) {
         clear();
         const scrolled = renderMultiplesOnce(Object.assign({}, ctx, { forceScroll: true }));
-        if (!scrolled.compact) return scrolled;
+        // Fix round 8 (review 8 A5): ... unless scrolling shows fewer panel headings whole than fitting does.
+        if (!scrolled.compact && (scrolled.heads ?? 0) >= (once.heads ?? 0) && !scrolled.headsUnknown && !once.headsUnknown) return scrolled;
         clear();
         once = layoutOnce(Object.assign({}, ctx, { scrollbar: ctx.scrollbar }));
         if (once.narrowBy) { clear(); once = layoutOnce(Object.assign({}, ctx, { scrollbar: (ctx.scrollbar || 0) + once.narrowBy })); }
@@ -720,7 +726,17 @@ function layoutOnce(ctx: SmRenderContext): Once {
         // Item 4: Bars against baseline's rows are as tall as its bars need (else a scrolling grid of short plots went
         // compact while one row of tall enough plots fitted the box).
         const minPlot = style === "baselineBars" ? Math.max(MIN_PLOT_H, baselineNeed) : MIN_PLOT_H;
-        const shown = Math.max(1, Math.min(grid.rows, Math.floor((availH + GAP) / (perRow + minPlot + GAP))));
+        const rowsIn = (h: number): number => Math.max(1, Math.min(grid.rows, Math.floor((h + GAP) / (perRow + minPlot + GAP))));
+        // Fix round 8 (review 8 A5, measured): the key folds to one line past KEY_MAX_SHARE of the height, and a
+        // NARROWER card wraps it onto more lines, so it folded at 255 px wide (15 px) and stayed open at 256 (74 px):
+        // the box lost 56 px and showed one whole row instead of two. A scrolling grid also folds the key whenever
+        // folding shows more whole rows, so for a fixed column count a wider card never shows fewer whole rows.
+        if (key && !key.classed("wf-sm-key-collapsed") && rowsIn(availH + keyH - subLineH) > rowsIn(availH)) {
+            const before = (key.node() as HTMLDivElement).getBoundingClientRect().height;
+            foldKey(key, ctx.keyLines, fg(p, p.muted));
+            availH = Math.max(1, Math.floor(availH + before - (key.node() as HTMLDivElement).getBoundingClientRect().height));
+        }
+        const shown = rowsIn(availH);
         const fill = Math.floor((availH - GAP * (shown - 1)) / shown) - perRow;
         grid = Object.assign({}, grid, { plotHeight: Math.max(MIN_SCROLL_PLOT_H, Math.min(maxPlotH, fill)) });
     }
@@ -854,7 +870,7 @@ function layoutOnce(ctx: SmRenderContext): Once {
     // pass may still be redone narrower, and narrower may change its columns), and Bars against baseline's re-layout
     // with scrolling plots still runs (plotsOnScroll is returned).
     if (ctx.measure && ctx.scrollbar && !labelMode.drivers && !labelMode.totals && (compact || !namesFit)) {
-        return { result: { grid, panels: panels.length, marks: 0 }, labels: 0, full: false, compact, plotsOnScroll };
+        return { result: { grid, panels: panels.length, marks: 0 }, labels: 0, full: false, compact, plotsOnScroll, headsUnknown: true };
     }
     let marks = 0;
     pendingGapSvgs = [];
@@ -1077,6 +1093,12 @@ function layoutOnce(ctx: SmRenderContext): Once {
     // plot straddles the box edge.
     const plotNodes = gridEl.selectAll<SVGSVGElement, unknown>("svg.wf-sm-plot").nodes();
     const plotRects = plotNodes.map(plot => plot.getBoundingClientRect());
+    // Fix round 8 (review 8 A5): panel headings wholly inside the scroll box (read with the plot boxes, before a
+    // measured candidate writes its labels). Candidates are ranked by these first, then by labels.
+    const heads = Array.from(ctx.root.querySelectorAll<HTMLElement>(".wf-sm-head")).filter(h => {
+        const r = h.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5 && r.left >= box.left - 0.5 && r.right <= box.right + 0.5;
+    }).length;
     if (ctx.measure) {
         toMeasure.filter(m => { const r = m.section.getBoundingClientRect(); return r.bottom > box.top && r.top < box.bottom; }).forEach(m => m.write());
     }
@@ -1096,7 +1118,7 @@ function layoutOnce(ctx: SmRenderContext): Once {
     }, 0);
     const nameLabels = compact || !namesFit ? 0 : panels.filter(drawable).reduce((n, pm) => n + stepLabelSet(pm).length, 0);
     const full = !compact && namesFit && labelMode.totals && (style === "baselineBars" || labelMode.drivers);
-    return { result: { grid, panels: panels.length, marks }, labels: valueLabels + nameLabels, full, inexact, compact, plotsOnScroll };
+    return { result: { grid, panels: panels.length, marks }, labels: valueLabels + nameLabels, full, inexact, compact, plotsOnScroll, heads };
 }
 
 /** A measured plot's value label: the same element, class, place, size and weight as the drawn one (its colour and
