@@ -862,7 +862,7 @@ function layoutOnce(ctx: SmRenderContext): Once {
     const labelMode: LabelMode = style === "horizontalRanked"
         ? labelModeFor(panels.filter(drawable), pm => horizontalLabelsFit(ctx, pm, bridgeOf(pm), grid.panelWidth, rowH, sharedNames ? 0 : Math.ceil(cLabelW), totalLabelW, totalCap, domainOf(pm)))
         : style === "baselineBars"
-            ? { drivers: false, totals: panels.filter(drawable).every(pm => baselineLabelFits(ctx, pm, grid.panelWidth, ownClosing(pm))) }
+            ? { drivers: false, totals: panels.filter(drawable).every(pm => baselineLabelFits(ctx, pm, grid.panelWidth, grid.plotHeight, domainOf(pm), maxItems, ownClosing(pm))) }
             : labelModeFor(panels.filter(drawable), (pm, on) => verticalLabels(ctx, pm, bridgeOf(pm), grid.panelWidth, grid.plotHeight, domainOf(pm), maxItems, on));
 
     // Fix round 7 (review 7 item 2): a measured candidate that can show no label (no value label mode, no step names)
@@ -1300,8 +1300,11 @@ function drawGapMark(ctx: SmRenderContext, g: G, orient: "v" | "h", level: numbe
     const rect = g.append("rect").classed("wf-sm-gap", true).attr("fill", "none").attr("stroke", ink)
         .attr("stroke-width", 1.25).attr("stroke-dasharray", "3 2").attr("rx", 1);
     const dash = "\u2013";
+    // Fix round 8 (review 8 item 6, A6): the box stays inside the plot along the value axis. A running level at the
+    // plot's edge drew half the box past it, across the header's "own scale" tag (39.1 x 2.8 px at 641x419).
+    const inside = (v: number): number => Math.max(room.min, Math.min(room.max - len, v));
     if (orient === "v") {
-        rect.attr("x", from).attr("y", level - len / 2).attr("width", Math.max(2, thickness)).attr("height", len);
+        rect.attr("x", from).attr("y", inside(level - len / 2)).attr("width", Math.max(2, thickness)).attr("height", len);
         // room is the plot's vertical extent: the dash sits above the mark, else under it, else is left out.
         const top = level - len / 2 - 4, under = level + len / 2 + 2 + f.valueSize;
         let y = top - f.valueSize >= room.min ? top : under <= room.max ? under : null;
@@ -1318,7 +1321,7 @@ function drawGapMark(ctx: SmRenderContext, g: G, orient: "v" | "h", level: numbe
                 .attr("text-anchor", "middle").attr("font-size", `${f.valueSize}px`).attr("fill", ink).text(dash);
         }
     } else {
-        rect.attr("x", level - len / 2).attr("y", from).attr("width", len).attr("height", Math.max(2, thickness));
+        rect.attr("x", inside(level - len / 2)).attr("y", from).attr("width", len).attr("height", Math.max(2, thickness));
         const size = Math.min(f.axisSize, Math.max(6, thickness + 4));
         const w = measureText(dash, size, f.family);
         const right = level + len / 2 + 4;
@@ -1655,16 +1658,29 @@ function drawSharedNames(gridEl: Div, items: BridgeStep[], offset: number, rowH:
  *  earlier levels neutral, the closing bar in its direction colour from the opening, the opening as a
  *  line). High contrast: closing solid, levels outlined, below-opening levels hatched. */
 /** Style A: whether the panel's closing value label places (as drawBaseline draws it). */
-function baselineLabelFits(ctx: SmRenderContext, pm: PanelModel, width: number, ownClosing: boolean): boolean {
+function baselineLabelFits(ctx: SmRenderContext, pm: PanelModel, width: number, plotH: number, domain: [number, number],
+    slots: number, ownClosing: boolean): boolean {
+    // Fix round 8 (review 8 item 7, A7): the grid-wide choice asks the same question the drawing does: the label's text
+    // fits AND baselineLabelAt finds it a place clear of the other bars. Asking only the first let one panel drop its
+    // total after the grid chose "totals on" (641x419, two panels x 30 steps: one panel labelled, the other bare).
     const shown = pm.levels.slice(0, pm.levels.length - pm.hiddenLevels);
     const lastDrawn = shown.reduce((last, l, i) => l.level !== null ? i : last, -1);
     const closingIndex = ownClosing ? -1 : pm.hiddenLevels === 0 ? lastDrawn : -1;
     const f = ctx.fonts;
-    if (ownClosing) return fitValue(ctx, pm.closing, false, panelPartial(pm, ctx.partialTotals) ? ctx.text.partialMark : "", width, f.valueSize, "700") !== null;
+    const top = f.valueSize + 6, bottom = plotH - (domain[0] < 0 ? f.valueSize + 6 : 2);
+    const y = (v: number) => project(v, domain[0], domain[1], bottom, top);
+    const step = width / Math.max(slots, shown.length + (ownClosing ? 1 : 0), 1);
+    const barW = Math.max(2, step * ctx.barWidthRatio);
+    const x = (i: number) => i * step + (step - barW) / 2;
+    const placed = (i: number, v: number, marked: boolean): boolean => {
+        const text = fitValue(ctx, v, false, marked ? ctx.text.partialMark : "", width, f.valueSize, "700");
+        return text !== null && baselineLabelAt(ctx, pm, text, i, v, width, plotH, y, x, barW, shown, ownClosing) !== null;
+    };
+    if (ownClosing) return !pm.bridge.some(b => b.kind === "end") || placed(shown.length, pm.closing, panelPartial(pm, ctx.partialTotals));
     if (lastDrawn < 0) return false;
     const l = shown[lastDrawn];
     const marked = lastDrawn === closingIndex ? panelPartial(pm, ctx.partialTotals) : ctx.partialTotals || l.partial;
-    return fitValue(ctx, l.level as number, false, marked ? ctx.text.partialMark : "", width, f.valueSize, "700") !== null;
+    return placed(lastDrawn, l.level as number, marked);
 }
 
 /** Bars against baseline: where a level's value label goes, or null when it has no place. Fix round 7 (review 7 item

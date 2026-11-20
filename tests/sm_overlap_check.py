@@ -59,6 +59,33 @@ def review7_case(i):
     return fixture, theme, size, f'mat {i} {n}x{k} {style} {size[0]}x{size[1]} pad {pad} font {font} {theme}'
 
 
+# Fix round 8 (A6, A7): review 8's 72-case matrix (/tmp/vw-codex-review8/audit.py stress), each case at its own size,
+# theme, padding, type size, style and columns, with Transit rows: awkward names, blank, text and null values.
+def review8_rows(n, k, sign=1):
+    names = [11, '11', '11 (text)', '11 (text) (1)', '', None, '(Blank)', 'River freight terminal ' * 5] + ['Centre ' + str(i) for i in range(8, 36)]
+    return [dict(panel=names[i], category=('  ' if j == 5 else 'Transit cost ' + str(j + 1)),
+                 start=sign * ((i + 1) * 13.125 * (-1 if i % 3 == 1 else 1)),
+                 variance=(sign * ((j * 5 + i * 13) % 37 - 16) / 8 if j % 11 not in (3, 6, 8) else [None, 'missing', 0][(3, 6, 8).index(j % 11)]))
+            for i in range(n) for j in range(k)]
+
+
+def review8_case(i, n=None, k=None, style=None):
+    """Review 8 matrix case i (optionally another panel count, step count or style): (fixture, theme, size)."""
+    n = n or [1, 2, 7, 36][i % 4]; k = k or [1, 3, 7, 13, 21, 30][(i // 4 + i) % 6]
+    size = [(90, 60), (120, 80), (210, 153), (212, 155), (320, 204), (481, 349), (641, 419), (801, 501), (1280, 720)][i % 9]
+    style = style or ('baselineBars', 'verticalBridge', 'horizontalRanked')[(i + i // 9) % 3]
+    pad = [0, 16, 32][(i // 2) % 3]; font = [8, 13, 22, 40][(i // 3) % 4]
+    objects = {'smallMultiples': {'enabled': True, 'style': style, 'columns': 1 + i % 6, 'maxPanels': 36, 'independentScales': bool(i % 2)},
+               'sortSettings': {'maxCategories': 30}, 'labelSettings': {'fontSize': font}, 'axisSettings': {'axisLabelFontSize': font},
+               'contentPadding': dict.fromkeys(['top', 'left', 'right', 'bottom'], pad)}
+    fixture = {'rows': review8_rows(n, k, (-1) ** i), 'objects': objects, 'formats': {'variance': ['$#,0.00', '0.0%'][i % 2]}}
+    return fixture, ['light', 'dark', 'hc'][(i // 4) % 3], size
+
+
+# A7's reported cases (matrix 33: two panels x 30 steps, Bars against baseline, 641x419; matrix 71 and 35: 36 panels at
+# 1280x720) and A6's (matrix 69: two panels x seven steps, Vertical bridge, 641x419) are matrix members; each also runs in
+# the other two styles so the one-mode rule and the scale tag hold whatever the style.
+REVIEW8_EXTRA = [(i, st) for i in (33, 35, 69, 71) for st in ('baselineBars', 'verticalBridge', 'horizontalRanked')]
 # Fix round 4: review 4's fixtures (tests/fixtures_sm_fix4.json) at its sizes, and a sweep from 200x150.
 FIX4 = json.loads((Path(__file__).resolve().parent / 'fixtures_sm_fix4.json').read_text())
 FIX4_SIZES = [(200, 150), (300, 200), (360, 520), (480, 260), (640, 360), (1024, 560), (1280, 720)]
@@ -167,7 +194,10 @@ JS = r"""(MIN_PLOT_H) => {
     if (plots.length && !atMin) {
       if (tall) problems.push('N1 grid taller than its box while meant to fit ' + scroller.scrollHeight + '>' + scroller.clientHeight);
       const vb = view.bottom + 0.5;
-      const hidden = Array.from(scroller.querySelectorAll('.wf-sm-name')).filter(n => n.getBoundingClientRect().bottom > vb);
+      // Fix round 8: a whitespace-only step name (review 8's two-space driver) draws no glyph: its box has zero height
+      // wherever it sits, so it is not a name below the box (review 8 diag: [26, 52, 61], each a "    " at top = bottom).
+      const hidden = Array.from(scroller.querySelectorAll('.wf-sm-name')).filter(n => n.textContent.trim() && n.getBoundingClientRect().height > 0
+        && n.getBoundingClientRect().bottom > vb);
       if (hidden.length) problems.push('N1 ' + hidden.length + ' step names below the visible box');
     }
     // N9: a grid that scrolls shows whole panels (no panel cut by the box's bottom edge at the top of the scroll)
@@ -304,6 +334,21 @@ JS = r"""(MIN_PLOT_H) => {
       if (ox >= 0 && oy >= 0) problems.push('W1 blank-step box meets "' + o.textContent.trim().slice(0, 24) + '" (' + ox.toFixed(1) + 'x' + oy.toFixed(1) + ')');
     }
   }
+  // Fix round 8 (A6, review 8 item 6): a panel's "own scale" tag (a header text) never meets a plot mark: bars, the
+  // blank-step box and dash, connectors, baselines and the plot's texts, each clipped to the scroll box first.
+  const plotMarks = Array.from(root.querySelectorAll('svg.wf-sm-plot rect, svg.wf-sm-plot path, svg.wf-sm-plot line, svg.wf-sm-plot text'))
+    .filter(e => !e.classList.contains('wf-sm-hit') && visible(e));
+  for (const t of root.querySelectorAll('.wf-sm-own-scale')) {
+    if (!visible(t)) continue;
+    const a = clip(t, t.getBoundingClientRect());
+    if (a.height <= 0 || a.width <= 0) continue;
+    for (const m of plotMarks) {
+      const b = clip(m, m.getBoundingClientRect());
+      if (b.height <= 0 || b.width <= 0) continue;
+      const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left), oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (ox > 0 && oy > 0) { problems.push('A6 scale tag meets a plot mark ' + (m.getAttribute('class') || m.tagName) + ' (' + ox.toFixed(1) + 'x' + oy.toFixed(1) + ')'); break; }
+    }
+  }
   // Fix round 4 (W3): nothing is half-drawn. A text fragment partly visible must be whole inside every clipping
   // ancestor (overflow not visible, the scroll box included): review 4 F3, the Horizontal grid's "1.28M" at
   // [248,153,278,165] under a scroll box ending at 154. A fragment wholly scrolled out is not on screen and is skipped.
@@ -437,6 +482,15 @@ def main():
                 fixture, theme, size, _desc = review7_case(i)
                 fixtures[f'r7-mat{i:02d}'] = fixture
                 cases.append((f'r7-mat{i:02d}__{theme}__{size[0]}x{size[1]}', f'r7-mat{i:02d}', theme, size))
+            # Fix round 8: review 8's 72-case matrix, and its A6/A7 cases in all three styles.
+            for i in range(72):
+                fixture, theme, size = review8_case(i)
+                fixtures[f'r8-mat{i:02d}'] = fixture
+                cases.append((f'r8-mat{i:02d}__{theme}__{size[0]}x{size[1]}', f'r8-mat{i:02d}', theme, size))
+            for i, st in REVIEW8_EXTRA:
+                fixture, theme, size = review8_case(i, style=st)
+                fixtures[f'r8-x{i:02d}-{st}'] = fixture
+                cases.append((f'r8-x{i:02d}-{st}__{theme}__{size[0]}x{size[1]}', f'r8-x{i:02d}-{st}', theme, size))
             for name, fx, theme, size in cases:
                 if only and not any(o in name for o in only):
                     continue
