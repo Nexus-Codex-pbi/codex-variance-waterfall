@@ -4862,6 +4862,99 @@ def h12(browser, g):
     print(f'  H12 seeded: {total} panel renders, wrong per style ' + ', '.join(f'{k} {len(v)}' for k, v in wrong.items()))
 
 
+
+H14_JS = r"""() => { const host = document.getElementById('host'); const svg = host.querySelector('svg.variance-waterfall');
+  const bg = svg && svg.querySelector('rect.wf-background'); const vis = el => { const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0 && r.width > 0 && r.height > 0; };
+  const fillOf = el => el.getAttribute('fill') || getComputedStyle(el).fill;
+  // A text's backdrop: the first filled shape under its centre other than the card background (a label drawn inside
+  // a bar is read against the bar), else the card.
+  // (geometric, not elementsFromPoint: bars and backings are pointer-events none, so hit testing skips them).
+  const shapes = Array.from(host.querySelectorAll('svg rect, svg path')).filter(e => !e.matches('rect.wf-background, rect.wf-border') && vis(e));
+  const under = t => { const r = t.getBoundingClientRect(); const cx = r.x + r.width / 2, cy = r.y + r.height / 2; let hit = null;
+    for (const e of shapes) { const b = e.getBoundingClientRect(); if (cx < b.left || cx > b.right || cy < b.top || cy > b.bottom) continue;
+      const f = fillOf(e); const op = +getComputedStyle(e).fillOpacity * +getComputedStyle(e).opacity;
+      if (f && f !== 'none' && f !== 'transparent' && !/^url/.test(f) && !/rgba\([^)]*,\s*0\)$/.test(f) && op > 0) hit = f; }
+    return hit; };
+  const texts = Array.from(host.querySelectorAll('svg text')).filter(t => (t.textContent || '').trim() && vis(t)).map(t => [t.getAttribute('class') || 'text', fillOf(t), under(t)]);
+  const marks = Array.from(host.querySelectorAll('.wf-bar rect, .wf-sm-mark rect, rect.wf-sm-mark')).filter(vis).map(r => [r.getAttribute('class') || 'rect', fillOf(r)]);
+  return {bg: bg ? bg.getAttribute('fill') : null, page: getComputedStyle(document.body).backgroundColor, texts, marks}; }"""
+
+
+def h14_rgba(c):
+    """'#rgb', '#rrggbb', 'rgb()' or 'rgba()' as (r, g, b, a); None for none/url()/unknown."""
+    c = (c or '').strip()
+    m = re.fullmatch(r'#([0-9a-fA-F]{3})', c)
+    if m:
+        return tuple(int(x * 2, 16) for x in m.group(1)) + (1.0,)
+    m = re.fullmatch(r'#([0-9a-fA-F]{6})', c)
+    if m:
+        return tuple(int(m.group(1)[i:i + 2], 16) for i in (0, 2, 4)) + (1.0,)
+    m = re.fullmatch(r'rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)', c)
+    if m:
+        return (float(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)) if m.group(4) else 1.0)
+    return None
+
+
+def h14_over(top, under):
+    a = top[3]
+    return tuple(top[i] * a + under[i] * (1 - a) for i in range(3)) + (1.0,)
+
+
+def h14_contrast(x, y):
+    def lum(c):
+        ch = [v / 255 for v in c[:3]]
+        ch = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in ch]
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+    a, b = sorted((lum(x), lum(y)), reverse=True)
+    return (a + 0.05) / (b + 0.05)
+
+
+def h14(browser, g):
+    """Fix round 8 B1 (shared round 2, owner 2026-11-20): Codex Theme Automatic follows a DARK report theme where the
+    report saved no Background colour (autoBgIsUnset passed at the resolveCodexTheme call). Single chart and each Small
+    multiples style on the harness dark page (#07071a): the card surface is dark, every visible text is at least 4.5:1
+    against the card as composited over the page and every mark at least 3:1. Controls, each the shipped behaviour:
+    a saved Background colour (also what a resolved fx rule delivers: a value under metadata.objects.background) keeps
+    the white card; the light page; Background > Show off (no card); high contrast."""
+    single = [{'category': c, 'start': 1200, 'variance': v} for c, v in zip(['Price', 'Volume', 'Mix', 'FX'], [180, -95, 42, -30])]
+    panels = [row(c, p, 1200, v) for p in ('North', 'South') for c, v in zip(['Price', 'Volume', 'Mix'], [180, -95, 42])]
+    saved = {'background': {'backgroundColor': {'solid': {'color': '#ffffff'}}, 'transparency': 0}}
+    # The owner's case: a Background transparency saved (0, an opaque card) but no colour: the shipped Automatic painted
+    # a white card on the dark page; now the Dark mode card at that transparency. Also nothing saved at all.
+    opaque = {'background': {'transparency': 0}}
+    cases = [('single, transparency 0 saved', single, dict(opaque)), ('single, nothing saved', single, {})] \
+        + [(f'{st}, transparency 0 saved', panels, dict(sm(style=st), **opaque)) for st in STYLES]
+    for name, rows_, objs in cases:
+        c = Case(browser, rows_, objs, theme='dark', size=(900, 520))
+        try:
+            r = c.js(H14_JS)
+        finally:
+            c.close()
+        page = h14_rgba(r['page'])
+        card = h14_rgba(r['bg'])
+        surface = h14_over(card, page) if card else page
+        def back(u):
+            return h14_over(h14_rgba(u), surface) if u and h14_rgba(u) else surface
+        low_t = [(k, f, u, round(h14_contrast(h14_over(h14_rgba(f), back(u)), back(u)), 2)) for k, f, u in r['texts']
+                 if h14_rgba(f) and h14_contrast(h14_over(h14_rgba(f), back(u)), back(u)) < 4.5]
+        low_m = [(k, f, round(h14_contrast(h14_rgba(f), surface), 2)) for k, f in r['marks'] if h14_rgba(f) and h14_contrast(h14_over(h14_rgba(f), surface), surface) < 3]
+        g.check(f'{name}, dark page, no Background colour: surface {r["bg"]} over {r["page"]} is dark; {len(r["texts"])} texts >= 4.5:1, '
+                f'{len(r["marks"])} marks >= 3:1', h14_contrast(surface, (255, 255, 255, 1)) > 4.5 and len(r['texts']) >= 3 and len(r['marks']) >= 3
+                and not low_t and not low_m, (low_t[:4], low_m[:4]))
+    controls = [('saved Background colour (or a resolved fx rule)', 'dark', dict(saved), lambda bg: bg == 'rgba(255,255,255,1)'),
+                ('light page, transparency 0 saved', 'light', dict(opaque), lambda bg: bg == 'rgba(255,255,255,1)'),
+                ('light page', 'light', {}, lambda bg: bg == 'rgba(255,255,255,0)'),
+                ('Background > Show off', 'dark', {'background': {'show': False}}, lambda bg: bg in ('none', None)),
+                ('high contrast', 'hc', {}, lambda bg: bg in ('none', None))]
+    for label, theme, objs, ok in controls:
+        c = Case(browser, single, objs, theme=theme, size=(900, 520))
+        try:
+            r = c.js(H14_JS)
+        finally:
+            c.close()
+        g.check(f'control, {label}: the shipped card ({r["bg"]})', ok(r['bg']), r['bg'])
+
 GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5 panel-local opening', g5),
           ('G6 arithmetic', g6), ('G7 shared scale', g7), ('G8 identities', g8), ('G9 no synthetic identity', g9),
           ('G10 cap disclosure', g10), ('G11 host reduction', g11), ('G12 empty/malformed', g12), ('G13 HC', g13),
@@ -4922,7 +5015,8 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('H5 no zero-height scroll box', h5), ('H6 baseline labels and dashes meet no mark', h6),
           ('H8 subnormal values draw', h8), ('H9 no Infinity percent', h9),
           ('H10 unique non-empty captions', h10), ('H11 quoted percent literal kept', h11),
-          ('H12 summed Other running totals exact', h12), ('H13 quoted and escaped percent print as Microsoft prints', h13)]
+          ('H12 summed Other running totals exact', h12), ('H13 quoted and escaped percent print as Microsoft prints', h13),
+          ('H14 Automatic follows a dark report theme', h14)]
 
 
 def main():

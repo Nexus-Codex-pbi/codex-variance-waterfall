@@ -33,7 +33,7 @@ import { surfaceTokens, TABULAR_NUMS, mix } from "./shared/designTokens";
 import { resolveBorder } from "./shared/borderSettings";
 import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature";
 import { applyCardSignature } from "./shared/cardSignatureSettings";
-import { resolveCodexTheme, neonColorFor, neonFilter, forcedInk, forcedChrome, isFxResolved, ResolvedCodexTheme, flareHexFor } from "./shared/codexThemeSettings";
+import { resolveCodexTheme, backgroundColorIsUnset, neonColorFor, neonFilter, forcedInk, forcedChrome, isFxResolved, ResolvedCodexTheme, flareHexFor } from "./shared/codexThemeSettings";
 import { settle } from "./shared/motion";
 import { applyHighContrast, statusGlyph, HighContrastResolved } from "./shared/highContrast";
 import { LicenseGate } from "./shared/licensing";
@@ -840,6 +840,11 @@ export class Visual implements IVisual {
             autoBgHex: bgHex,
             autoTransparencyPct: bgTransparencyPct,
             behindHex: paletteBg,
+            // Fix round 8 B1 (shared round 2, owner 2026-11-20): Automatic follows a dark report theme only where the
+            // report saved no Background colour. Background colour is ConstantOrRule (backgroundSettings.ts): a rule
+            // the host resolved arrives as a value under metadata.objects.background.backgroundColor, so it reads as
+            // set here and keeps the shipped Automatic. Background > Show off paints no card, so it never follows.
+            autoBgIsUnset: !backgroundOff && backgroundColorIsUnset(options.dataViews?.[0]?.metadata?.objects),
         });
         this.codex = codex;
         // A forced mode OWNS the inks it paints against its own surface:
