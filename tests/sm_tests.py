@@ -4264,6 +4264,26 @@ def h2_cases(browser, g, tag):
                         shown > 0 and made == shown, (made, shown))
             finally:
                 c.close()
+    # Fix round 9 (Finding 9 residual): three panels x five drivers on a small card, 120 x 200 -> 119. Each candidate
+    # measured inexact (the box ends inside a row) was drawn in full, thrown away by the next candidate and drawn again
+    # when it won: 11b6ca1 created 63 marks for 21 (Vertical bridge, Horizontal ranked) and 45 for 15 (Bars against
+    # baseline, Content padding 0), in both scrollbar modes. The kept render is put back, and a candidate the card
+    # cannot hold is never drawn in full.
+    from sm_ladder import ROWS as LADDER_ROWS
+    for st, pad in (('baselineBars', 0), ('verticalBridge', None), ('verticalBridge', 0), ('horizontalRanked', None), ('horizontalRanked', 0)):
+        o = sm(style=st)
+        if pad is not None:
+            o['contentPadding'] = dict.fromkeys(['top', 'left', 'right', 'bottom'], pad)
+        c = Case(browser, LADDER_ROWS, o, size=(120, 200))
+        try:
+            c.js(H2_JS)
+            c.update({'width': 119})
+            made = c.js("() => { const h = window.__h2; h.fn(h.ob.takeRecords()); h.ob.disconnect(); return h.made.size; }")
+            shown = c.js("() => document.querySelectorAll('g.wf-sm-mark').length")
+            g.check(f'3x5 {st} padding {pad} 119x200{tag}: marks created in the resize {made} = marks shown {shown} (one full render)',
+                    shown > 0 and made == shown, (made, shown))
+        finally:
+            c.close()
 
 
 SCROLL_W_JS = """() => { const e = document.querySelector('.wf-sm-scroll'); if (!e) return null;

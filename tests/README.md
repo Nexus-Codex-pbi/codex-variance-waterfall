@@ -250,7 +250,7 @@ Fix round 8 (review 8 and shared round 2):
   Vertical bridge 63 / 21 and Horizontal ranked 63 / 21 at head and at bfba6a0 (hidden scrollbars); Bars against
   baseline with Content padding 0 saved 45 / 15 at head against 30 / 15 at bfba6a0; Vertical bridge in real
   scrollbars 63 / 21 at head against 21 / 21 at bfba6a0 (round 7's early return, which A5 removed). Bounded by
-  the candidate count; not in H2 since it fails at head.
+  the candidate count; not in H2 since it fails at head. Fixed in round 9 (V2, below).
 - S2 (shared round B2's accent ladder): the arm equals min(52, max(12, floor(shorter inner side / 3))) over a ladder
   down to 90x60, with and without an 8 px border, never above bfba6a0's 52, inside the card, no scrollbar.
 - F5 now compares Small multiples' text with the shared `formatModelNumber` on every B3 row (`nf_rows.cjs`):
@@ -277,6 +277,25 @@ Fix round 8 (review 8 and shared round 2):
   | Codex Theme > Keep report colours on (forced Dark, set colours) | 3/3 | 2/2 (light) | high contrast: 1/1 identical (by design) |
 
   Counts per document mode (light wide, light narrow, high contrast wide; the same in standards and quirks).
+
+Fix round 9:
+
+- V1, the 30,000-row update (two panels, 15,000 categories): profiled in page (CDP sampler, 5 warm-ups, 40 timed,
+  interleaved), the cost against bfba6a0 sat in the data phase (132.2 against 34.9 ms per update), not in number
+  formatting (0.33 against 0.29 ms; a per-update `smModelNumber` memo moved the median by +2.0 ms, so round 8's guess
+  was wrong). The driver captions read every delivered category up to eight times. Each distinct caption is now read
+  once, the captions come back unchanged when no two read alike, step names are rebuilt only when the category values
+  change, and flat term arrays are built only when partial sums overflow. Text unchanged (DOM identity against
+  11b6ca1 over round 8's set: different 0). `sm_timing.py` reports it; no pass line.
+- V2, Finding 9's residual: an inexact measurement's full render is kept off the page (a fragment) and put back when
+  its candidate wins, instead of being built again, and a candidate whose measurement already shows the card cannot
+  hold its column count stops the search before any full render. Three panels x five drivers at 120 x 200 -> 119:
+  marks created / shown 21 / 21 (Vertical bridge, Horizontal ranked) and 15 / 15 (Bars against baseline, Content
+  padding 0) in both scrollbar modes, against 63 / 21 and 45 / 15 at 11b6ca1. H2 adds the five cases in both
+  scrollbar modes (28 checks; 10 fail at 11b6ca1). Exactness: a fresh mount per size (widths 90-290 at heights
+  120/200/350, heights 60-420 at widths 120/240/480, every 20 px; 3 x 5, neg3, lease, shops9; three styles; hidden and
+  real scrollbars), 2,700 renders identical to 11b6ca1; a probe build counted 0 inexact measurements whose full render
+  held a different column count, so stopping on the measurement never drops a candidate a full render would keep.
 
 ## Owner decisions (open; behaviour unchanged until ruled)
 

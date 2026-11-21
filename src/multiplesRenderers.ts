@@ -417,23 +417,36 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
     // card's width, built every mark, found its content wider than the scroll box and laid out again narrower; the
     // winner's measurement had already learned that scrollbar width, so the final render starts from it (`learned`,
     // used only when the measurement took the plain path: no plots-on-scroll re-layout). (2) An inexact measurement is
-    // redone as a full render; when that render is still the DOM's content and wins, it is kept (`drawn`).
-    let drawn: { c: number | null; result: Once["result"] } | undefined;
+    // counted on a full render.
+    // Fix round 9 (Finding 9 residual): that full render was thrown away by the next candidate and built again when its
+    // candidate won (three panels x five drivers at 120 x 200 -> 119: 3 builds of the marks per resize; 1 at bfba6a0
+    // in real scrollbars). It is now taken off the root whole (`kept`) and put back when its candidate wins, and a
+    // candidate the card cannot hold (the search stops there) is never counted, so it is never drawn in full.
+    const kept = new Map<number | null, { nodes: DocumentFragment; result: Once["result"] }>();
     const learned = new Map<number | null, number>();
-    const measured = (c: number | null) => {
+    const measure = (c: number | null): Once => {
         clear();
-        drawn = undefined;
         const m = renderMultiplesOnce(at(c, true));
         if (m.learned !== undefined) learned.set(c, m.learned);
+        return m;
+    };
+    const exact = (c: number | null, m: Once): Once => {
         if (!m.inexact) return m;
         clear();
         const full = renderMultiplesOnce(at(c, false));
-        drawn = { c, result: full.result };
+        const nodes = document.createDocumentFragment();
+        while (ctx.root.firstChild) nodes.appendChild(ctx.root.firstChild);
+        kept.set(c, { nodes, result: full.result });
         return full;
     };
+    const measured = (c: number | null): Once => exact(c, measure(c));
     const finish = (c: number | null): Once["result"] => {
-        if (drawn && drawn.c === c) return drawn.result;
         clear();
+        const done = kept.get(c);
+        if (done) {
+            ctx.root.appendChild(done.nodes);
+            return done.result;
+        }
         const base = c === null ? ctx : at(c, false);
         const sb = learned.get(c);
         return renderMultiplesOnce(sb === undefined ? base : Object.assign({}, base, { scrollbar: sb })).result;
@@ -454,8 +467,10 @@ export function renderMultiples(ctx: SmRenderContext): { grid: GridLayout; panel
         || (l === best.labels && best.columns !== auto && Math.abs(c - auto) < Math.abs(best.columns - auto))))));
     for (let c = 1; c <= cap; c++) {
         if (c === auto) continue;
-        const tried = measured(c);
-        if (tried.result.grid.columns !== c) break;   // the card cannot hold c columns (nor any more)
+        const m = measure(c);
+        if (m.result.grid.columns !== c) break;   // the card cannot hold c columns (nor any more)
+        const tried = exact(c, m);
+        if (tried.result.grid.columns !== c) break;
         const p = tried.compact ? 0 : 1;
         if (better(p, tried.heads ?? 0, tried.labels, c)) best = { columns: c, plots: p, labels: tried.labels, heads: tried.heads ?? 0 };
     }
