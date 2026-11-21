@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (one hundred and fifty-six run (fix round 7 adds S135-S146; fix round 8 adds S147-S164 and retires S17, S18 and S143, code removed; fix round 9 retires S64, code removed); S68, S116, S118 and S159 kept as comments, not run) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (one hundred and fifty-seven run (fix round 7 adds S135-S146; fix round 8 adds S147-S164 and retires S17, S18 and S143, code removed; fix round 9 retires S64, code removed, and runs S159 re-anchored); S68, S116 and S118 kept as comments, not run) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once (a HARNESS ERROR, counted), or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -419,11 +419,11 @@ run S157-total-fit-skips-placement H16 src/multiplesRenderers.ts \
   'return text !== null && baselineLabelAt(ctx, pm, text, i, v, width, plotH, y, x, barW, shown, ownClosing) !== null;' 'return text !== null || baselineLabelAt(ctx, pm, text as string, i, v, width, plotH, y, x, barW, shown, ownClosing) !== null;'
 run S158-learned-scrollbar-unused H2 src/multiplesRenderers.ts \
   'if (!once.plotsOnScroll && !once.narrowBy) once.learned = scrollbar;' 'if (!once.plotsOnScroll && !once.narrowBy && scrollbar < 0) once.learned = scrollbar;'
-# S159 kept as a comment, not run (fix round 8): no case found where the `drawn` reuse fires. The reuse needs the
-# winner to be the LAST candidate measured and inexact; a probe over 3x5 and 12x6 data, three paddings, three styles and
-# small cards, and H2's cases, built the same marks with and without it (measured on a scratch build).
-# run S159-full-measure-redrawn H2 src/multiplesRenderers.ts \
-#   'if (drawn && drawn.c === c) return drawn.result;' 'if (drawn && drawn.c === c && c === -1) return drawn.result;'
+# S159 re-anchored and run (fix round 9 V5): the round-8 `drawn` reuse never fired (a counter on it read 0 over 2700
+# mounts at 11b6ca1) and was removed by V2; V2's `kept` reuse (a full render kept for the winner) fires in 473 of the
+# sweep's cases, and H2's "marks created in the resize = marks shown" checks catch a finish that draws it again.
+run S159-full-render-redrawn H2 src/multiplesRenderers.ts \
+  'const done = kept.get(c);' 'const done = c === -1 ? kept.get(c) : undefined;'
 run S160-sm-number-first-section-only F5 src/visual.ts \
   'private smModelNumber = (n: number, format: string | null | undefined, locale?: string): string => formatModelNumber(n, format, locale);' 'private smModelNumber = (n: number, format: string | null | undefined, locale?: string): string => formatModelNumber(n, format ? format.split(";")[0] : format, locale);'
 run S161-auto-background-never-unset H14 src/visual.ts \
