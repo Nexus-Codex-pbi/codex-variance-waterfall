@@ -2853,6 +2853,21 @@ def k1(browser, g):
                 if got != want:
                     bad.append(f'{mname} {c}: {got}')
         g.check(f'{"single" if mode == "single" else "sm"} {site}: {n} renders (3 modes x 6 colours) paint the set colour', not bad, bad[:6])
+        # untouched defaults follow the mode (fix round 9 V4 follow-up: S63 survived the rewrite): nothing set, the
+        # site takes the mode's ink, so forced Dark and forced Light paint it differently; a guard that painted the
+        # pane default verbatim would paint the same colour in both
+        # the site's own objects (the value label's outside position) with the colour property left out
+        untouched = {o: {k: v for k, v in ps.items() if not (isinstance(v, dict) and 'solid' in v)}
+                     for o, ps in colour('Red').items()}
+        inks = {}
+        for mname in ('dark', 'light'):
+            cs = k_case(browser, mode, deep(untouched, {'codexTheme': dict(K_MODES[mname])}))
+            try:
+                inks[mname] = cs.js(K_INK_JS, [sel, prop])
+            finally:
+                cs.close()
+        g.check(f'{"single" if mode == "single" else "sm"} {site}: untouched default follows the mode (dark {inks["dark"]}, light {inks["light"]})',
+                None not in inks.values() and inks['dark'] != inks['light'], inks)
         # a saved keepReportColours (from a report saved on the dev builds) is read by nothing: set colour and default
         for mname, codex in K_MODES.items():
             for label, objs in (('set Red', colour('Red')), ('untouched default', {})):

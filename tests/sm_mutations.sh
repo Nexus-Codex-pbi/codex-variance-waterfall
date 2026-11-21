@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (one hundred and fifty-seven run (fix round 7 adds S135-S146; fix round 8 adds S147-S164 and retires S17, S18 and S143, code removed; fix round 9 retires S64, code removed, and runs S159 re-anchored); S68, S116 and S118 kept as comments, not run) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (one hundred and fifty-six run (fix round 7 adds S135-S146; fix round 8 adds S147-S164 and retires S17, S18 and S143, code removed; fix round 9 retires S64, code removed, runs S159 re-anchored, re-anchors S1, S9, S135 and the type self-checks to V1's code); S68, S116, S118 and S154 kept as comments, not run) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once (a HARNESS ERROR, counted), or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -64,7 +64,7 @@ run() {  # name group file anchor replacement
 }
 # Fix round 7: compensatedRunning carries Shewchuk partials (review 7 item 1); S1 re-anchored: a plain running sum.
 run S1-no-compensation G6 src/multiples.ts \
-  'value = partials ? roundPartials(partials) : exactSum(flat);' 'value = (out.length ? out[out.length - 1] : startTerms[0]) + add[0];'
+  'value = partials ? roundPartials(partials) : exactSum(flat as number[]);' 'value = (out.length ? out[out.length - 1] : startTerms[0]) + (Array.isArray(step) ? step[0] : step);'
 run S2-typed-key G12 src/multiples.ts \
   'if (typeof value === "number") return `n:${' 'if (typeof value === "number") return `s:${'
 run S3-locale-order S9 src/multiples.ts \
@@ -81,7 +81,7 @@ run S8-sm-segment-notice-removed G11 src/visual.ts \
   'notices.push(this.smText("Segment_Notice_Panels",' 'void (this.smText("Segment_Notice_Panels",'
 # Round 1 (Codex T2): net change, step colour direction and the Other step order each need their own catch.
 run S9-net-from-endpoints C1 src/multiples.ts \
-  'const net = exactSum(([] as number[]).concat(...usable.map(termsOf)));' 'const net = closing - opening;'
+  'const net = exactSum(flatTerms(usable));' 'const net = closing - opening;'
 run S10-colour-swap T2 src/multiplesRenderers.ts \
   'return p.stepColor(step.kind, step.rowIndex);' 'return p.stepColor(step.kind === "positive" ? "negative" : "positive", step.rowIndex);'
 run S11-order-first-seen-union C3 src/multiples.ts \
@@ -369,7 +369,7 @@ run S134-RM1-trim-below-the-configured-places Y1 src/visual.ts \
 # Fix round 7 (review 7): one or more catches per item. S1, S16, S117, S130 and S131 above were re-anchored to the
 # code this round rewrote (their old anchors matched 0 times).
 run S135-running-partials-collapsed H1 src/multiples.ts \
-  'if (partials) partials = addPartial(partials, t);' 'if (partials) partials = addPartial([roundPartials(partials)], t);'
+  'partials = addPartial(partials, step);' 'partials = addPartial([roundPartials(partials)], step);'
 run S136-every-candidate-drawn-in-full H2 src/multiplesRenderers.ts \
   'const m = renderMultiplesOnce(at(c, true));' 'const m = renderMultiplesOnce(at(c, false));'
 run S137-layout-ignores-the-scrollbar H3 src/multiplesRenderers.ts \
@@ -409,8 +409,12 @@ run S152-caption-normalisation-removed H10 src/multiples.ts \
 run S153-invisible-only-name-not-empty H10 src/multiples.ts \
   'export function visuallyEmpty(text: string): boolean {' 'export function visuallyEmpty(text: string): boolean {
     if (text.length > 0) return text.trim() === "";'
-run S154-headings-dropped-from-ranking H15 src/multiplesRenderers.ts \
-  'const better = (h: number, l: number, c: number) => h > best.heads || (h === best.heads && (l > best.labels' 'const better = (h: number, l: number, c: number) => h < 0 || (h === h && (l > best.labels'
+# S154 kept as a comment, not run (fix round 9): its round-7 anchor stopped matching at 4843460 (round 8 put plots
+# ahead of headings in `better`), so it injected nothing since. Re-anchored to the plots-first form below it survives
+# H15 10/10, L1 247/247 and H4 6/6, and sm_ladder --quick reads the same as head (order falls 0, headings falls 0):
+# no case found yet where a different heading count decides between two candidates with equal plots.
+# run S154-headings-dropped-from-ranking H15 src/multiplesRenderers.ts \
+#   'p > best.plots || (p === best.plots && (h > best.heads' 'p > best.plots || (p === best.plots && (h < 0'
 run S155-key-never-folds-for-rows H15 src/multiplesRenderers.ts \
   'if (key && !key.classed("wf-sm-key-collapsed") && rowsIn(availH + keyH - subLineH) > rowsIn(availH)) {' 'if (key && !key.classed("wf-sm-key-collapsed") && rowsIn(availH + keyH - subLineH) < 0) {'
 run S156-gap-box-not-clamped H16 src/multiplesRenderers.ts \
@@ -450,11 +454,11 @@ else echo "HARNESS-CHECK zero-match anchor: NOT reported as a harness error: $ze
 # Harness self-checks (fix round 4, review 4 item 5): a type-only mutant (behaviour unchanged) and a type error that also
 # changes behaviour (the G6 arithmetic) must each be a HARNESS ERROR (type error), never caught or survived. Run in
 # subshells so they are not counted above.
-t1=$(run SELFCHECK-type-only G6 src/multiples.ts 'value = partials ? roundPartials(partials) : exactSum(flat);' 'value = partials ? roundPartials(partials) as unknown as string : exactSum(flat);')
+t1=$(run SELFCHECK-type-only G6 src/multiples.ts 'value = partials ? roundPartials(partials) : exactSum(flat as number[]);' 'value = partials ? roundPartials(partials) as unknown as string : exactSum(flat as number[]);')
 if echo "$t1" | grep -q "MUTATION SELFCHECK-type-only: HARNESS ERROR (type error: tsc --noEmit failed)"; then
   echo "HARNESS-CHECK type-only mutant: HARNESS ERROR (type error), as required"
 else echo "HARNESS-CHECK type-only mutant: NOT reported as a type error: $t1"; fail=1; fi
-t2=$(run SELFCHECK-type-and-behaviour G6 src/multiples.ts 'value = partials ? roundPartials(partials) : exactSum(flat);' 'value = partials ? partials.length as unknown as string : exactSum(flat);')
+t2=$(run SELFCHECK-type-and-behaviour G6 src/multiples.ts 'value = partials ? roundPartials(partials) : exactSum(flat as number[]);' 'value = partials ? partials.length as unknown as string : exactSum(flat as number[]);')
 if echo "$t2" | grep -q "MUTATION SELFCHECK-type-and-behaviour: HARNESS ERROR (type error: tsc --noEmit failed)"; then
   echo "HARNESS-CHECK type-error-plus-behaviour mutant: HARNESS ERROR (type error), as required"
 else echo "HARNESS-CHECK type-error-plus-behaviour mutant: NOT reported as a type error: $t2"; fail=1; fi
