@@ -33,6 +33,7 @@ move only where a text changed.
 Every proof above is checked against the recorded reference by tests/nf_before_after.cjs (N2: legacy grid).
 """
 import re
+from decimal import Decimal
 
 COLOUR = re.compile(r'#[0-9a-fA-F]{8}\b|#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|rgba?\([^)]*\)')
 DIGIT_COMMA = re.compile(r'(?<=\d),(?=\d)')
@@ -123,6 +124,8 @@ def _nrz(t):
 
 
 GEN_NUM = re.compile(r'-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?')
+HALF_THOUSANDTH = Decimal('5e-4') + Decimal('1e-12')
+PART_IN_1E15 = Decimal('1e-15')
 
 
 def _general_same(a, b):
@@ -131,8 +134,12 @@ def _general_same(a, b):
     a2, b2 = DIGIT_COMMA.sub('', a), DIGIT_COMMA.sub('', b)
     if GEN_NUM.sub('N', a2) != GEN_NUM.sub('N', b2):
         return False
-    xa, xb = [float(x) for x in GEN_NUM.findall(a2)], [float(x) for x in GEN_NUM.findall(b2)]
-    return bool(xa) and len(xa) == len(xb) and all(x == y or abs(x - y) <= 5e-4 + 1e-12 or abs(x - y) <= abs(x) * 1e-15 for x, y in zip(xa, xb))
+    # Fix round 9 (V3): read as exact decimals. float() of the 309-digit text of +-1.7976931348623157e308 printed at 16
+    # significant digits ("1797693134862316" + 293 zeros, past the largest double) is inf, so the pair read as unequal
+    # although the two texts differ by 1.669e-16 of the value (sm-extreme, every theme).
+    xa, xb = [Decimal(x) for x in GEN_NUM.findall(a2)], [Decimal(x) for x in GEN_NUM.findall(b2)]
+    return bool(xa) and len(xa) == len(xb) and all(x == y or abs(x - y) <= HALF_THOUSANDTH or abs(x - y) <= abs(x) * PART_IN_1E15
+                                                   for x, y in zip(xa, xb))
 
 
 def _general(t):

@@ -294,8 +294,15 @@ Fix round 9:
   padding 0) in both scrollbar modes, against 63 / 21 and 45 / 15 at 11b6ca1. H2 adds the five cases in both
   scrollbar modes (28 checks; 10 fail at 11b6ca1). Exactness: a fresh mount per size (widths 90-290 at heights
   120/200/350, heights 60-420 at widths 120/240/480, every 20 px; 3 x 5, neg3, lease, shops9; three styles; hidden and
-  real scrollbars), 2,700 renders identical to 11b6ca1; a probe build counted 0 inexact measurements whose full render
+  real scrollbars), 2,700 renders identical to the V1 commit 22fe536 (itself DOM-identical to 11b6ca1); a probe build counted 0 inexact measurements whose full render
   held a different column count, so stopping on the measurement never drops a candidate a full render would keep.
+- V3, the five sm-extreme renders round 8's DOM identity left unexplained (light narrow and wide, dark narrow and
+  wide, high contrast; bfba6a0 against head): two accessible names per render, the +-1.7976931348623157e308 steps,
+  "+179,769,313,486,231,570,000,..." against "+1797693134862316000...". Commas follow the pattern
+  (`grouping-follows-pattern`) and the digits past the 16th are General's reading (`no-format-general`, within one
+  part in 1e15: 1.669e-16 of the value); dark adds `auto-follows-report-theme` (the background rect's colour). The
+  proof read each number with float(), and the 309-digit text past the largest double read as inf, so the pair never
+  matched. `registered_deltas.py` now reads the numbers as exact decimals. Not a defect in the visual.
 
 ## Owner decisions (open; behaviour unchanged until ruled)
 
