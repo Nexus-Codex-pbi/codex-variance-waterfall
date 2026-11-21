@@ -166,7 +166,7 @@ function localeMarks(locale?: string): LocaleMarks {
                 if (part.type === "decimal") marks.point = part.value;
                 else if (part.type === "group") marks.group = part.value;
             }
-        } catch (e) {
+        } catch {
             // not a locale: English marks
         }
         if (marksByLocale.size >= 64) marksByLocale.clear();
@@ -179,7 +179,7 @@ function localeMarks(locale?: string): LocaleMarks {
 function hostText(n: number, locale?: string): string {
     try {
         return n.toLocaleString(locale);
-    } catch (e) {
+    } catch {
         return n.toLocaleString("en-US");
     }
 }
@@ -362,7 +362,7 @@ function standardNumber(n: number, format: string, locale?: string): string {
             default:
                 return hostText(n, locale);
         }
-    } catch (e) {
+    } catch {
         return hostText(n, locale);
     }
 }
