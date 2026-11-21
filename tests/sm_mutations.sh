@@ -434,7 +434,7 @@ run S162-auto-background-always-unset H14 src/visual.ts \
 # Fix round 8 gate follow-up: plots rank before headings (H4 fell 3 -> 0 at 480 x 360..380 under A5).
 run S163-compact-fit-beats-scrolling-plots H4 src/multiplesRenderers.ts \
   'if (!scrolled.compact && (once.compact || (scrolled.heads ?? 0) >= (once.heads ?? 0))) return scrolled;' 'if (!scrolled.compact && ((scrolled.heads ?? 0) >= (once.heads ?? 0))) return scrolled;'
-run S164-column-search-ignores-plots H4 src/multiplesRenderers.ts \
+run S164-column-search-ignores-plots L1 src/multiplesRenderers.ts \
   'const p = tried.compact ? 0 : 1;' 'const p = 0;'
 # Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
 # mutant the tests "caught". Not counted in the harness-error total above.

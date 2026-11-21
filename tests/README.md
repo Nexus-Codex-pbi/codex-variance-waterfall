@@ -240,7 +240,7 @@ Fix round 8 (review 8 and shared round 2):
   against baseline plots-on-scroll switch kept a compact fit (every heading whole, no plot) over scrolling plots, and
   the column search had no plots key, so H4 fell 3 -> 0 plots at 480 x 360..380 and L1's 300 x 200 Other case went
   compact (both pass at 9bcbffe, fail from f40820f). Now a compact fit never beats scrolling plots and the column
-  search ranks plots, then headings, then labels (S163, S164; catcher H4). `sm_density.py` reads the A5 order: a
+  search ranks plots, then headings, then labels (S163 caught by H4; S164 by L1, which H4 does not catch). `sm_density.py` reads the A5 order: a
   values or names dip counts as the ruling's trade ("A5 TRADE", printed) only where the larger card shows strictly
   more (plots, whole headings); a plots dip always fails. `segment_check.sh` counts a DOM-only difference that a
   registered delta explains (PNG identical) as registered, never as identical. C4 and R5 expected grouped text: since
