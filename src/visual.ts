@@ -188,6 +188,19 @@ export class Visual implements IVisual {
     private smNames = new Map<string, string>();
     /** Displayed driver names by typed category key (fix round 8), disambiguated as panel names are. */
     private smStepNames = new Map<string, string>();
+    /** The category values and texts smStepNames was built from (fix round 9). */
+    private smStepNamesFor: { values: unknown[]; texts: string } | null = null;
+    /** Same values in the same order: strict equality, a Date by its time (typedKey and labelOf read nothing else). */
+    private static sameValues(a: unknown[], b: unknown[]): boolean {
+        if (a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {
+            const x = a[i], y = b[i];
+            if (x === y) continue;
+            if (x instanceof Date && y instanceof Date && x.getTime() === y.getTime()) continue;
+            return false;
+        }
+        return true;
+    }
     private smIds = new Map<string, ISelectionId>();
     private smFormat: (v: number) => string = v => String(v);
     /** Small multiples only: one update formats the same value many times (header, sub-line, label fit,
@@ -2362,16 +2375,25 @@ export class Visual implements IVisual {
         // Driver captions (fix round 8, review 8 finding 4): the panel rule applied to the delivered categories, so a
         // driver of two spaces or zero-width text reads "(Empty text)", and drivers whose names read alike (NFC, or
         // the empty string beside spaces) take the same type and ordinal disambiguation. Display only.
-        const cats: PanelModel[] = [];
-        const seenCat = new Set<string>();
-        for (const v of (this.smCatCol?.values || []) as unknown[]) {
-            const k = typedKey(v);
-            if (seenCat.has(k)) continue;
-            seenCat.add(k);
-            cats.push({ key: k, label: labelOf(v), isOther: false, otherCount: 0 } as PanelModel);
+        // Fix round 9: the names depend only on the delivered category values and these texts, so an update that
+        // delivers the same values (a resize, a selection) keeps them: 30,000 rows spent about 70 ms here per update.
+        const catValues = (this.smCatCol?.values || []) as unknown[];
+        const emptyText = this.smText("SM_Empty_Text", "(Empty text)");
+        const nameTexts = [blank, emptyText, kinds.number, kinds.text, kinds.boolean, kinds.date, kinds.other].join("\u0000");
+        const prev = this.smStepNamesFor;
+        if (!prev || prev.texts !== nameTexts || !Visual.sameValues(prev.values, catValues)) {
+            const cats: PanelModel[] = [];
+            const seenCat = new Set<string>();
+            for (const v of catValues) {
+                const k = typedKey(v);
+                if (seenCat.has(k)) continue;
+                seenCat.add(k);
+                cats.push({ key: k, label: labelOf(v), isOther: false, otherCount: 0 } as PanelModel);
+            }
+            const catNames = panelDisplayNames(cats, blank, otherPanel, kind => kinds[kind], emptyText);
+            this.smStepNames = new Map(cats.map((c, i) => [c.key, catNames[i]]));
+            this.smStepNamesFor = { values: catValues.slice(), texts: nameTexts };
         }
-        const catNames = panelDisplayNames(cats, blank, otherPanel, kind => kinds[kind], this.smText("SM_Empty_Text", "(Empty text)"));
-        this.smStepNames = new Map(cats.map((c, i) => [c.key, catNames[i]]));
         const text = {
             noOpening: this.smText("SM_Panel_NoOpening", "No numeric opening balance for this panel."),
             inconsistentOpening: this.smText("SM_Panel_Inconsistent", "Start Value differs within this panel, so it has no single opening balance."),

@@ -131,10 +131,14 @@ export function panelDisplayNames(panels: PanelModel[], blank: string, otherName
     const isEmpty = (p: PanelModel) => typeof p.label === "string" && visuallyEmpty(p.label);
     const captioned = (p: PanelModel) => p.isOther || p.label === null || isEmpty(p);
     const base = panels.map(p => p.isOther ? otherName(p.otherCount) : p.label === null ? blank : isEmpty(p) ? empty : p.label as string);
-    const reads = (n: string) => readKey(n);
+    // One reading per distinct caption (fix round 9: 15,000 delivered categories read each caption up to eight times).
+    const readings = new Map<string, string>();
+    const reads = (n: string) => { let r = readings.get(n); if (r === undefined) { r = readKey(n); readings.set(n, r); } return r; };
     const tally = (names: string[]) => names.reduce((m, n) => m.set(reads(n), (m.get(reads(n)) || 0) + 1), new Map<string, number>());
     const count = (m: Map<string, number>, n: string) => m.get(reads(n)) as number;
     const first = tally(base);
+    // No two captions read alike: every panel keeps its caption (what the steps below return in that case, fix round 9).
+    if (first.size === base.length) return base;
     const typed = base.map((n, i) => count(first, n) > 1 && !captioned(panels[i])
         ? `${n} ${kindName(kindOfKey(panels[i].key))}` : n);
     const second = tally(typed);
@@ -165,6 +169,8 @@ export function visuallyEmpty(text: string): boolean {
 
 /** How a caption reads, for collisions only (fix round 8): canonical composition (NFC), invisible characters removed. */
 export function readKey(text: string): string {
+    // ASCII text is its own reading: NFC leaves it unchanged and every removed character is outside ASCII (fix round 9).
+    if (!/[^\x00-\x7f]/.test(text)) return text;
     const nfc = typeof text.normalize === "function" ? text.normalize("NFC") : text;
     return nfc.replace(/[​-‏⁠-⁤﻿­᠎͏]/g, "");
 }
@@ -182,21 +188,42 @@ export function readKey(text: string): string {
 export function compensatedRunning(start: number | number[], terms: Array<number | number[]>): number[] | null {
     const startTerms = Array.isArray(start) ? start : [start];
     let partials: number[] | null = startTerms.length === 1 ? [startTerms[0]] : exactPartials(startTerms);
-    const flat: number[] = startTerms.slice();
+    // Every term so far, in order, for exactSum's rescaling path; built only once the partials overflow (fix round 9:
+    // a 15,000-step panel allocated a one-term array per step and copied every term whether or not it was needed).
+    let flat: number[] | null = partials ? null : startTerms.slice();
     const out: number[] = [];
     for (let k = 0; k < terms.length; k++) {
         const step = terms[k];
-        const add = Array.isArray(step) ? step : [step];
         let value: number | null;
-        for (const t of add) {
-            flat.push(t);
-            if (partials) partials = addPartial(partials, t);
+        if (Array.isArray(step)) {
+            for (let i = 0; i < step.length; i++) {
+                if (flat) flat.push(step[i]);
+                else if (partials) { partials = addPartial(partials, step[i]); if (!partials) flat = flatUpTo(startTerms, terms, k, i + 1); }
+            }
+        } else if (flat) {
+            flat.push(step);
+        } else if (partials) {
+            partials = addPartial(partials, step);
+            if (!partials) flat = flatUpTo(startTerms, terms, k, 1);
         }
-        value = partials ? roundPartials(partials) : exactSum(flat);
+        value = partials ? roundPartials(partials) : exactSum(flat as number[]);
         if (value === null || !Number.isFinite(value)) return null;
         out.push(value);
     }
     return out;
+}
+
+/** The opening terms, every term of the steps before `k`, then the first `count` terms of step k: the flat list
+ *  compensatedRunning would have built term by term, rebuilt where the partials first overflow. */
+function flatUpTo(startTerms: number[], terms: Array<number | number[]>, k: number, count: number): number[] {
+    const flat = startTerms.slice();
+    for (let j = 0; j < k; j++) {
+        const s = terms[j];
+        if (Array.isArray(s)) { for (const t of s) flat.push(t); } else flat.push(s);
+    }
+    const s = terms[k];
+    if (Array.isArray(s)) { for (let i = 0; i < count; i++) flat.push(s[i]); } else flat.push(s);
+    return flat;
 }
 
 /** One term added to a Shewchuk partials list (a new list); null when an intermediate partial overflows. */
@@ -409,19 +436,29 @@ function emptyModel(raw: RawPanel, label: string | null, status: PanelStatus, un
     };
 }
 
+/** Every original term of `steps` from `from` on, in order (a summed Other step's terms, else its value): the list
+ *  `[].concat(...steps.map(termsOf))` built without one array per step (fix round 9). */
+function flatTerms(steps: RawStep[], from = 0): number[] {
+    const out: number[] = [];
+    for (let i = from; i < steps.length; i++) {
+        const s = steps[i];
+        if (s.terms) { for (const t of s.terms) out.push(t); } else out.push(s.value as number);
+    }
+    return out;
+}
+
 /** Build one panel's bridge and levels from an opening and its delivered steps. */
 function buildPanel(raw: RawPanel, label: string | null, opening: number, input: PanelInput, steps: number, isOther = false, otherCount = 0, otherPartial = false, openingTerms?: number[]): PanelModel {
     const usable = raw.steps.filter(s => s.value !== null);
     const unusable = raw.steps.length - usable.length;
     // A summed Other panel carries its original terms (fix round 8): every prefix, the closing, the net and the
     // folded remainder are exact over the inputs. Any other panel has one term per step, as before.
-    const termsOf = (s: RawStep): number[] => s.terms ?? [s.value as number];
     const running = compensatedRunning(openingTerms ?? opening, usable.map(s => s.terms ?? (s.value as number)));
     if (!running) return Object.assign(emptyModel(raw, label, "overflow", unusable), { opening, isOther, otherCount });
     const closing = running.length ? running[running.length - 1] : opening;
     // Net change is the exact sum of the deltas, never closing - opening: the endpoints are rounded
     // (1e16 + 1 closes at 1e16), the change is still +1 and must rank above +0.5.
-    const net = exactSum(([] as number[]).concat(...usable.map(termsOf)));
+    const net = exactSum(flatTerms(usable));
     if (net === null) return Object.assign(emptyModel(raw, label, "overflow", unusable), { opening, isOther, otherCount });
 
     // A usable step after an unusable row has a running total built on incomplete input.
@@ -450,7 +487,7 @@ function buildPanel(raw: RawPanel, label: string | null, opening: number, input:
     }
     if (usable.length > visible) {
         const rest = usable.slice(visible).map(s => s.value as number);
-        const otherValue = exactSum(([] as number[]).concat(...usable.slice(visible).map(termsOf)));
+        const otherValue = exactSum(flatTerms(usable, visible));
         const before = visible === 0 ? opening : running[visible - 1];
         let restPartial = false;
         for (let j = visible; j < usable.length; j++) restPartial = restPartial || stepPartial(j);
