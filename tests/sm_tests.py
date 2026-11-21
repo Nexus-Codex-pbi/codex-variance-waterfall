@@ -2785,11 +2785,12 @@ def d8(browser, g):
                 c.close()
 
 
-# ─── Keep report colours (K1) and Show Background (B1), suite roll 261116-fxb ───────────────────────────────────────
-# K1: Codex Theme > Keep report colours. A conditional-formatting rule result and a static swatch arrive on the same
-# field, so the forced-mode guard (forcedInk / forcedChrome) cannot exempt a rule; with the toggle on every guarded
-# site paints an explicitly set colour (hex or CSS name) as set in Dark, Neon and Light. Untouched defaults still
-# follow the mode; high contrast and Automatic are unchanged.
+# ─── Explicit colours (K1) and Show Background (B1), suite roll 261116-fxb ─────────────────────────────────────────
+# K1: a colour the author set is painted as set at every guarded site (forcedInk / forcedChrome call sites) in Dark,
+# Neon and Light: a conditional-formatting rule result and a static swatch arrive on the same field, hex or CSS name.
+# Untouched defaults follow the mode; high contrast and Automatic are unchanged. Fix round 9 (V4, owner 2026-11-21):
+# the Keep report colours toggle that switched this on is removed (it was added during this work and never
+# certified); its on state is the only behaviour, and a saved keepReportColours (true or false) is read by nothing.
 K_COLOURS = {'Green': 'rgb(0, 128, 0)', 'Orange': 'rgb(255, 165, 0)', 'Red': 'rgb(255, 0, 0)',
              '#008000': 'rgb(0, 128, 0)', '#FFA500': 'rgb(255, 165, 0)', '#D13438': 'rgb(209, 52, 56)'}
 K_MODES = {'dark': {'mode': 'dark'}, 'neon': {'mode': 'dark', 'neon': True}, 'light': {'mode': 'light'}}
@@ -2836,13 +2837,14 @@ def k_case(browser, mode, objs, theme='light', size=WIDE):
 
 
 def k1(browser, g):
-    """K1 Keep report colours: with the toggle on, every guarded site paints the set colour (6 colours: names and hex)
-    in Dark, Neon and Light; untouched defaults are identical on and off; Automatic and high contrast unchanged."""
+    """K1: every guarded site paints the set colour (6 colours: names and hex) in Dark, Neon and Light with nothing else
+    saved; a saved keepReportColours (true, false) changes nothing; untouched defaults follow the mode; Automatic and
+    high contrast keep their behaviour; the Codex Theme card lists exactly main's six properties."""
     for site, mode, sel, prop, colour in k_sites():
         bad, n = [], 0
         for mname, codex in K_MODES.items():
             for c, want in K_COLOURS.items():
-                cs = k_case(browser, mode, deep(colour(c), {'codexTheme': dict(codex, keepReportColours=True)}))
+                cs = k_case(browser, mode, deep(colour(c), {'codexTheme': dict(codex)}))
                 try:
                     got = cs.js(K_INK_JS, [sel, prop])
                 finally:
@@ -2850,48 +2852,67 @@ def k1(browser, g):
                 n += 1
                 if got != want:
                     bad.append(f'{mname} {c}: {got}')
-        g.check(f'{"single" if mode == "single" else "sm"} {site}: {n} renders (3 modes x 6 colours, toggle on) paint the set colour', not bad, bad[:6])
-        # untouched default: identical DOM with the toggle on and off, in every forced mode
+        g.check(f'{"single" if mode == "single" else "sm"} {site}: {n} renders (3 modes x 6 colours) paint the set colour', not bad, bad[:6])
+        # a saved keepReportColours (from a report saved on the dev builds) is read by nothing: set colour and default
         for mname, codex in K_MODES.items():
-            doms = []
-            for keep in (False, True):
-                cs = k_case(browser, mode, {'codexTheme': dict(codex, keepReportColours=keep)})
-                try:
-                    doms.append(cs.js('vwSerialize()'))
-                finally:
-                    cs.close()
-            g.check(f'{mode} {site} {mname}: untouched default identical with the toggle on and off', doms[0] == doms[1])
-    # Automatic (toggle saved on) and high contrast (forced mode + toggle on): identical to the toggle off
+            for label, objs in (('set Red', colour('Red')), ('untouched default', {})):
+                doms, errs = [], []
+                for keep in (None, False, True):
+                    cx = dict(codex) if keep is None else dict(codex, keepReportColours=keep)
+                    cs = k_case(browser, mode, deep(objs, {'codexTheme': cx}))
+                    try:
+                        doms.append(cs.js('vwSerialize()'))
+                        errs += cs.errors
+                    finally:
+                        cs.close()
+                g.check(f'{mode} {site} {mname} {label}: keepReportColours absent == false == true, no page error',
+                        doms[0] == doms[1] == doms[2] and not errs, errs[:2])
+    # Automatic and high contrast (forced mode): the set colours as before, a saved keepReportColours changes nothing
     for mode in ('single', 'sm'):
         objs = deep(k_sites()[0][4]('Red'), deep(k_sites()[3][4]('#D13438'), k_sites()[1][4]('Orange')))
         for theme, codex in (('light', {'mode': 'auto'}), ('dark', {'mode': 'auto'}), ('hc', {'mode': 'dark'}), ('hc', {'mode': 'light'})):
             doms = []
-            for keep in (False, True):
-                cs = k_case(browser, mode, deep(objs, {'codexTheme': dict(codex, keepReportColours=keep)}), theme=theme)
+            for keep in (None, True):
+                cx = dict(codex) if keep is None else dict(codex, keepReportColours=keep)
+                cs = k_case(browser, mode, deep(objs, {'codexTheme': cx}), theme=theme)
                 try:
                     doms.append(cs.js('vwSerialize()'))
                 finally:
                     cs.close()
-            g.check(f'{mode} {theme} {codex["mode"]}: set colours, toggle on == toggle off', doms[0] == doms[1])
+            g.check(f'{mode} {theme} {codex["mode"]}: set colours, keepReportColours saved true == absent', doms[0] == doms[1])
+    # high contrast still takes its own inks: the set Red title is not painted
+    cs = k_case(browser, 'single', deep(k_sites()[0][4]('Red'), {'codexTheme': {'mode': 'dark'}}), theme='hc')
+    try:
+        hc_title = cs.js(K_INK_JS, ['.wf-title', 'fill'])
+    finally:
+        cs.close()
+    g.check(f'high contrast, forced Dark, title set Red: painted {hc_title}, not the set colour', hc_title not in (None, 'rgb(255, 0, 0)'), hc_title)
     # the owner's case: the value colour Green / Orange / Red under forced Dark, step value labels in panels
     owner = []
     for c in ('Green', 'Orange', 'Red'):
-        cs = k_case(browser, 'sm', deep(k_sites()[7][4](c), {'codexTheme': {'mode': 'dark', 'keepReportColours': True}}))
+        cs = k_case(browser, 'sm', deep(k_sites()[7][4](c), {'codexTheme': {'mode': 'dark'}}))
         try:
             owner.append(cs.js(K_INK_JS, ['+.wf-sm-value', 'fill']))
         finally:
             cs.close()
     g.check('owner case: Green / Orange / Red on forced Dark', owner == ['rgb(0, 128, 0)', 'rgb(255, 165, 0)', 'rgb(255, 0, 0)'], owner)
-    # the pane: the slice shows only while a mode is forced, after Surface Transparency
-    for codex, want in (({'mode': 'auto'}, None), ({'mode': 'dark'}, 'Keep report colours'), ({'mode': 'light'}, 'Keep report colours')):
-        cs = k_case(browser, 'single', {'codexTheme': codex})
+    # the pane: the Codex Theme card is main's six properties in every mode (no Keep report colours slice)
+    certified = ['mode', 'surfaceTransparency', 'neon', 'neonColor', 'neonScope', 'glowStrength']
+    for codex in ({'mode': 'auto'}, {'mode': 'dark'}, {'mode': 'light'}, {'mode': 'dark', 'neon': True}):
+        cs = k_case(browser, 'single', {'codexTheme': dict(codex, keepReportColours=True)})
         try:
-            names = cs.js(K_PANE_JS, 'codexTheme')
+            props = cs.js(K_PANE_PROPS_JS, 'codexTheme')
         finally:
             cs.close()
-        shown = 'Keep report colours' in (names or [])
-        ok = (not shown) if want is None else (shown and names.index(want) == names.index('Surface Transparency') + 1)
-        g.check(f'pane, mode {codex["mode"]}: Keep report colours {"hidden" if want is None else "after Surface Transparency"}', ok, names)
+        g.check(f'pane, mode {codex["mode"]}{" + neon" if codex.get("neon") else ""}: Codex Theme properties {props} '
+                f'within main six, no keepReportColours', props is not None and 'keepReportColours' not in props
+                and set(props) <= set(certified) and props == [p for p in certified if p in props], props)
+
+
+K_PANE_PROPS_JS = """(obj) => { const m = VW.instances.host.visual.getFormattingModel(); const out = [];
+  (m.cards || []).filter(c => c.uid === obj + '-card').forEach(c => (c.groups || []).forEach(gr => (gr.slices || []).forEach(s => {
+    const d = s.control && s.control.properties && s.control.properties.descriptor; if (d && d.objectName === obj) out.push(d.propertyName); })));
+  return out; }"""
 
 
 K_PANE_JS = """(obj) => { const m = VW.instances.host.visual.getFormattingModel(); const out = [];
@@ -3032,8 +3053,8 @@ def b1(browser, g):
 # AND the host palette background, x Automatic / Light / Dark / Neon x five display modes (single vertical, single
 # horizontal, Small multiples mini waterfalls, bars against baseline, horizontal ranked). Every visible text run reads
 # against the page (>= 4.5:1) and every chrome stroke (connectors, gridlines, axis lines, border) separates from it
-# (>= 1.3:1), translucent strokes judged as composited. Keep report colours keeps a report-set Increase colour on the
-# panel net figure; without it the figure takes the value-label ladder.
+# (>= 1.3:1), translucent strokes judged as composited. Under a forced mode a report-set Increase colour on the panel
+# net figure is painted as set (fix round 9 V4); in Automatic the figure takes the value-label ladder.
 B2_MEASURE = """(pageHex) => {
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const page = hex(pageHex);
@@ -3091,7 +3112,7 @@ def b2_case(browser, kind, name, objs, page):
 
 def b2(browser, g):
     """B2 Show Background off: text >= 4.5:1 and chrome >= 1.3:1 against a light and a dark page, every mode and
-    display mode; Keep report colours keeps a set net colour."""
+    display mode; under a forced mode a set net colour is painted as set (fix round 9 V4: no toggle)."""
     for page in B2_PAGES:
         for dlabel, kind, name in B2_DISPLAYS:
             for mlabel, codex in B2_MODES:
@@ -3105,17 +3126,20 @@ def b2(browser, g):
                         f'{len(c)} chrome strokes >= 1.3:1 (min {c[0][0] if c else None})',
                         r['fill'] == 'none' and len(t) > 5 and len(c) > 3 and t[0][0] >= 4.5 and c[0][0] >= 1.3,
                         (t[:2], c[:2]))
-    # Keep report colours and the net figure: forced Dark, light page, Increase set to #8aff2b (1.09:1 on the page)
+    # The net figure: forced Dark, light page, Increase set to #8aff2b (1.09:1 on the page): painted as set; Automatic
+    # (the same page) steps it to read; a saved keepReportColours changes nothing.
     nets = {}
-    for keep in (False, True):
-        cs = b2_case(browser, 'sm', 'sm-vertical', deep(B2_OBJ, {'codexTheme': {'mode': 'dark', 'keepReportColours': keep},
+    for label, codex in (('dark', {'mode': 'dark'}), ('dark keep false', {'mode': 'dark', 'keepReportColours': False}),
+                         ('auto', {'mode': 'auto'})):
+        cs = b2_case(browser, 'sm', 'sm-vertical', deep(B2_OBJ, {'codexTheme': codex,
                      'waterfallSettings': {'positiveColor': {'solid': {'color': '#8aff2b'}}}}), '#e8f0e0')
         try:
-            nets[keep] = cs.js(K_INK_JS, ['+.wf-sm-net', 'color'])
+            nets[label] = cs.js(K_INK_JS, ['+.wf-sm-net', 'color'])
         finally:
             cs.close()
-    g.check(f'net figure, set #8aff2b, forced Dark, fill off: Keep on paints it as set ({nets[True]}), off steps it '
-            f'to read ({nets[False]})', nets[True] == 'rgb(138, 255, 43)' and nets[False] not in (None, 'rgb(138, 255, 43)'), nets)
+    g.check(f'net figure, set #8aff2b, fill off: forced Dark paints it as set ({nets["dark"]}, saved keep false '
+            f'{nets["dark keep false"]}), Automatic steps it to read ({nets["auto"]})',
+            nets['dark'] == nets['dark keep false'] == 'rgb(138, 255, 43)' and nets['auto'] not in (None, 'rgb(138, 255, 43)'), nets)
 
 
 # ─── Follow-ups after the suite roll (Small multiples only; the single chart is untouched) ─────────────────────────
@@ -5187,7 +5211,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('P3 padding clamped to 0..64', p3), ('P4 padding yields before the content starves', p4),
           ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6),
           ('P7 omitted notice inside the padded box', p7),
-          ('K1 keep report colours', k1), ('B1 show background', b1),
+          ('K1 explicit colours', k1), ('B1 show background', b1),
           ('B2 show background off reads on the page', b2),
           ('B3 show background off: default marks read on the page', b3),
           ('B4 small multiples axis, earlier levels, blank dash', b4),

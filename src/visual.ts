@@ -410,23 +410,25 @@ export class Visual implements IVisual {
         return d.type === "positive" ? positiveColor : negativeColor;
     }
 
-    /** Codex Theme > Keep report colours (suite roll 261116-fxb, item A): true only while a mode is forced (the
-     *  RESOLVED mode, so high contrast, which the resolver collapses to Automatic, is never affected). */
-    private keepsReportColours(codex: ResolvedCodexTheme | null): boolean {
-        return !!codex && codex.mode !== "auto" && this.formattingSettings.codexTheme.keepReportColours.value === true;
+    /** True while a Codex mode is forced (the RESOLVED mode, so high contrast, which the resolver collapses to
+     *  Automatic, is never affected). Fix round 9 (V4, owner 2026-11-21): a colour the author set survives every
+     *  theme mode verbatim outside high contrast. It replaces the "Keep report colours" toggle (added during this
+     *  work, never certified), whose on state is now the only behaviour. */
+    private forcedMode(codex: ResolvedCodexTheme | null): boolean {
+        return !!codex && codex.mode !== "auto";
     }
 
-    /** The shared forcedInk guard, unless Keep report colours is on under a forced mode: then an explicitly set
-     *  colour (static swatch or conditional-formatting rule, hex or CSS name: the two arrive on the same field) is
-     *  painted as set. An untouched default still takes the mode's ink. Callers keep high contrast ahead of this. */
+    /** The shared forcedInk guard for an untouched default only: under a forced mode an explicitly set colour
+     *  (static swatch or conditional-formatting rule, hex or CSS name: the two arrive on the same field) is painted
+     *  as set; an untouched default takes the mode's ink. Callers keep high contrast ahead of this. */
     private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string {
-        if (!isDefault && this.keepsReportColours(codex)) return userHex;
+        if (!isDefault && this.forcedMode(codex)) return userHex;
         return forcedInk(userHex, modeDefaultHex, codex, isDefault);
     }
 
-    /** The same opt-in over the shared forcedChrome guard (connector, gridline and axis-line pickers, all fx-capable). */
+    /** The same over the shared forcedChrome guard (connector, gridline and axis-line pickers, all fx-capable). */
     private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string {
-        return !isDefault && this.keepsReportColours(codex) ? userHex : forcedChrome(userHex, modeTokenHex, codex, isDefault);
+        return !isDefault && this.forcedMode(codex) ? userHex : forcedChrome(userHex, modeTokenHex, codex, isDefault);
     }
 
     /** Show Background off: an untouched chrome default (gridline, axis line, connector) sits on the bare page, so it
@@ -2258,12 +2260,12 @@ export class Visual implements IVisual {
             gridlineWidth: Math.max(0.1, ax.gridlineWidth.value),
             // Show Background off only: the panel net figure is text on the bare page, so it takes the direction
             // ladder the value labels use (>= 4.5:1). Absent with the fill shown: the renderer keeps the bar colour.
-            // Keep report colours (forced mode, toggle on) exempts a report-set Increase / Decrease colour from that
-            // ladder, as it exempts every other guarded colour.
+            // Under a forced mode a report-set Increase / Decrease colour is exempt from that ladder, as every other
+            // guarded colour is (fix round 9 V4: the colour the author set is drawn verbatim).
             netInk: this.bgOff ? (sign: 1 | -1) => {
                 const set = sign > 0 ? wf.positiveColor.value.value !== POSITIVE_COLOR_DEFAULT : wf.negativeColor.value.value !== NEGATIVE_COLOR_DEFAULT;
                 const c = sign > 0 ? positiveColor : negativeColor;
-                return set && this.keepsReportColours(this.codex) ? c : this.pageDirectionInk(c);
+                return set && this.forcedMode(this.codex) ? c : this.pageDirectionInk(c);
             } : undefined,
         };
         const fontSize = clamp(lbl.fontSize.value || 11, 6, 30);

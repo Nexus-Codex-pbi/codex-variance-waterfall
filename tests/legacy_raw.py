@@ -21,7 +21,8 @@ Variants (overlay deep-merged over each fixture's objects): a saved report with 
 exactly as main.
   none             nothing new saved
   bgshow-true      background.show = true (the default, saved explicitly)
-  keep-false       codexTheme.keepReportColours = false
+  keep-false       codexTheme.keepReportColours = false (a saved property of the removed toggle, fix round 9 V4)
+  keep-true        codexTheme.keepReportColours = true (likewise: read by nothing, no page error)
   sm-false         smallMultiples.enabled = false
   sm-true-nopanel  smallMultiples.enabled = true with no Panel field bound (single chart, as with the toggle off)
   pad-zero         contentPadding 0 on every side (equal to no padding)
@@ -113,6 +114,7 @@ VARIANTS = {
     'none': {},
     'bgshow-true': {'background': {'show': True}},
     'keep-false': {'codexTheme': {'keepReportColours': False}},
+    'keep-true': {'codexTheme': {'keepReportColours': True}},
     'sm-false': {'smallMultiples': {'enabled': False}},
     'sm-true-nopanel': {'smallMultiples': {'enabled': True}},
     'pad-zero': {'contentPadding': {'top': 0, 'right': 0, 'bottom': 0, 'left': 0}},

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Can the Small multiples tests fail? Each line below (one hundred and fifty-seven run (fix round 7 adds S135-S146; fix round 8 adds S147-S164 and retires S17, S18 and S143, code removed); S68, S116, S118 and S159 kept as comments, not run) injects ONE plausible defect into the product source
+# Can the Small multiples tests fail? Each line below (one hundred and fifty-six run (fix round 7 adds S135-S146; fix round 8 adds S147-S164 and retires S17, S18 and S143, code removed; fix round 9 retires S64, code removed); S68, S116, S118 and S159 kept as comments, not run) injects ONE plausible defect into the product source
 # and requires the named group of tests/sm_tests.py to FAIL (exit 1). First, every named group must PASS
 # on the clean source (the control). A build error, a harness error (exit 2), an anchor that does not match
 # exactly once (a HARNESS ERROR, counted), or a group that still passes is a FAILURE of this script. Each file is restored with
@@ -185,17 +185,16 @@ run S58-small-multiples-title-off-the-grid-edge PA1 src/visual.ts \
   'const tl = smMode && pad.edge ? pad.edge.left + pad.left : 8, tr' 'const tl = smMode && pad.edge ? pad.edge.left + pad.left + 2 : 8, tr'
 run S59-panel-grid-width-ignores-the-padding P2 src/visual.ts \
   'root, width: Math.max(0, width - pad.left - pad.right), height' 'root, width: Math.max(0, width - 16), height'
-# Keep report colours (suite roll 261116-fxb, item A)
-run S60-keep-colours-ignored-for-inks K1 src/visual.ts \
-  'if (!isDefault && this.keepsReportColours(codex)) return userHex;' 'void 0;'
-run S61-keep-colours-ignored-for-chrome K1 src/visual.ts \
-  'return !isDefault && this.keepsReportColours(codex) ? userHex : forcedChrome(' 'return false ? userHex : forcedChrome('
-run S62-keep-colours-in-automatic-only K1 src/visual.ts \
-  'return !!codex && codex.mode !== "auto" && this.formattingSettings' 'return !!codex && codex.mode === "auto" && this.formattingSettings'
-run S63-keep-colours-takes-untouched-defaults K1 src/visual.ts \
-  'if (!isDefault && this.keepsReportColours(codex)) return userHex;' 'if (this.keepsReportColours(codex)) return userHex;'
-run S64-keep-colours-slice-shown-in-automatic K1 src/settings.ts \
-  'this.keepReportColours.visible = this.currentMode() !== "auto";' 'this.keepReportColours.visible = true;'
+# Explicit colours under a forced mode (suite roll 261116-fxb item A; fix round 9 V4: the Keep report colours toggle is
+# removed, its on state is the only behaviour). S64 retired (the slice and its visibility rule are gone).
+run S60-explicit-ink-guarded-under-forced-mode K1 src/visual.ts \
+  'if (!isDefault && this.forcedMode(codex)) return userHex;' 'void 0;'
+run S61-explicit-chrome-guarded-under-forced-mode K1 src/visual.ts \
+  'return !isDefault && this.forcedMode(codex) ? userHex : forcedChrome(' 'return false ? userHex : forcedChrome('
+run S62-verbatim-in-automatic-only K1 src/visual.ts \
+  'return !!codex && codex.mode !== "auto";' 'return !!codex && codex.mode === "auto";'
+run S63-verbatim-takes-untouched-defaults K1 src/visual.ts \
+  'if (!isDefault && this.forcedMode(codex)) return userHex;' 'if (this.forcedMode(codex)) return userHex;'
 # Show Background (suite roll 261116-fxb, item B)
 run S65-background-off-still-painted B1 src/visual.ts \
   'if (this.isHighContrast || backgroundOff) {' 'if (this.isHighContrast) {'
@@ -256,8 +255,8 @@ run S89-background-off-chrome-default-unguarded B2 src/visual.ts \
   'if (!this.bgOff) return def;' 'return def;'
 run S90-background-off-net-figure-raw-bar-colour B2 src/visual.ts \
   'netInk: this.bgOff ? (sign' 'netInk: false ? (sign'
-run S91-keep-report-colours-ignored-on-net-figure B2 src/visual.ts \
-  'return set && this.keepsReportColours(this.codex) ? c : this.pageDirectionInk(c);' 'return this.pageDirectionInk(c);'
+run S91-set-net-colour-stepped-under-forced-mode B2 src/visual.ts \
+  'return set && this.forcedMode(this.codex) ? c : this.pageDirectionInk(c);' 'return this.pageDirectionInk(c);'
 # Fix round 2
 run S92-sm-click-multiselect-drops-metaKey G15 src/visual.ts \
   'if (id) {

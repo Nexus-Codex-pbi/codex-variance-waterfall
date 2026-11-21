@@ -49,7 +49,6 @@ check('no object removed', removed.length === 0, `[${removed}]`);
 // re-described or moved). Each must be absent on main and present here with exactly this name and type; with them
 // taken out, every pre-existing object is identical to main INCLUDING key order (JSON text compared).
 const ADDED_PROPS = {
-    'codexTheme.keepReportColours': { displayName: 'Keep report colours', type: { bool: true } },
     'background.show': { displayName: 'Show Background', type: { bool: true } },
 };
 const stripAdded = (k, o) => {

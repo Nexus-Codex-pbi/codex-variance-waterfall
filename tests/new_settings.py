@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""G1 (fix round 8): the four behaviours this branch adds are NEW settings, not legacy changes.
+"""G1 (fix round 8): the behaviours this branch adds (three since fix round 9 V4) are NEW settings, not legacy changes.
 
 For each behaviour, a saved report that does not carry the role or property (ABSENT) renders identically to main
 75cda48's live bundle: raw host innerHTML, PNG bytes and the interaction receipts (legacy_raw.one, the registered
@@ -12,11 +12,11 @@ names (standards by default; control.sh runs quirks too).
                     the toggle on (differs: the grid)
   Content padding   absent: no contentPadding                         present: 16 px saved on every side
   Show Background   absent: no background.show                        present: background.show = false
-  Keep report       absent: no codexTheme.keepReportColours           present: keepReportColours = true (forced Dark,
-  colours                                                                       set colours: fixture user-dark)
 
-  High contrast ignores Show Background and Keep report colours by design (B1/B3 and K1 in sm_tests.py), so for those
-  two the present half runs in light themes and the high-contrast case is listed separately, required identical.
+  High contrast ignores Show Background by design (B1/B3 in sm_tests.py), so its present half runs in light themes
+  and the high-contrast case is listed separately, required identical. Fix round 9 (V4): the Keep report colours row
+  is gone with the toggle (owner 2026-11-21: never part of the certified Codex Theme card; a colour the author set is
+  drawn verbatim outside high contrast, registered as explicit-colour-verbatim in registered_deltas.py).
 
   python3 tests/new_settings.py        (needs node tests/build.cjs first)
 Prints one line per behaviour and NEW_SETTINGS_EXIT 0 when every absent case is identical and every present case
@@ -63,8 +63,6 @@ BEHAVIOURS = [
     ('Content padding', 'negatives', lambda f: f, lambda f: overlay(f, {'contentPadding': dict.fromkeys(['top', 'right', 'bottom', 'left'], 16)}), ALL, []),
     ('Show Background', 'negatives', lambda f: f, lambda f: overlay(f, {'background': {'show': False}}), LIGHT,
      [('present, high contrast (by design unchanged)', lambda f: overlay(f, {'background': {'show': False}}), 'identical', {'hc'})]),
-    ('Keep report colours', 'user-dark', lambda f: f, lambda f: overlay(f, {'codexTheme': {'keepReportColours': True}}), LIGHT,
-     [('present, high contrast (by design unchanged)', lambda f: overlay(f, {'codexTheme': {'keepReportColours': True}}), 'identical', {'hc'})]),
 ]
 
 

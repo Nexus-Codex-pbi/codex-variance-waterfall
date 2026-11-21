@@ -30,7 +30,8 @@ REPO = HERE.parent
 # Suite roll 261116-fxb: properties added to pre-existing cards on purpose. Their slices (and a card's top-level toggle
 # slot) are removed from BOTH models before comparing (main has none, so only this branch's model changes); everything
 # else must still be identical. How many models held one is printed, so the filter is never silently idle.
-ADDED = [['codexTheme', 'keepReportColours'], ['background', 'show']]
+# Fix round 9 (V4): codexTheme.keepReportColours removed (never certified); the Codex Theme card equals main's.
+ADDED = [['background', 'show']]
 # The two new cards, by property (capabilities.json objects smallMultiples and contentPadding at this round).
 NEW_CARD_PROPERTIES = [['smallMultiples', p] for p in ('enabled', 'style', 'columns', 'maxPanels', 'independentScales', 'panelSort', 'panelOverflow')] \
     + [['contentPadding', p] for p in ('top', 'right', 'bottom', 'left')]
