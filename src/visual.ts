@@ -202,27 +202,34 @@ export class Visual implements IVisual {
         return true;
     }
     private smIds = new Map<string, ISelectionId>();
-    private smFormat: (v: number) => string = v => String(v);
+    /** The grid's number reader: (value, compact). smFormat (in-panel text) reads it compact, smFormatTip (tooltips,
+     *  accessible names) in the full form, so both share one precision choice (fix round 1 follow-up, ruling 4). */
+    private smFormatAt: (v: number, compact: boolean) => string = v => String(v);
+    private smFormat: (v: number) => string = v => this.smFormatAt(v, true);
+    private smFormatTip: (v: number) => string = v => this.smFormatAt(v, false);
     /** Small multiples only: one update formats the same value many times (header, sub-line, label fit,
      *  accessible name, Auto-units precision check), and a resize or selection update formats them all
      *  again. Memoised on everything formatMeasure reads (model format, host locale, units, places,
      *  value), so a changed format or locale can never return a stale string. The single chart keeps
      *  calling formatMeasure directly. */
     private smFmtCache = new Map<string, string>();
-    private smFmt(v: number, units: string, decimals: number): string {
+    /** `compact` (fix round 1 follow-up, coordinator ruling 4): text drawn inside the panels (grid: headers, labels,
+     *  axis) takes the compact form under display units, as the single chart does ("$12.5K"); tooltips and accessible
+     *  names keep the full form ("$12.50K"). Without a display unit, or for a non-currency format, the two are equal. */
+    private smFmt(v: number, units: string, decimals: number, compact = false): string {
         // -0 is formatted as 0: String(-0) is "0", so the two shared one cache entry and whichever came
         // first decided both ("-0.0%" for a true zero). Normalised, they are one input with one output.
         if (v === 0) v = 0;
-        const key = `${this.modelFormat}\u0000${this.hostLocale}\u0000${units}|${decimals}|${v}`;
+        const key = `${this.modelFormat}\u0000${this.hostLocale}\u0000${units}|${decimals}|${compact ? "c" : ""}|${v}`;
         let out = this.smFmtCache.get(key);
         if (out === undefined) {
-            out = this.formatMeasure(v, units, decimals, this.smModelNumber);
+            out = this.formatMeasure(v, units, decimals, this.smModelNumber, { compact });
             // A negative that rounds to zero prints as zero ("0.0%", not "-0.0%"), decided by comparing the
             // magnitude's string with zero's, so no locale digit test is involved. A model format with its
             // own negative section keeps the shared formatter's rendering: the customer's format decides.
             if (v < 0 && numericSections(this.modelFormat || "0").length === 1) {
-                const zero = this.smFmt(0, units, decimals);
-                if (this.formatMeasure(-v, units, decimals, this.smModelNumber) === zero) out = zero;
+                const zero = this.smFmt(0, units, decimals, compact);
+                if (this.formatMeasure(-v, units, decimals, this.smModelNumber, { compact }) === zero) out = zero;
             }
             if (this.smFmtCache.size > 50000) this.smFmtCache.clear();
             this.smFmtCache.set(key, out);
@@ -2320,7 +2327,7 @@ export class Visual implements IVisual {
         const decimalPlaces = clamp(lbl.decimalPlaces.value ?? 0, 0, 6);
         this.currentDisplayUnits = displayUnits;
         this.currentDecimalPlaces = decimalPlaces;
-        this.smFormat = (v: number) => this.smFmt(v, displayUnits, decimalPlaces);
+        this.smFormatAt = (v: number, compact: boolean) => this.smFmt(v, displayUnits, decimalPlaces, compact);
 
         const hc = this.isHighContrast;
         const hcFg = this.colorPalette.foreground.value;
@@ -2395,15 +2402,16 @@ export class Visual implements IVisual {
         // apart, and units drop to None if that is still not enough. An explicit unit is never changed.
         if (displayUnits === "auto") {
             // Only abbreviated values (K/M/B) carry extra places; 900 stays "900".
-            const withPlaces = (places: number) => (v: number) =>
-                this.smFmt(v, "auto", unitScale(v, "auto").divisor > 1 ? places : decimalPlaces);
+            const withPlaces = (places: number) => (v: number, compact = false) =>
+                this.smFmt(v, "auto", unitScale(v, "auto").divisor > 1 ? places : decimalPlaces, compact);
+            // Decided on the full form; the compact form only drops trailing zeros, so it never merges two readings.
             const lies = (fmt: (v: number) => string) => model.panels.some(p => p.status === "ok" && p.net !== 0
                 && fmt(p.opening) === fmt(p.closing));
             let places = decimalPlaces;
             while (lies(withPlaces(places)) && places < Math.min(6, decimalPlaces + 2)) places++;
             const raised = withPlaces(places);
-            if (lies(raised)) this.smFormat = (v: number) => this.smFmt(v, "none", decimalPlaces);
-            else if (places !== decimalPlaces) this.smFormat = raised;
+            if (lies(raised)) this.smFormatAt = (v: number, compact: boolean) => this.smFmt(v, "none", decimalPlaces, compact);
+            else if (places !== decimalPlaces) this.smFormatAt = raised;
         }
         const format = this.smFormat;
 
@@ -2588,7 +2596,7 @@ export class Visual implements IVisual {
      *  `asSingle` keeps the grid's precision and strips only the trailing zero decimals the raise added ("1.00K" ->
      *  "1K", "1.02K" stays), never below the configured places. */
     private smTipNumber(v: number, signed: boolean, asSingle = false): string {
-        const body = asSingle ? this.smTipBody(v) : this.smFormat(v);
+        const body = asSingle ? this.smTipBody(v) : this.smFormatTip(v);
         const s = (signed && v > 0 ? "+" : "") + body;
         return v !== 0 && !showsNonZero(s, this.smLiterals()) ? (signed && v > 0 ? "+" : "") + this.smNonZero(v) : s;
     }
@@ -2649,7 +2657,7 @@ export class Visual implements IVisual {
     /** The grid's number (smFormat) with the zero decimals beyond the configured places removed. Equal to the
      *  configured format when the grid did not raise its precision, so the single chart's reading is kept there. */
     private smTipBody(v: number): string {
-        const grid = this.smFormat(v);
+        const grid = this.smFormatTip(v);
         const single = this.smFmt(v, this.currentDisplayUnits, this.currentDecimalPlaces);
         if (grid === single) return single;
         const sep = Visual.smDecimalSep(this.hostLocale || undefined);
