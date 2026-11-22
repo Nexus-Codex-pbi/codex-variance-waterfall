@@ -26,7 +26,7 @@ import { ColorHelper } from "powerbi-visuals-utils-colorutils";
 
 import { VisualFormattingSettingsModel, textAlignFor } from "./settings";
 import { unitScale, clamp } from "./utils";
-import { formatModelNumber, numericSections } from "./shared/numberFormat";
+import { formatModelNumber, formatModelNumberInUnits, formatModelNumberInUnitsCompact, numericSections } from "./shared/numberFormat";
 import { toRgba, compositeOver, contrastInk, contrastRatio, mutedInk } from "./shared/colorHelpers";
 import { Theme, directionColor, accentToken } from "./shared/bandEngine";
 import { surfaceTokens, TABULAR_NUMS, mix } from "./shared/designTokens";
@@ -1949,9 +1949,9 @@ export class Visual implements IVisual {
     private barLabel(d: WaterfallBar, units: string, decimals: number): string {
         const glyph = this.hc.active && d.type !== "total"
             ? statusGlyph(d.type === "positive" ? "up" : "down") + " " : "";
-        // In-plot text with enough digits to be honest (fix round 1).
+        // In-plot text: the compact form under display units, with enough digits to be honest (fix round 1).
         const body = this.formatMeasure(d.value, units, decimals, formatModelNumber,
-            { extra: this.labelExtraDigits(d.value, units, decimals) });
+            { compact: true, extra: this.labelExtraDigits(d.value, units, decimals) });
         const prefix = d.type !== "total" && d.value > 0 ? "+" : "";
         return glyph + prefix + body
             + (d.key === "#end" && this.unusableCategoryCount ? " (partial)" : "");
@@ -1978,7 +1978,7 @@ export class Visual implements IVisual {
     /** `fmt` is the shared formatModelNumber everywhere except the Small multiples cache (smFmt), which passes
      *  its cached-formatter equivalent; the single chart always uses the default. */
     private formatMeasure(value: number, units: string, decimals: number, fmt: typeof formatModelNumber = formatModelNumber,
-        opts: { extra?: number } = {}): string {
+        opts: { compact?: boolean; extra?: number } = {}): string {
         // A null/non-finite reading is a gap, never a number (class 3).
         if (value === null || value === undefined || !isFinite(value)) return "—";
         // Even an unformatted measure must use the host's separators and the
@@ -1996,7 +1996,13 @@ export class Visual implements IVisual {
         }
         const { divisor, suffix } = unitScale(value, units);
         const sectioned = Visual.withDecimals(format, decimals, extra);
-        const print = (n: number): string => fmt(n / divisor, sectioned, this.hostLocale) + suffix;
+        // Under display units the shared formatter scales and places the unit (owner rulings 2026-11-22): a currency
+        // format prints 2 decimals there (tooltips, accessible names) and, for text inside the plot (`compact`: axis
+        // ticks, bar labels), drops trailing fraction zeros ("$12.50K" / "$12.5K"); the format's own unit is dropped.
+        const scaled = divisor !== 1 || suffix !== "";
+        const print = (n: number): string => !scaled ? fmt(n, sectioned, this.hostLocale)
+            : opts.compact ? formatModelNumberInUnitsCompact(n, sectioned, divisor, suffix, this.hostLocale)
+                : formatModelNumberInUnits(n, sectioned, divisor, suffix, this.hostLocale);
         // A multi-section format (`#,0.00;(#,0.00)`) owns its own negative
         // rendering — the shared formatter routes a negative to its section,
         // so accounting parentheses come out of it and no sign is added here
@@ -2020,7 +2026,7 @@ export class Visual implements IVisual {
     private tickTexts(ticks: number[], units: string, decimals: number): string[] {
         let texts: string[] = [];
         for (let extra = 0; extra <= Visual.MAX_EXTRA_DIGITS; extra++) {
-            texts = ticks.map(v => this.formatMeasure(v, units, decimals, formatModelNumber, { extra }));
+            texts = ticks.map(v => this.formatMeasure(v, units, decimals, formatModelNumber, { compact: true, extra }));
             if (texts.every((t, i) => i === 0 || t !== texts[i - 1])) break;
         }
         return texts;
