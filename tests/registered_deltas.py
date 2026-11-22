@@ -38,9 +38,17 @@ move only where a text changed.
         the saved colours (#rrggbb, alpha ignored); those are put back to main's value before the other masks run.
 Every number-format proof above is checked against the recorded reference by tests/nf_before_after.cjs (N2: legacy
 grid).
+  label-precision            (fix round 1, owner Desktop report 2026-11-22; coordinator ruling 2026-11-23 "ACCEPT")
+        adjacent axis ticks never read alike, a bar label under K/M/B carries at least 3 significant digits, and a
+        tooltip or accessible name is never coarser than its label. Any render (the proof is the narrow part). Proof:
+        each changed text (text node, accessible name, receipt value) has the same characters around its numbers as
+        main's, and every number that differs is FINER on the branch: more decimals, and rounding it to main's decimal
+        count (half up or half even) gives main's number exactly ("2K" -> "1.76K", "1K" -> "1.2K", "3K" -> "2.5K").
+        Those texts are put back to main's before the other masks run; geometry numbers may move only in a render
+        where such a text changed (the wider text moves the layout).
 """
 import re
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP, ROUND_HALF_EVEN
 
 COLOUR = re.compile(r'#[0-9a-fA-F]{8}\b|#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|rgba?\([^)]*\)')
 DIGIT_COMMA = re.compile(r'(?<=\d),(?=\d)')
@@ -51,7 +59,7 @@ NUMBER = re.compile(r'-?\d+(?:\.\d+)?(?:e[-+]?\d+)?')
 ACCENT_STYLE = re.compile(r'(<div class="codex-card-signature codex-card-signature-(?:tl|br)"[^>]*?style=")[^"]*(")')
 
 NAMES = ('auto-follows-report-theme', 'corner-accent-scales', 'scaling-comma', 'literal-text-format', 'grouping-follows-pattern',
-         'negative-rounds-to-zero', 'no-format-general', 'explicit-colour-verbatim')
+         'negative-rounds-to-zero', 'no-format-general', 'explicit-colour-verbatim', 'label-precision')
 DARK_PAGES = {'#07071a'}
 
 
@@ -147,6 +155,7 @@ def conditions(objects, formats, theme, viewport):
             cond.add('explicit-colour-verbatim')
             cond |= {'saved-colour:' + c for c in saved}
     cond.add('negative-rounds-to-zero')   # any format: the proof itself is the narrow part
+    cond.add('label-precision')           # any render: the proof itself is the narrow part
     fmts = list((formats or {}).values()) or [None]
     for f in fmts:
         cond |= format_classes(f)
@@ -217,6 +226,45 @@ def literals(formats):
     return sorted((x for x in out if x.strip()), key=len, reverse=True)
 
 
+def _decimals(n):
+    return len(n.split('.')[1]) if '.' in n else 0
+
+
+def refines(a, b):
+    """label-precision: b is a with one or more numbers printed finer (more decimals, rounding back to a's number)."""
+    if a == b or NUMBER.sub('N', a) != NUMBER.sub('N', b):
+        return False
+    finer = False
+    for p, q in zip(NUMBER.findall(a), NUMBER.findall(b)):
+        if p == q:
+            continue
+        if 'e' in p + q or _decimals(q) <= _decimals(p):
+            return False
+        step = Decimal(1).scaleb(-_decimals(p))
+        if Decimal(p) not in (Decimal(q).quantize(step, rounding=ROUND_HALF_UP), Decimal(q).quantize(step, rounding=ROUND_HALF_EVEN)):
+            return False
+        finer = True
+    return finer
+
+
+def _precision_back(a, b):
+    """b with every text that refines main's text at the same position put back to main's (label-precision)."""
+    ta, tb = texts(a), texts(b)
+    if len(ta) != len(tb):
+        return b
+    back, clash = {}, set()
+    for x, y in zip(ta, tb):
+        if refines(x, y):
+            if back.get(y, x) != x:
+                clash.add(y)
+            back[y] = x
+    for y in clash:
+        back.pop(y, None)
+    if not back:
+        return b
+    return _map_text(b, lambda t: t.replace(t.strip(), back[t.strip()]) if t.strip() in back else t)
+
+
 def explain_rec(cond, a, b, formats=None):
     """Receipts JSON: the same masks value by value; 'coordinates' may differ only where some text changed."""
     import json
@@ -265,6 +313,8 @@ def explain(cond, a, b, formats=None, text_only=False):
             return [], 0, None
         if 'grouping-follows-pattern' in cond and DIGIT_COMMA.sub('', a) == DIGIT_COMMA.sub('', b):
             return ['grouping-follows-pattern'], 1, None
+        if 'label-precision' in cond and refines(a, b):
+            return ['label-precision'], 0, None
         if (_nrz(a) != a or _nrz(b) != b) and _nrz(a) == _nrz(b):
             return ['negative-rounds-to-zero'], 0, None
         if 'no-format-general' in cond and _general_same(a, b):
@@ -284,6 +334,13 @@ def explain(cond, a, b, formats=None, text_only=False):
         b2 = _verbatim(cond, a, b)
         if b2 != b:
             used.append('explicit-colour-verbatim')
+            b = b2
+        if a == b:
+            return used, 0, None
+    if 'label-precision' in cond:
+        b2 = _precision_back(a, b)
+        if b2 != b:
+            used.append('label-precision')
             b = b2
         if a == b:
             return used, 0, None
@@ -328,7 +385,8 @@ def explain(cond, a, b, formats=None, text_only=False):
         number_deltas.append('no-format-general')
         fns.append(_general)
     if not fns:
-        return None
+        # label-precision alone: the texts are main's again; the layout may follow the wider text.
+        return (used, 0, None) if 'label-precision' in used and _mask_geometry(a) == _mask_geometry(b) else None
 
     def fn(t):   # the masks of every delta that applies, composed in order
         for m in fns:

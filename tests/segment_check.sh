@@ -46,7 +46,10 @@ for n in names:
         fx_name, theme, vp = n.split('__')
         fx = fixtures[fx_name]
         cond = RD.conditions(fx.get('objects'), fx.get('formats'), theme, fx.get('size') or render.VIEWPORTS[vp])
-        e = RD.explain(cond, main_dom, dom, fx.get('formats')) if png_same else None
+        e = RD.explain(cond, main_dom, dom, fx.get('formats'))
+        # A delta that changes text (label-precision) moves the drawing with it, so the PNG follows the DOM there
+        # (as tests/legacy_raw.py and control.sh treat it); every other delta still needs main's PNG exactly.
+        if e is not None and not png_same and 'label-precision' not in e[0]: e = None
         if e is not None and e[0]:
             registered += 1
             for u in e[0]: reg[u] = reg.get(u, 0) + 1
@@ -54,7 +57,7 @@ for n in names:
     if 'Partial data:' not in dom: undisclosed += 1
     else: print('  SINGLE-CHART DISCLOSURE PRESENT', n); fail = 1
 print(f'SEGMENT registered deltas: {json.dumps(reg, sort_keys=True)}')
-print(f'SEGMENT: {same}/{len(names)} identical to main (dom + png); {registered}/{len(names)} differ by registered deltas only (png identical); '
+print(f'SEGMENT: {same}/{len(names)} identical to main (dom + png); {registered}/{len(names)} differ by registered deltas only (png identical unless a text delta); '
       f'{len(names) - same - registered} unexplained; {undisclosed}/{len(names)} without a single-chart disclosure')
 sys.exit(fail)
 PY
