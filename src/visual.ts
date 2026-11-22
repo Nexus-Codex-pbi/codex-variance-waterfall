@@ -359,7 +359,8 @@ export class Visual implements IVisual {
             if (this.host.allowInteractions === false) return;
             const bar = this.findBarFromEvent(e);
             if (bar && bar.selectionId) {
-                this.selectionManager.select(bar.selectionId, e.ctrlKey || e.metaKey);
+                // Ctrl, Cmd or Shift adds to the selection, as Power BI's own visuals do (owner, 2026-11-21).
+                this.selectionManager.select(bar.selectionId, e.ctrlKey || e.metaKey || e.shiftKey);
                 e.stopPropagation();
             } else if (!bar) {
                 this.selectionManager.clear();
@@ -2683,7 +2684,7 @@ export class Visual implements IVisual {
             const hit = this.smDatumFrom(e);
             const id = hit ? this.smIdFor(hit.datum) : null;
             if (id) {
-                this.selectionManager.select(id, e.ctrlKey || e.metaKey);
+                this.selectionManager.select(id, e.ctrlKey || e.metaKey || e.shiftKey);
             } else if (!hit) {
                 this.selectionManager.clear();
             }
