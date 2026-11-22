@@ -281,6 +281,8 @@ export class Visual implements IVisual {
         this.host = options.host;
         this.eventService = options.host.eventService;
         this.selectionManager = options.host.createSelectionManager();
+        // A selection restored by the host (a bookmark) redraws the dimming.
+        this.selectionManager.registerOnSelectCallback(() => this.syncSelection());
         this.tooltipService = options.host.tooltipService;
         this.colorPalette = options.host.colorPalette as ISandboxExtendedColorPalette;
         this.localizationManager = options.host.createLocalizationManager();
@@ -360,10 +362,10 @@ export class Visual implements IVisual {
             const bar = this.findBarFromEvent(e);
             if (bar && bar.selectionId) {
                 // Ctrl, Cmd or Shift adds to the selection, as Power BI's own visuals do (owner, 2026-11-21).
-                this.selectionManager.select(bar.selectionId, e.ctrlKey || e.metaKey || e.shiftKey);
+                this.selectionManager.select(bar.selectionId, e.ctrlKey || e.metaKey || e.shiftKey).then(() => this.syncSelection());
                 e.stopPropagation();
             } else if (!bar) {
-                this.selectionManager.clear();
+                this.selectionManager.clear().then(() => this.syncSelection());
             }
         });
         this.listen("keydown", (e: KeyboardEvent) => {
@@ -374,10 +376,10 @@ export class Visual implements IVisual {
             const bar = this.findBarFromEvent(e);
             if ((e.key === "Enter" || e.key === " ") && bar?.selectionId) {
                 e.preventDefault();
-                this.selectionManager.select(bar.selectionId, e.ctrlKey || e.metaKey);
+                this.selectionManager.select(bar.selectionId, e.ctrlKey || e.metaKey).then(() => this.syncSelection());
             } else if (e.key === "Escape") {
                 e.preventDefault();
-                this.selectionManager.clear();
+                this.selectionManager.clear().then(() => this.syncSelection());
             } else if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && bar?.selectionId) {
                 e.preventDefault();
                 const box = (e.target as SVGElement).getBoundingClientRect();
@@ -731,6 +733,39 @@ export class Visual implements IVisual {
             });
     }
 
+    /** Selection reads as in Power BI's own visuals (owner, 2026-11-21): while a selection holds a drawn mark, the
+     *  selected marks stay at full strength and every other mark dims. With nothing selected no style is written,
+     *  so an unselected render is the render it was. Runs after every select/clear, every update and a restored
+     *  selection, so an update equals a fresh mount. Opacity only: explicit colours are never rewritten. */
+    private syncSelection(): void {
+        if (this.destroyed) return;
+        const keys = new Set(this.selectionManager.getSelectionIds().map(id => (id as ISelectionId).getKey()));
+        const dim = this.isHighContrast ? "0.5" : "0.4";
+        const apply = (marks: Element[], active: (el: Element) => boolean): void => {
+            const on = marks.map(el => keys.size > 0 && active(el));
+            const any = on.some(Boolean);
+            marks.forEach((el, i) => {
+                const style = (el as SVGElement).style;
+                if (any && !on[i]) style.setProperty("opacity", dim);
+                else if (style.getPropertyValue("opacity")) style.removeProperty("opacity");
+            });
+        };
+        if (this.smRoot) {
+            apply(Array.from(this.smRoot.querySelectorAll(".wf-sm-mark")), el => {
+                const d = d3Selection.select<Element, SmMarkDatum>(el).datum();
+                if (!d) return false;
+                const own = this.smIdFor(d), panel = this.smIdFor({ panel: d.panel });
+                return (!!own && keys.has(own.getKey())) || (!!panel && keys.has(panel.getKey()));
+            });
+        } else {
+            const chart = this.chartGroup.node();
+            apply(chart ? Array.from(chart.querySelectorAll(".wf-bar")) : [], el => {
+                const d = d3Selection.select<Element, WaterfallBar>(el).datum();
+                return !!d?.selectionId && keys.has(d.selectionId.getKey());
+            });
+        }
+    }
+
     public update(options: VisualUpdateOptions) {
         if (this.destroyed) return;
         this.eventService.renderingStarted(options);
@@ -983,6 +1018,7 @@ export class Visual implements IVisual {
             ? { left: pad.edge.left, top: Math.max(titleH + titleShift, pad.edge.top), right: pad.edge.right, bottom: pad.edge.bottom }
             : { left: bw, top: titleH, right: bw, bottom: bw };
         if (this.dispatchSmallMultiples(options, dataView, width, height, smBox)) {
+            this.syncSelection();
             this.eventService.renderingFinished(options);
             return;
         }
@@ -1384,6 +1420,7 @@ export class Visual implements IVisual {
                 axisLabelFontFamily, axisLabelWeight, axisLabelStyle, axisLabelDecoration);
         }
         this.prepareBarInteractions();
+        this.syncSelection();
 
         this.eventService.renderingFinished(options);
         } catch (e) {
@@ -2674,7 +2711,7 @@ export class Visual implements IVisual {
                 this.smHideTip();
             } else if (this.host.allowInteractions !== false && this.selectionManager.hasSelection()) {
                 e.preventDefault();
-                this.selectionManager.clear();
+                this.selectionManager.clear().then(() => this.syncSelection());
             }
         };
         doc.addEventListener("keydown", onEscape);
@@ -2684,9 +2721,9 @@ export class Visual implements IVisual {
             const hit = this.smDatumFrom(e);
             const id = hit ? this.smIdFor(hit.datum) : null;
             if (id) {
-                this.selectionManager.select(id, e.ctrlKey || e.metaKey || e.shiftKey);
+                this.selectionManager.select(id, e.ctrlKey || e.metaKey || e.shiftKey).then(() => this.syncSelection());
             } else if (!hit) {
-                this.selectionManager.clear();
+                this.selectionManager.clear().then(() => this.syncSelection());
             }
         });
         on("contextmenu", (e: MouseEvent) => {
@@ -2739,7 +2776,7 @@ export class Visual implements IVisual {
             if (hit.title) return; // a native <button>: Enter/Space arrive as click
             if ((e.key === "Enter" || e.key === " ") && id && allow) {
                 e.preventDefault();
-                this.selectionManager.select(id, e.ctrlKey || e.metaKey);
+                this.selectionManager.select(id, e.ctrlKey || e.metaKey).then(() => this.syncSelection());
                 return;
             }
             const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
