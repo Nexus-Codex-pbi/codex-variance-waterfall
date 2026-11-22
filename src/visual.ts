@@ -336,10 +336,10 @@ export class Visual implements IVisual {
             const bar = this.findBarFromEvent(e);
             if (bar) {
                 const items: VisualTooltipDataItem[] = [
-                    { displayName: bar.label, value: this.formatMeasure(bar.value, this.currentDisplayUnits, this.currentDecimalPlaces) }
+                    { displayName: bar.label, value: this.valueText(bar.value) }
                 ];
                 if (bar.type !== "total") {
-                    items.push({ displayName: "Running Total", value: this.formatMeasure(bar.cumEnd, this.currentDisplayUnits, this.currentDecimalPlaces) });
+                    items.push({ displayName: "Running Total", value: this.valueText(bar.cumEnd) });
                 }
                 this.tooltipService.show({
                     coordinates: [e.clientX, e.clientY],
@@ -721,7 +721,7 @@ export class Visual implements IVisual {
         this.chartGroup.selectAll<SVGGElement, WaterfallBar>(".wf-bar")
             .attr("tabindex", d => this.host.allowInteractions !== false && d.selectionId ? 0 : null)
             .attr("role", d => d.selectionId ? "button" : null)
-            .attr("aria-label", d => `${d.label}: ${this.formatMeasure(d.value, this.currentDisplayUnits, this.currentDecimalPlaces)}`)
+            .attr("aria-label", d => `${d.label}: ${this.valueText(d.value)}`)
             .style("--wf-focus", this.isHighContrast ? this.colorPalette.foreground.value : this.surfaceInk)
             .each((d, index, nodes) => {
                 const group = d3Selection.select(nodes[index]);
@@ -2032,6 +2032,15 @@ export class Visual implements IVisual {
             if (texts.every((t, i) => i === 0 || t !== texts[i - 1])) break;
         }
         return texts;
+    }
+
+    /** Fix round 1 follow-up (coordinator ruling 2, certified bug): the single chart's tooltip and accessible-name
+     *  text for a value. Never coarser than its bar label: under K/M/B it takes the label's significant-digit rule
+     *  (at least 3 significant digits, never fewer decimals than Decimal Places), printed in the full form, so a
+     *  currency format keeps its 2 decimals ("Actual=1.76K", was "Actual=2K"; "$12.50K" unchanged). */
+    private valueText(value: number): string {
+        const units = this.currentDisplayUnits, decimals = this.currentDecimalPlaces;
+        return this.formatMeasure(value, units, decimals, formatModelNumber, { extra: this.labelExtraDigits(value, units, decimals) });
     }
 
     /** Most optional digits a tick or bar label is raised by (fix round 1). */
