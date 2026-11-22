@@ -1455,8 +1455,8 @@ export class Visual implements IVisual {
         const allVals = bars.flatMap(b => [b.cumStart, b.cumEnd]);
         const yScale = d3Scale.scaleLinear()
             .domain([d3Array.min(allVals) ?? 0, d3Array.max(allVals) ?? 0]).nice();
-        const tickWidth = Math.max(0, ...yScale.ticks(6).map(value =>
-            this.textWidth(this.formatMeasure(value, displayUnits, decimalPlaces), axisLabelFontSize, axisLabelFontFamily, axisLabelWeight)));
+        const tickWidth = Math.max(0, ...this.tickTexts(yScale.ticks(6), displayUnits, decimalPlaces).map(text =>
+            this.textWidth(text, axisLabelFontSize, axisLabelFontFamily, axisLabelWeight)));
         const effectiveMargin = {
             top: Math.max(this.margin.top, showValues ? fontSize + 10 : 12) + titleH,
             right: this.margin.right,
@@ -1641,8 +1641,8 @@ export class Visual implements IVisual {
             .domain([d3Array.min(allVals) ?? 0, d3Array.max(allVals) ?? 0]).nice();
         const categoryWidth = Math.min(width * 0.3, 2 + Math.max(0, ...bars.map(b =>
             this.textWidth(b.label, axisLabelFontSize, axisLabelFontFamily, axisLabelWeight))));
-        const tickWidth = Math.max(0, ...xScale.ticks(6).map(value =>
-            this.textWidth(this.formatMeasure(value, displayUnits, decimalPlaces), axisLabelFontSize, axisLabelFontFamily, axisLabelWeight)));
+        const tickWidth = Math.max(0, ...this.tickTexts(xScale.ticks(6), displayUnits, decimalPlaces).map(text =>
+            this.textWidth(text, axisLabelFontSize, axisLabelFontFamily, axisLabelWeight)));
         // Outside value labels: reserve only the width a label actually pushes
         // past the plot, measured against the scale, not the widest label on
         // both sides unconditionally (Neil 2026-09-12: "the axis values
@@ -1709,6 +1709,7 @@ export class Visual implements IVisual {
         }
 
         if (showAxisLabels) {
+            const xTickTexts = this.tickTexts(xTicks, displayUnits, decimalPlaces);
             this.chartGroup.selectAll(".x-tick").data(xTicks).enter()
                 .append("text").classed("x-tick", true)
                 .attr("x", d => xScale(d)).attr("y", plotHeight + 14)
@@ -1717,7 +1718,7 @@ export class Visual implements IVisual {
                 .style("font-weight", axisLabelWeight)
                 .style("font-style", axisLabelStyle)
                 .style("text-decoration", axisLabelDecoration)
-                .text(d => this.formatMeasure(d, displayUnits, decimalPlaces));
+                .text((_d, i) => xTickTexts[i]);
         }
 
         // X axis line
@@ -1948,8 +1949,11 @@ export class Visual implements IVisual {
     private barLabel(d: WaterfallBar, units: string, decimals: number): string {
         const glyph = this.hc.active && d.type !== "total"
             ? statusGlyph(d.type === "positive" ? "up" : "down") + " " : "";
+        // In-plot text with enough digits to be honest (fix round 1).
+        const body = this.formatMeasure(d.value, units, decimals, formatModelNumber,
+            { extra: this.labelExtraDigits(d.value, units, decimals) });
         const prefix = d.type !== "total" && d.value > 0 ? "+" : "";
-        return glyph + prefix + this.formatMeasure(d.value, units, decimals)
+        return glyph + prefix + body
             + (d.key === "#end" && this.unusableCategoryCount ? " (partial)" : "");
     }
 
@@ -1973,12 +1977,14 @@ export class Visual implements IVisual {
      */
     /** `fmt` is the shared formatModelNumber everywhere except the Small multiples cache (smFmt), which passes
      *  its cached-formatter equivalent; the single chart always uses the default. */
-    private formatMeasure(value: number, units: string, decimals: number, fmt: typeof formatModelNumber = formatModelNumber): string {
+    private formatMeasure(value: number, units: string, decimals: number, fmt: typeof formatModelNumber = formatModelNumber,
+        opts: { extra?: number } = {}): string {
         // A null/non-finite reading is a gap, never a number (class 3).
         if (value === null || value === undefined || !isFinite(value)) return "—";
         // Even an unformatted measure must use the host's separators and the
         // explicit precision control, rather than falling back to toFixed().
         const format = this.modelFormat || "0";
+        const extra = Math.max(0, opts.extra || 0);
         if (format.indexOf("%") >= 0) {
             // Power BI stores a percentage as its decimal fraction, so the ×100
             // is a unit conversion, not a display unit — a percentage is never
@@ -1986,24 +1992,53 @@ export class Visual implements IVisual {
             // (`0.00%;(0.00%)` must print "(10.00%)"), with Decimal Places written
             // into each — rebuilding a bare `0.00%` here discarded the negative
             // section (NEXUS re-review 2026-09-13 W1).
-            return fmt(value, Visual.withDecimals(format, decimals), this.hostLocale);
+            return fmt(value, Visual.withDecimals(format, decimals, extra), this.hostLocale);
         }
         const { divisor, suffix } = unitScale(value, units);
-        const sectioned = Visual.withDecimals(format, decimals);
+        const sectioned = Visual.withDecimals(format, decimals, extra);
+        const print = (n: number): string => fmt(n / divisor, sectioned, this.hostLocale) + suffix;
         // A multi-section format (`#,0.00;(#,0.00)`) owns its own negative
         // rendering — the shared formatter routes a negative to its section,
         // so accounting parentheses come out of it and no sign is added here
         // (astra 14 §6: this path printed "-100.00" for "(100.00)").
         if (value < 0 && numericSections(sectioned).length > 1) {
-            return fmt(value / divisor, sectioned, this.hostLocale) + suffix;
+            return print(value);
         }
         // The sign leads the whole figure, including the currency symbol: the
         // shared formatter prefixes the symbol to whatever the locale printed,
         // which reads "$-10.00". Print the magnitude and carry the sign here.
         // The digit test keeps a value that rounds away to nothing from
         // acquiring a "-0" (same guard the sibling visuals use).
-        const body = fmt(Math.abs(value) / divisor, sectioned, this.hostLocale) + suffix;
+        const body = print(Math.abs(value));
         return `${value < 0 && /[1-9]/.test(body) ? "-" : ""}${body}`;
+    }
+
+    /** Fix round 1 (owner Desktop report 2026-11-22, certified bug): value-axis tick texts at the least precision at
+     *  which no two adjacent ticks read alike ("0 · 500 · 1K · 1.5K · 2K", never "1K · 2K · 2K"). Decimal Places stays
+     *  the floor; each raise adds one optional digit (`#`), so a tick that is whole at the coarser step keeps its short
+     *  text ("2K", not "2.0K"). Every axis text, and the widths measured for it, comes from here. */
+    private tickTexts(ticks: number[], units: string, decimals: number): string[] {
+        let texts: string[] = [];
+        for (let extra = 0; extra <= Visual.MAX_EXTRA_DIGITS; extra++) {
+            texts = ticks.map(v => this.formatMeasure(v, units, decimals, formatModelNumber, { extra }));
+            if (texts.every((t, i) => i === 0 || t !== texts[i - 1])) break;
+        }
+        return texts;
+    }
+
+    /** Most optional digits a tick or bar label is raised by (fix round 1). */
+    private static readonly MAX_EXTRA_DIGITS = 6;
+
+    /** Fix round 1 (certified bug): under K/M/B a bar label carries at least three significant digits, so it never
+     *  rounds a value to a misleading one (2,460 reads "2.46K", never "2K"; 12,345 "12.3K"; 123,456 "123K"). The
+     *  raise is optional digits (`#`) after the Decimal Places floor, so a whole value keeps its short text (1,000
+     *  reads "1K"). Without a display unit, and for a percentage, the label is the configured precision as before. */
+    private labelExtraDigits(value: number, units: string, decimals: number): number {
+        if ((this.modelFormat || "").indexOf("%") >= 0 || !isFinite(value) || value === 0) return 0;
+        const { divisor } = unitScale(value, units);
+        if (divisor === 1) return 0;
+        const needed = Math.max(0, 2 - Math.floor(Math.log10(Math.abs(value) / divisor)));
+        return Math.min(Visual.MAX_EXTRA_DIGITS, Math.max(0, needed - Math.max(0, decimals)));
     }
 
     /** The report's explicit Decimal Places written into the model format's own
@@ -2011,8 +2046,10 @@ export class Visual implements IVisual {
      *  the precision override instead of being parsed out and rebuilt here.
      *  Applied to EVERY `;` section, else `#,0.00;(#,0.00)` at 0 decimals
      *  became `#,0;(#,0.00)` — the negative section kept its own precision. */
-    private static withDecimals(format: string, decimals: number): string {
-        const fraction = decimals > 0 ? "." + "0".repeat(decimals) : "";
+    private static withDecimals(format: string, decimals: number, optionalDigits = 0): string {
+        // `optionalDigits` (fix round 1) adds `#` places after the required ones: printed only when nonzero.
+        const places = Math.max(0, decimals);
+        const fraction = places + optionalDigits > 0 ? "." + "0".repeat(places) + "#".repeat(optionalDigits) : "";
         return numericSections(format)
             .map((s) => /\.[0#]+/.test(s) ? s.replace(/\.[0#]+/, fraction) : s.replace(/([0#])(?![\s\S]*[0#])/, `$1${fraction}`))
             .join(";");
@@ -2035,6 +2072,7 @@ export class Visual implements IVisual {
         axisLabelFontFamily: string, axisLabelWeight: string, axisLabelStyle: string, axisLabelDecoration: string
     ): void {
         const ticks = yScale.ticks(Math.max(1, Math.min(6, Math.floor(plotHeight / (axisLabelFontSize + 8)))));
+        const tickTexts = this.tickTexts(ticks, this.currentDisplayUnits, this.currentDecimalPlaces);
 
         // Gridlines
         if (showGridlines) {
@@ -2068,7 +2106,7 @@ export class Visual implements IVisual {
             .style("font-style", axisLabelStyle)
             .style("text-decoration", axisLabelDecoration)
             // drawYAxis doesn't receive the format settings; use the resolved cache (set in update)
-            .text(d => this.formatMeasure(d, this.currentDisplayUnits, this.currentDecimalPlaces));
+            .text((_d, i) => tickTexts[i]);
 
         // Axis line
         this.chartGroup.append("line").classed("axis-line", true)
