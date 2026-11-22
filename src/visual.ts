@@ -1952,7 +1952,9 @@ export class Visual implements IVisual {
         // In-plot text: the compact form under display units, with enough digits to be honest (fix round 1).
         const body = this.formatMeasure(d.value, units, decimals, formatModelNumber,
             { compact: true, extra: this.labelExtraDigits(d.value, units, decimals) });
-        const prefix = d.type !== "total" && d.value > 0 ? "+" : "";
+        // A format that prints its own sign ("+0.0%;-0.0%") already led with "+": one sign only ("+7.0%", never
+        // "++7.0%"; fix round 1, the KPI Wall trap).
+        const prefix = d.type !== "total" && d.value > 0 && body.charAt(0) !== "+" ? "+" : "";
         return glyph + prefix + body
             + (d.key === "#end" && this.unusableCategoryCount ? " (partial)" : "");
     }
