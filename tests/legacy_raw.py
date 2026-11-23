@@ -256,7 +256,7 @@ def main():
                                 # Pre-cert round 2026-11-23: an html difference explained by a text delta that moves the
                                 # layout lets the receipts' pointer coordinates follow it (RD.explain_rec layout_moved).
                                 moved = k == 'rec' and 'html' in [x for x in ('html', 'png', 'rec', 'model') if r[x] != m[x]] \
-                                    and 'html' not in d and bool(used & {'label-precision', 'currency-compact'})
+                                    and 'html' not in d and bool(used & {'label-precision', 'currency-compact', 'format-decimals'})
                                 e = RD.explain(cond, m[k], r[k], fx.get('formats')) if k == 'html' else RD.explain_rec(cond, m[k], r[k], fx.get('formats'), moved)
                                 if e is not None:
                                     d.remove(k)

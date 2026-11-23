@@ -4140,10 +4140,12 @@ def y7(browser, g):
                 all(got.get(k, (None, None, None))[1] == v and f'{k[1]}: {v}' in (got[k][2] or '') for k, v in want.items()), {k: got.get(k) for k in want})
         raw = [m['aria'] for m in marks if m['aria'] and any(t in m['aria'] for t in ('0.0045', '0.0008', '0.0031'))]
         g.check(f'{style}: no raw fraction in any accessible name', not raw, raw[:3])
+        # Coordinator ruling (desk4, on 1a38abb): re-expected to the format's decimals. Decimal Places is not saved, so
+        # the labels print "0.00%"'s two places (they read "0%" when Decimal Places 0 was written into every format).
         labels = [got.get(k, (None,))[0] for k in want]
-        g.check(f'{style}: the labels of the three steps that round to zero all read "0%" (no sign on a zero reading)',
-                labels == ['0%', '0%', '0%'], labels)
-        g.check(f'{style}: a nonzero label keeps its sign ("+1%" for Price +1.25%)', got.get(('Margin', 'Price'), (None,))[0] == '+1%', got.get(('Margin', 'Price')))
+        g.check(f'{style}: the labels of the three small steps print the format\'s decimals, signed ("-0.45%", "+0.08%", "-0.31%")',
+                labels == ['-0.45%', '+0.08%', '-0.31%'], labels)
+        g.check(f'{style}: a nonzero label keeps its sign ("+1.25%" for Price +1.25%)', got.get(('Margin', 'Price'), (None,))[0] == '+1.25%', got.get(('Margin', 'Price')))
 
 
 HOST_OVERFLOW_JS = """() => { const h = VW.instances.host.root; const s = h.querySelector('svg.variance-waterfall');

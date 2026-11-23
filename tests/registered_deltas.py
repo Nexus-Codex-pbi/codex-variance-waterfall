@@ -58,6 +58,14 @@ grid).
         section's closing parenthesis is read inside it first (main "($9.50)K", branch "($9.5K)": the shared
         formatter places one unit inside the section, d77648c). Texts are put back to main's before the other masks;
         geometry may move only where such a text changed. Exercised by control.sh's model-format (5 renders).
+  format-decimals            (1a38abb, owner Desktop report on abf05f1; coordinator ruling desk4 "register pin-literal /
+        pin-negzero as the decimals change") Decimal Places never saved (labelSettings.decimalPlaces absent) and a
+        saved format whose first numeric section has fraction digits ("#,0.0", "$#,0.00"): value labels, tooltips and
+        accessible names print the format's decimals where main printed 0. Proof: each changed text, the format's
+        literals removed, is main's text with its numbers printed finer (as label-precision), or a reading with no
+        nonzero digit on both sides equal once sign, parentheses and fraction zeros are removed (shared formatter:
+        -0.004 in "$#,0.00;($#,0.00)" prints "($0.00)", main "$0"). Texts are put back to main's before the other
+        masks run; geometry may move, and a category label may truncate differently, only where such a text changed.
 Known browser classes (KNOWN_BROWSER_CLASSES; not certified-behaviour deltas, so never STALE and not in NAMES): applied
 by tests/control.sh to the branch render only, because tests/baselines were recorded on Chrome 152.0.7977.82.
   chrome-color-mix-serialisation  Chrome 157 serialises color-mix(in srgb, C P%, transparent) with the complement
@@ -77,7 +85,8 @@ NUMBER = re.compile(r'-?\d+(?:\.\d+)?(?:e[-+]?\d+)?')
 ACCENT_STYLE = re.compile(r'(<div class="codex-card-signature codex-card-signature-(?:tl|br)"[^>]*?style=")[^"]*(")')
 
 NAMES = ('auto-follows-report-theme', 'corner-accent-scales', 'scaling-comma', 'literal-text-format', 'grouping-follows-pattern',
-         'negative-rounds-to-zero', 'no-format-general', 'explicit-colour-verbatim', 'label-precision', 'currency-compact')
+         'negative-rounds-to-zero', 'no-format-general', 'explicit-colour-verbatim', 'label-precision', 'currency-compact',
+         'format-decimals')
 DARK_PAGES = {'#07071a'}
 KNOWN_BROWSER_CLASSES = ('chrome-color-mix-serialisation',)
 COLOR_MIX_157 = re.compile(r'(color-mix\(in srgb, (?:rgba?\([^()]*\)|#[0-9a-fA-F]+|[a-z]+) (\d+(?:\.\d+)?)%, transparent) '
@@ -253,7 +262,41 @@ def conditions(objects, formats, theme, viewport):
     fmts = list((formats or {}).values()) or [None]
     for f in fmts:
         cond |= format_classes(f)
+    if (o.get('labelSettings') or {}).get('decimalPlaces') is None \
+            and any(f and re.search(r'\.[0#]*0', _unquoted(f).split(';')[0]) for f in fmts):
+        cond.add('format-decimals')
     return cond
+
+
+def _decimals_same(a, b, formats):
+    """format-decimals: b is a printed at the format's decimals (see the module doc)."""
+    def lit(t):
+        for x in literals(formats):
+            t = t.replace(x, '')
+        return t.strip()
+    x, y = lit(a), lit(b)
+    if refines(x, y):
+        return True
+    zero = lambda t: re.sub(r'(\d)\.0+(?!\d)', r'\1', _nrz(t))
+    return bool(re.search(r'\d', x)) and not re.search(r'[1-9]', x + y) and zero(x) == zero(y)
+
+
+def _decimals_back(a, b, formats):
+    """b with every text that is main's at the format's decimals put back to main's (format-decimals)."""
+    ta, tb = texts(a), texts(b)
+    if len(ta) != len(tb):
+        return b
+    back, clash = {}, set()
+    for x, y in zip(ta, tb):
+        if x != y and _decimals_same(x, y, formats):
+            if back.get(y, x) != x:
+                clash.add(y)
+            back[y] = x
+    for y in clash:
+        back.pop(y, None)
+    if not back:
+        return b
+    return _map_text(b, lambda t: t.replace(t.strip(), back[t.strip()]) if t.strip() in back else t)
 
 
 def texts(html):
@@ -413,6 +456,8 @@ def explain(cond, a, b, formats=None, text_only=False):
             return ['grouping-follows-pattern'], 1, None
         if 'label-precision' in cond and refines(a, b):
             return ['label-precision'], 0, None
+        if 'format-decimals' in cond and _decimals_same(a, b, formats):
+            return ['format-decimals'], 0, None
         if 'currency-compact' in cond and compacts(a, b):
             return ['currency-compact'], 0, None
         if (_nrz(a) != a or _nrz(b) != b) and _nrz(a) == _nrz(b):
@@ -441,6 +486,13 @@ def explain(cond, a, b, formats=None, text_only=False):
         b2 = _compact_back(a, b)
         if b2 != b:
             used.append('currency-compact')
+            b = b2
+        if a == b:
+            return used, 0, None
+    if 'format-decimals' in cond:
+        b2 = _decimals_back(a, b, formats)
+        if b2 != b:
+            used.append('format-decimals')
             b = b2
         if a == b:
             return used, 0, None
@@ -493,7 +545,7 @@ def explain(cond, a, b, formats=None, text_only=False):
         fns.append(_general)
     if not fns:
         # label-precision / currency-compact alone: the texts are main's again; the layout may follow the text.
-        text_deltas = [u for u in used if u in ('label-precision', 'currency-compact')]
+        text_deltas = [u for u in used if u in ('label-precision', 'currency-compact', 'format-decimals')]
         if not text_deltas:
             return None
         if _mask_geometry(a) == _mask_geometry(b):
