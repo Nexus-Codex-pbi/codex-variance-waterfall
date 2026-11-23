@@ -288,8 +288,8 @@ export class Visual implements IVisual {
         this.host = options.host;
         this.eventService = options.host.eventService;
         this.selectionManager = options.host.createSelectionManager();
-        // A selection restored by the host (a bookmark) redraws the dimming.
-        this.selectionManager.registerOnSelectCallback(() => this.syncSelection());
+        // A selection restored by the host (a bookmark) redraws the dimming from the ids the host hands over.
+        this.selectionManager.registerOnSelectCallback((ids: ISelectionId[]) => this.syncSelection(ids));
         this.tooltipService = options.host.tooltipService;
         this.colorPalette = options.host.colorPalette as ISandboxExtendedColorPalette;
         this.localizationManager = options.host.createLocalizationManager();
@@ -744,12 +744,16 @@ export class Visual implements IVisual {
      *  selected marks stay at full strength and every other mark dims. With nothing selected no style is written,
      *  so an unselected render is the render it was. Runs after every select/clear, every update and a restored
      *  selection, so an update equals a fresh mount. Opacity only: explicit colours are never rewritten. */
-    private syncSelection(): void {
+    private syncSelection(restored?: ISelectionId[]): void {
         if (this.destroyed) return;
-        const keys = new Set(this.selectionManager.getSelectionIds().map(id => (id as ISelectionId).getKey()));
+        // Desktop report 2026-11-23 (certified bug): a bookmark restore hands back ids rebuilt from the saved
+        // selectors, which are EQUAL to the marks' own ids but do not share their getKey() text, so matching by key
+        // dimmed nothing. A mark is held when one selected id equals it (as Power BI's own visuals compare).
+        const selected = ((restored ?? this.selectionManager.getSelectionIds()) || []) as ISelectionId[];
+        const holds = (id: ISelectionId | null | undefined): boolean => !!id && selected.some(s => !!s && id.equals(s));
         const dim = this.isHighContrast ? "0.5" : "0.4";
         const apply = (marks: Element[], active: (el: Element) => boolean): void => {
-            const on = marks.map(el => keys.size > 0 && active(el));
+            const on = marks.map(el => selected.length > 0 && active(el));
             const any = on.some(Boolean);
             marks.forEach((el, i) => {
                 const style = (el as SVGElement).style;
@@ -762,13 +766,13 @@ export class Visual implements IVisual {
                 const d = d3Selection.select<Element, SmMarkDatum>(el).datum();
                 if (!d) return false;
                 const own = this.smIdFor(d), panel = this.smIdFor({ panel: d.panel });
-                return (!!own && keys.has(own.getKey())) || (!!panel && keys.has(panel.getKey()));
+                return holds(own) || holds(panel);
             });
         } else {
             const chart = this.chartGroup.node();
             apply(chart ? Array.from(chart.querySelectorAll(".wf-bar")) : [], el => {
                 const d = d3Selection.select<Element, WaterfallBar>(el).datum();
-                return !!d?.selectionId && keys.has(d.selectionId.getKey());
+                return holds(d?.selectionId);
             });
         }
     }

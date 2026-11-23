@@ -84,10 +84,12 @@ const VW_HARNESS_SENTINEL = "VW_HARNESS_SENTINEL_9c31";
         // identity tests check. constantIdentity makes every identity the same key (negative control).
         const makeIdentity = (parts, measure) => {
             const key = constant ? 'row0' : measure ? `measure:${measure}` : parts.map(p => p.key).sort().join('&');
+            // `canon` is the identity itself; getKey() is only its serialised text. Equality compares identities, so a
+            // restored id (below) whose getKey() text differs still equals the mark's own id, as in Desktop.
             return {
-                parts, getKey: () => key,
-                equals: o => !!o && o.getKey() === key,
-                includes: o => !!o && o.getKey() === key,
+                parts, canon: key, getKey: () => key,
+                equals: o => !!o && (o.canon !== undefined ? o.canon : o.getKey()) === key,
+                includes: o => !!o && (o.canon !== undefined ? o.canon : o.getKey()) === key,
                 hasIdentity: () => true,
                 getSelector: () => ({ data: parts.map(p => ({ key: p.key })) }),
                 getSelectorsByColumn: () => ({}),
@@ -111,13 +113,36 @@ const VW_HARNESS_SENTINEL = "VW_HARNESS_SENTINEL_9c31";
         };
         const keysOf = id => Array.isArray(id) ? id.map(x => x && x.getKey ? x.getKey() : null) : [id && id.getKey ? id.getKey() : null];
         let selected = false;
+        // config.trackSelection (desktop round 3, opt-in so every older suite sees the host it was written for):
+        // getSelectionIds() returns what select/clear left, and receipts.hostRestore(keys) plays a bookmark restore
+        // the way Desktop does: ids REBUILT from saved selectors (equal identity, a different getKey() text), handed to
+        // the registered callback and kept for getSelectionIds() on the next update.
+        const track = !!config.trackSelection;
+        let current = [];
+        let onSelect = null;
+        const restoredId = key => ({ canon: key, getKey: () => `restored|${key}`,
+            equals: o => !!o && (o.canon !== undefined ? o.canon : o.getKey()) === key,
+            includes: o => !!o && (o.canon !== undefined ? o.canon : o.getKey()) === key,
+            hasIdentity: () => true, getSelector: () => ({ data: [] }), getSelectorsByColumn: () => ({}) });
         const selection = {
             // Tracks whether anything is selected (hasSelection) so Escape's "clear a selection" step is testable.
-            select: (id, multi) => { receipts.selectCalls.push({ keys: keysOf(id), isArray: Array.isArray(id), multi: !!multi }); selected = true; return Promise.resolve([]); },
-            clear: () => { receipts.clearCalls++; selected = false; return Promise.resolve([]); }, getSelectionIds: () => [],
+            select: (id, multi) => {
+                receipts.selectCalls.push({ keys: keysOf(id), isArray: Array.isArray(id), multi: !!multi }); selected = true;
+                if (track) {
+                    const ids = Array.isArray(id) ? id : [id];
+                    if (!multi) current = ids.slice();
+                    else ids.forEach(x => { const at = current.findIndex(c => c.equals(x)); if (at >= 0) current.splice(at, 1); else current.push(x); });
+                    selected = current.length > 0;
+                    return Promise.resolve(current.slice());
+                }
+                return Promise.resolve([]);
+            },
+            clear: () => { receipts.clearCalls++; selected = false; current = []; return Promise.resolve([]); },
+            getSelectionIds: () => track ? current.slice() : [],
             showContextMenu: (id, pos) => { receipts.contextMenus.push({ keys: id && id.getKey ? [id.getKey()] : [], empty: !(id && id.getKey), pos }); return Promise.resolve(); },
-            registerOnSelectCallback: () => {}, hasSelection: () => selected,
+            registerOnSelectCallback: cb => { if (track) onSelect = cb; }, hasSelection: () => selected,
         };
+        if (track) receipts.hostRestore = keys => { current = keys.map(restoredId); selected = current.length > 0; if (onSelect) onSelect(current.slice()); };
         const hc = !!config.highContrast;
         const page = config.pageBackground || '#ffffff';
         const host = {

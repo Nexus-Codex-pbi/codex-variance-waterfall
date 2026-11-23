@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""Desktop round 3 (owner Desktop report on abf05f1, 2026-11-23): cases for the three certified bugs it found.
+
+  DR1  bookmark restore, single chart: the host hands back ids REBUILT from saved selectors (equal identity, a
+       different getKey() text, as Desktop does; tests/host.js trackSelection). Exactly the restored bars stay at full
+       strength and every other bar dims, from the callback alone and again after an update with no click.
+  DR2  the same in Small multiples (step marks of two panels).
+  DR3  a format that prints its own sign ("+0.0%;-0.0%"): one "+" on a rise, in the single chart's labels and tooltips
+       and in Small multiples' panel deltas, labels and tooltips.
+  DR4  the format's decimals are kept when Decimal Places was never saved: 3.22% prints "+3.2%" (was "+3%"), single
+       chart and Small multiples, labels and tooltips. A saved Decimal Places still wins (0 -> "+3%").
+  DR5  control: a click selection still dims (Ctrl adds), and with nothing selected no bar carries an opacity.
+
+Every expected string is a literal here. Needs `node tests/build.cjs` first ($VW_OUT/bundle/visual.js).
+Prints one line per group and "DESKTOP_ROUND3: N/M groups pass"; exit 1 on a failed check.
+"""
+import sys
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import render  # noqa: E402
+
+SIZE = (760, 400)
+PCT = '+0.0%;-0.0%'
+# The owner's WF2 shape in percent: Forecast 13%, Churn -2.76%, Markets +5.98%, Price +3.22%, Promos -1.84%.
+STEPS = [('Churn', -0.0276), ('Markets', 0.0598), ('Price', 0.0322), ('Promos', -0.0184)]
+SINGLE = {'rows': [{'category': c, 'start': 0.13, 'variance': v} for c, v in STEPS], 'objects': {},
+          'formats': {'variance': PCT, 'start': PCT}}
+SM_ROWS = [{'category': c, 'panel': p, 'start': s, 'variance': v * k}
+           for p, s, k in (('South', 0.13, 1), ('North', 0.10, 0.5)) for c, v in STEPS]
+SM = {'rows': SM_ROWS, 'objects': {'smallMultiples': {'enabled': True}}, 'formats': {'variance': PCT, 'start': PCT}}
+
+BARS_JS = """() => Array.from(document.querySelectorAll('.wf-bar')).map(e => ({
+  label: e.__data__ && e.__data__.label, type: e.__data__ && e.__data__.type,
+  key: e.__data__ && e.__data__.selectionId ? e.__data__.selectionId.getKey() : null,
+  opacity: e.style.getPropertyValue('opacity') || null, aria: e.getAttribute('aria-label') }))"""
+SM_MARKS_JS = """() => { const v = VW.instances.host.visual; return Array.from(document.querySelectorAll('.wf-sm-mark')).map(e => {
+  const d = e.__data__, id = d ? v.smIdFor(d) : null;
+  return { panel: d && d.panel.key, step: d && d.step ? d.step.label : null, key: id ? id.getKey() : null,
+    opacity: e.style.getPropertyValue('opacity') || null, aria: e.getAttribute('aria-label'),
+    tip: d ? v.smTooltipItems(d).map(i => i.displayName + '=' + i.value).join(' | ') : '' }; }); }"""
+TEXTS_JS = "sel => Array.from(document.querySelectorAll(sel + ' text')).map(t => t.textContent)"
+SM_TEXT_JS = "() => { const r = document.querySelector('.wf-sm'); return r ? r.textContent : ''; }"
+
+
+class Run:
+    def __init__(self, browser, fixture, extra=None):
+        self.ctx, self.page, self.errors = render.make_page(browser, *SIZE, render.OUT_ROOT / 'bundle' / 'visual.js')
+        fx = dict(fixture)
+        self.config = render.mount_config(fx, 'light', *SIZE, None, dict({'trackSelection': True}, **(extra or {})))
+        self.page.evaluate('c => VW.mountVisual(c)', self.config)
+        self.page.evaluate('VW.settle()')
+
+    def js(self, code, arg=None):
+        return self.page.evaluate(code, arg) if arg is not None else self.page.evaluate(code)
+
+    def restore(self, keys):
+        self.js('k => VW.instances.host.receipts.hostRestore(k)', keys)
+        self.js('VW.settle()')
+
+    def update(self):
+        self.js('() => VW.updateVisual("host", {})')
+        self.js('VW.settle()')
+
+    def close(self):
+        self.ctx.close()
+
+
+def dims_exactly(marks, held, label):
+    """Every mark whose key is held is undimmed, every other keyed mark dims (opacity 0.4)."""
+    bad = [m for m in marks if m['key'] is not None and ((m['key'] in held) != (m['opacity'] is None))]
+    if bad:
+        return [f'{label}: {len(bad)} marks wrong, e.g. {bad[:2]}']
+    if not any(m['opacity'] for m in marks):
+        return [f'{label}: no mark dimmed']
+    return []
+
+
+def dr1(browser):
+    run = Run(browser, SINGLE)
+    try:
+        bars = run.js(BARS_JS)
+        held = [b['key'] for b in bars if b['label'] in ('Markets', 'Price', 'Promos')]
+        fails = [] if len(held) == 3 else [f'expected 3 keyed bars, found {len(held)}']
+        run.restore(held)
+        fails += dims_exactly(run.js(BARS_JS), set(held), 'after restore callback')
+        run.update()
+        fails += dims_exactly(run.js(BARS_JS), set(held), 'after an update with no click')
+        dimmed = sorted(b['label'] for b in run.js(BARS_JS) if b['opacity'])
+        return fails, f'dimmed after update: {dimmed}'
+    finally:
+        run.close()
+
+
+def dr2(browser):
+    run = Run(browser, SM)
+    try:
+        marks = run.js(SM_MARKS_JS)
+        held = sorted({m['key'] for m in marks if m['key'] and m['step'] in ('Markets', 'Price') and m['panel'] is not None})
+        fails = [] if len(held) == 4 else [f'expected 4 held step ids (2 steps x 2 panels), found {len(held)}']
+        run.restore(held)
+        fails += dims_exactly(run.js(SM_MARKS_JS), set(held), 'after restore callback')
+        run.update()
+        after = run.js(SM_MARKS_JS)
+        fails += dims_exactly(after, set(held), 'after an update with no click')
+        n = sum(1 for m in after if m['opacity'])
+        return fails, f'{n} of {len(after)} marks dimmed, {sum(1 for m in after if m["key"] in held)} held'
+    finally:
+        run.close()
+
+
+def dr3(browser):
+    fails = []
+    run = Run(browser, SINGLE)
+    try:
+        texts = run.js(TEXTS_JS, '.wf-chart, svg')
+        aria = [b['aria'] for b in run.js(BARS_JS)]
+        tip = run.js('() => VW.instances.host.visual.valueText(0.0598)')
+        for t in texts + aria + [tip]:
+            if t and '++' in t:
+                fails.append(f'single chart double sign: {t!r}')
+        if '+6.0%' not in texts:
+            fails.append(f'single chart Markets label "+6.0%" missing: {sorted(set(texts))[:14]}')
+    finally:
+        run.close()
+    run = Run(browser, SM)
+    try:
+        text = run.js(SM_TEXT_JS)
+        marks = run.js(SM_MARKS_JS)
+        if '++' in text:
+            fails.append(f'small multiples panel text has "++": {text[:160]!r}')
+        for m in marks:
+            for t in (m['tip'], m['aria'] or ''):
+                if '++' in t:
+                    fails.append(f'small multiples tooltip/aria double sign: {t[:120]!r}')
+                    break
+        price = [m['tip'] for m in marks if m['panel'] and m['step'] == 'Price' and 'South' in (m['tip'] or '')]
+        if not price or '+3.2%' not in price[0]:
+            fails.append(f'small multiples South Price tooltip lacks "+3.2%": {price[:1]}')
+        return fails[:6], f'SM South Price tooltip: {price[0] if price else None}'
+    finally:
+        run.close()
+
+
+def dr4(browser):
+    fails = []
+    run = Run(browser, SINGLE)
+    try:
+        texts = run.js(TEXTS_JS, '.wf-chart, svg')
+        want = ['+13.0%', '-2.8%', '+6.0%', '+3.2%', '-1.8%', '+17.6%']
+        miss = [w for w in want if w not in texts]
+        if miss:
+            fails.append(f'single chart labels missing {miss}; drew {sorted(set(texts))[:16]}')
+        tips = [run.js('v => VW.instances.host.visual.valueText(v)', v) for v in (0.0322, -0.0276, 0.176)]
+        if tips != ['+3.2%', '-2.8%', '+17.6%']:
+            fails.append(f'single chart tooltips {tips}, want ["+3.2%", "-2.8%", "+17.6%"]')
+        aria = {b['label']: b['aria'] for b in run.js(BARS_JS)}
+        if aria.get('Price') != 'Price: +3.2%':
+            fails.append(f'single chart Price accessible name {aria.get("Price")!r}, want "Price: +3.2%"')
+        line = f'single Price label/tooltip: {"+3.2%" if "+3.2%" in texts else "?"} / {tips[0]}'
+    finally:
+        run.close()
+    run = Run(browser, SM)
+    try:
+        text = run.js(SM_TEXT_JS)
+        for w in ('+3.2%', '+13.0%'):
+            if w not in text:
+                fails.append(f'small multiples text lacks {w!r}: {text[:200]!r}')
+    finally:
+        run.close()
+    saved = dict(SINGLE, objects={'labelSettings': {'decimalPlaces': 0}})
+    run = Run(browser, saved)
+    try:
+        texts = run.js(TEXTS_JS, '.wf-chart, svg')
+        if '+3%' not in texts or '+3.2%' in texts:
+            fails.append(f'saved Decimal Places 0 must print "+3%": drew {sorted(set(texts))[:16]}')
+    finally:
+        run.close()
+    return fails, line
+
+
+def dr5(browser):
+    run = Run(browser, SINGLE)
+    try:
+        fails = []
+        if any(b['opacity'] for b in run.js(BARS_JS)):
+            fails.append('a bar carries an opacity with nothing selected')
+        run.js("""() => { const bars = Array.from(document.querySelectorAll('.wf-bar'));
+          const at = l => bars.find(b => b.__data__ && b.__data__.label === l);
+          at('Markets').dispatchEvent(new MouseEvent('click', {bubbles: true}));
+          return new Promise(r => setTimeout(() => { at('Price').dispatchEvent(new MouseEvent('click', {bubbles: true, ctrlKey: true})); r(); }, 30)); }""")
+        run.js('VW.settle()')
+        bars = run.js(BARS_JS)
+        held = {b['key'] for b in bars if b['label'] in ('Markets', 'Price')}
+        fails += dims_exactly(bars, held, 'click then Ctrl+click')
+        return fails, f'dimmed: {sorted(b["label"] for b in bars if b["opacity"])}'
+    finally:
+        run.close()
+
+
+GROUPS = [('DR1', dr1), ('DR2', dr2), ('DR5', dr5)]
+
+V, MR = 'src/visual.ts', 'src/multiplesRenderers.ts'
+# Each mutant plants one plausible defect; at least one named group must FAIL on it (`--mutants`).
+MUTANTS = [
+    ('VM1', V, 'a selected id matched by its getKey() text, not by identity (the Desktop restore fault)',
+     'selected.some(s => !!s && id.equals(s))', 'selected.some(s => !!s && id.getKey() === s.getKey())', ['DR1', 'DR2']),
+    ('VM2', V, 'an update no longer re-applies the selection (restore dims until the next update only)',
+     '        this.prepareBarInteractions();\n        this.syncSelection();\n', '        this.prepareBarInteractions();\n', ['DR1']),
+]
+
+
+def run_mutants(only):
+    import os
+    import subprocess
+    repo = Path(__file__).resolve().parent.parent
+    out = Path(os.environ.get('VW_OUT', '/tmp/vw-multiples-harness')) / 'desktop-round3-mutant'
+    env = dict(os.environ, VW_OUT=str(out))
+    caught = 0
+    chosen = [m for m in MUTANTS if not only or m[0] in only]
+    for mid, rel, what, anchor, repl, groups in chosen:
+        path = repo / rel
+        original = path.read_text()
+        if original.count(anchor) != 1:
+            print(f'{mid} HARNESS ERROR anchor occurs {original.count(anchor)} times')
+            continue
+        try:
+            path.write_text(original.replace(anchor, repl))
+            if subprocess.run(['node', str(repo / 'tests' / 'build.cjs')], env=env, capture_output=True).returncode:
+                print(f'{mid} HARNESS ERROR build failed')
+                continue
+        finally:
+            path.write_text(original)
+        res = subprocess.run([sys.executable, str(Path(__file__).resolve()), ','.join(groups)], env=env, capture_output=True, text=True)
+        failed = [ln.split()[0] for ln in res.stdout.splitlines() if ' FAIL' in ln]
+        if failed:
+            caught += 1
+            print(f'{mid} CAUGHT by {failed} ({what})')
+        else:
+            print(f'{mid} SURVIVED ({what}): {res.stdout.strip().splitlines()[-1:]} {res.stderr[-200:]}')
+    print(f'DESKTOP_ROUND3_MUTANTS: {caught}/{len(chosen)} caught')
+    sys.exit(0 if caught == len(chosen) else 1)
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == '--mutants':
+        run_mutants(set(sys.argv[2].split(',')) if len(sys.argv) > 2 else None)
+    only = set(sys.argv[1].split(',')) if len(sys.argv) > 1 else None
+    passed = total = 0
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=render.CHROME, args=['--disable-gpu'])
+        try:
+            for gid, fn in GROUPS:
+                if only and gid not in only:
+                    continue
+                total += 1
+                try:
+                    fails, note = fn(browser)
+                except Exception as error:  # a harness exception is a failure, never a pass
+                    fails, note = [f'exception: {error}'], ''
+                if fails:
+                    print(f'{gid} FAIL: ' + ' ; '.join(fails))
+                else:
+                    passed += 1
+                    print(f'{gid} PASS ({note})')
+        finally:
+            browser.close()
+    print(f'DESKTOP_ROUND3: {passed}/{total} groups pass')
+    sys.exit(0 if passed == total else 1)
+
+
+if __name__ == '__main__':
+    main()
