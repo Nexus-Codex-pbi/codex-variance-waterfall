@@ -673,15 +673,37 @@ export class Visual implements IVisual {
 
     private fitValueLabels(
         groups: d3Selection.Selection<SVGGElement, WaterfallBar, SVGGElement, unknown>,
-        maxWidth: number, maxHeight: number
+        maxWidth: number, maxHeight: number,
+        places = 0, relabel?: (d: WaterfallBar, places: number) => string
     ): void {
         groups.select<SVGTextElement>(".bar-label").each((d, index, nodes) => {
-            const node = nodes[index], box = node.getBBox();
+            const node = nodes[index];
             const size = parseFloat(node.getAttribute("font-size") || "11");
-            const fitted = size * Math.min(1, maxWidth / Math.max(1, box.width), maxHeight / Math.max(1, box.height));
+            const fit = (): number => {
+                const box = node.getBBox();
+                return size * Math.min(1, maxWidth / Math.max(1, box.width), maxHeight / Math.max(1, box.height));
+            };
+            let fitted = fit();
+            // desk4 (certified bug): a step label too wide to draw at the format's decimals steps down a decimal at a
+            // time (to 0) before it is dropped; its tooltip and accessible name keep the format's decimals. A label that
+            // fits at none keeps its text and is hidden, as before.
+            if (fitted < 6 && relabel && places > 0 && d.type !== "total") {
+                const full = node.textContent;
+                for (let p = places - 1; p >= 0 && fitted < 6; p--) {
+                    node.textContent = relabel(d, p);
+                    fitted = fit();
+                }
+                if (fitted < 6) node.textContent = full;
+            }
             if (fitted < 6) node.style.display = "none";
             else node.setAttribute("font-size", `${fitted}px`);
         });
+    }
+
+    /** The places a value label may step down from (desk4): the format's own decimals when Decimal Places was never
+     *  saved, else none (a saved Decimal Places is the author's choice and a label that cannot show it is dropped). */
+    private stepDownPlaces(decimalPlaces: number): number {
+        return this.savedDecimalPlaces === null ? decimalPlaces : 0;
     }
 
     private renderCompact(width: number, height: number): void {
@@ -1599,7 +1621,8 @@ export class Visual implements IVisual {
                     return pos === "inside" ? hcBg : hcFg;
                 });
             }
-            this.fitValueLabels(barGroup, Math.max(0, xScale.step() - 6), Number.POSITIVE_INFINITY);
+            this.fitValueLabels(barGroup, Math.max(0, xScale.step() - 6), Number.POSITIVE_INFINITY,
+                this.stepDownPlaces(decimalPlaces), (d, places) => this.barLabel(d, displayUnits, places));
             this.addLabelBackings(barGroup,
                 d => this.resolvePosition(valuePosition, Math.abs(yScale(d.cumStart) - yScale(d.cumEnd)), fontSize) === "inside",
                 d => this.resolveBarColor(d, positiveColor, negativeColor, totalColor));
@@ -1889,7 +1912,8 @@ export class Visual implements IVisual {
                     return pos === "inside" ? hcBg : hcFg;
                 });
             }
-            this.fitValueLabels(barGroup, Number.POSITIVE_INFINITY, Math.max(0, yScale.step() - 2));
+            this.fitValueLabels(barGroup, Number.POSITIVE_INFINITY, Math.max(0, yScale.step() - 2),
+                this.stepDownPlaces(decimalPlaces), (d, places) => this.barLabel(d, displayUnits, places));
             this.addLabelBackings(barGroup,
                 d => labelPosition(d) === "inside",
                 d => this.resolveBarColor(d, positiveColor, negativeColor, totalColor));
@@ -2419,6 +2443,8 @@ export class Visual implements IVisual {
         };
         const model = buildMultiples(input, settings);
         this.smModel = model;
+        // The units the grid's in-panel text prints in (None when Auto had to give up abbreviating, below).
+        let gridUnits = displayUnits;
         // Auto display units abbreviate per value: 1,200 and 1,297 both print "1K", which would state a
         // panel's opening and closing as equal while its change reads +97. Panel headers must not do
         // that, so under Auto the precision rises (up to 2 places) until every panel's endpoints read
@@ -2433,10 +2459,17 @@ export class Visual implements IVisual {
             let places = decimalPlaces;
             while (lies(withPlaces(places)) && places < Math.min(6, decimalPlaces + 2)) places++;
             const raised = withPlaces(places);
-            if (lies(raised)) this.smFormatAt = (v: number, compact: boolean) => this.smFmt(v, "none", decimalPlaces, compact);
+            if (lies(raised)) { this.smFormatAt = (v: number, compact: boolean) => this.smFmt(v, "none", decimalPlaces, compact); gridUnits = "none"; }
             else if (places !== decimalPlaces) this.smFormatAt = raised;
         }
         const format = this.smFormat;
+        // desk4 (certified bug, owner shot 400x250 on 1a38abb): a step label that does not fit at the format's decimals
+        // steps down a decimal at a time to 0 before it is dropped (the renderer picks one precision per grid). Only for
+        // the format's own places: a saved Decimal Places is the author's choice and is never stepped down.
+        const stepFormats = this.savedDecimalPlaces === null
+            ? Array.from({ length: decimalPlaces }, (_, k) => decimalPlaces - 1 - k)
+                .map(places => (v: number) => this.smFmt(v, gridUnits, places, true))
+            : [];
 
         const edit = this.isEditMode(options);
         const notices: string[] = [];
@@ -2551,7 +2584,7 @@ export class Visual implements IVisual {
         const pad = this.lastPadding;
         renderMultiples({
             root, width: Math.max(0, width - pad.left - pad.right), height: Math.max(0, height - pad.top - pad.bottom), model, settings, barWidthRatio: clamp(wf.barWidth.value, 0.1, 1.0),
-            palette, fonts, format, notices, hintNotices, keyLines, text, partialTotals: this.hostTruncated,
+            palette, fonts, format, stepFormats, notices, hintNotices, keyLines, text, partialTotals: this.hostTruncated,
             showConnectors: wf.connectorLine.value, showEndTotal: wf.showEndTotal.value, quantised: wf.quantisedMode.value,
             endLabel: input.endLabel,
             exact: (v: number, signed: boolean) => this.smTipNumber(v, signed),

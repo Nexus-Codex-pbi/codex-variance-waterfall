@@ -10,6 +10,10 @@
   DR4  the format's decimals are kept when Decimal Places was never saved: 3.22% prints "+3.2%" (was "+3%"), single
        chart and Small multiples, labels and tooltips. A saved Decimal Places still wins (0 -> "+3%").
   DR5  control: a click selection still dims (Ctrl adds), and with nothing selected no bar carries an opacity.
+  DR6  desk4 (owner shot 400x250 on 1a38abb): a value label that does not fit at the format's decimals steps down to
+       fewer decimals (to 0) before it is dropped. Small multiples 400x250 draws every label f8ca89e drew, one sign
+       each, while the tooltip and accessible name keep "+3.2%"; the single chart (12 steps, 300x180) draws the
+       labels it hid; a saved Decimal Places is never stepped down.
 
 Every expected string is a literal here. Needs `node tests/build.cjs` first ($VW_OUT/bundle/visual.js).
 Prints one line per group and "DESKTOP_ROUND3: N/M groups pass"; exit 1 on a failed check.
@@ -46,10 +50,10 @@ SM_TEXT_JS = "() => { const r = document.querySelector('.wf-sm'); return r ? r.t
 
 
 class Run:
-    def __init__(self, browser, fixture, extra=None):
-        self.ctx, self.page, self.errors = render.make_page(browser, *SIZE, render.OUT_ROOT / 'bundle' / 'visual.js')
+    def __init__(self, browser, fixture, extra=None, size=SIZE):
+        self.ctx, self.page, self.errors = render.make_page(browser, *size, render.OUT_ROOT / 'bundle' / 'visual.js')
         fx = dict(fixture)
-        self.config = render.mount_config(fx, 'light', *SIZE, None, dict({'trackSelection': True}, **(extra or {})))
+        self.config = render.mount_config(fx, 'light', *size, None, dict({'trackSelection': True}, **(extra or {})))
         self.page.evaluate('c => VW.mountVisual(c)', self.config)
         self.page.evaluate('VW.settle()')
 
@@ -200,7 +204,52 @@ def dr5(browser):
         run.close()
 
 
-GROUPS = [('DR1', dr1), ('DR2', dr2), ('DR3', dr3), ('DR4', dr4), ('DR5', dr5)]
+VISIBLE_LABELS_JS = """() => Array.from(document.querySelectorAll('.wf-sm-value, .bar-label'))
+  .filter(t => t.style.display !== 'none').map(t => t.textContent)"""
+# What f8ca89e drew at 400x250 for SM (vw_sm_light_400x250_before.png, with its "++" read as one sign).
+DR6_SM_WANT = ['+13%', '-3%', '+6%', '+3%', '-2%', '+18%', '+10%', '-1%', '+3%', '+2%', '-1%', '+12%']
+SINGLE12 = {'rows': [{'category': f'{c}{i}', 'start': 0.13, 'variance': v} for i in range(3) for c, v in STEPS],
+            'objects': {}, 'formats': {'variance': PCT, 'start': PCT}}
+
+
+def dr6(browser):
+    fails = []
+    run = Run(browser, SM, size=(400, 250))
+    try:
+        drawn = run.js(VISIBLE_LABELS_JS)
+        if drawn != DR6_SM_WANT:
+            fails.append(f'SM 400x250 labels {drawn}, want {DR6_SM_WANT}')
+        marks = run.js(SM_MARKS_JS)
+        price = [m for m in marks if m['panel'] and m['step'] == 'Price' and 'South' in (m['tip'] or '')]
+        if not price or 'Price=+3.2%' not in price[0]['tip'] or '+3.2%' not in (price[0]['aria'] or ''):
+            fails.append(f'SM South Price tooltip/aria must keep "+3.2%": {[(m["tip"], m["aria"]) for m in price[:1]]}')
+        line = f'SM 400x250: {" ".join(drawn)}; South Price tip {price[0]["tip"] if price else None!r}'
+    finally:
+        run.close()
+    run = Run(browser, SINGLE12, size=(300, 180))
+    try:
+        drawn = run.js(VISIBLE_LABELS_JS)
+        if '-2%' not in drawn or any('++' in t for t in drawn):
+            fails.append(f'single 12 steps 300x180: the stepped label "-2%" is not drawn: {drawn}')
+        tip = run.js('() => VW.instances.host.visual.valueText(-0.0184)')
+        if tip != '-1.8%':
+            fails.append(f'single tooltip {tip!r}, want "-1.8%"')
+        line += f'; single 300x180: {drawn}'
+    finally:
+        run.close()
+    for name, fx, size in (('single', SINGLE12, (300, 180)), ('SM', SM, (400, 250))):
+        saved = dict(fx, objects=dict(fx['objects'], labelSettings={'decimalPlaces': 1}))
+        run = Run(browser, saved, size=size)
+        try:
+            drawn = run.js(VISIBLE_LABELS_JS)
+            if any('.' not in t for t in drawn):
+                fails.append(f'{name}: a saved Decimal Places 1 must never step down: drew {drawn}')
+        finally:
+            run.close()
+    return fails, line
+
+
+GROUPS = [('DR1', dr1), ('DR2', dr2), ('DR3', dr3), ('DR4', dr4), ('DR5', dr5), ('DR6', dr6)]
 
 V, MR = 'src/visual.ts', 'src/multiplesRenderers.ts'
 # Each mutant plants one plausible defect; at least one named group must FAIL on it (`--mutants`).
@@ -220,6 +269,14 @@ MUTANTS = [
     ('VM7', V, 'Small multiples ignores the format\'s places',
      '        const decimalPlaces = this.placesInForce();\n        this.currentDisplayUnits = displayUnits;',
      '        const decimalPlaces = this.axisPlaces();\n        this.currentDisplayUnits = displayUnits;', ['DR4']),
+    ('VM8', MR, 'Small multiples value labels never step down (dropped at the format\'s decimals, the 1a38abb defect)',
+     'const steps = style === "baselineBars" ? [] : ctx.stepFormats || [];', 'const steps: Array<(v: number) => string> = [];', ['DR6']),
+    ('VM9', V, 'the single chart never steps a label down',
+     '        return this.savedDecimalPlaces === null ? decimalPlaces : 0;', '        return 0;', ['DR6']),
+    ('VM10', MR, 'a total keeps the format\'s decimals when the grid stepped down (so it is dropped)',
+     '    const fmt = ctx.stepFormat || ctx.format;', '    const fmt = ctx.format;', ['DR6']),
+    ('VM12', V, 'the step-down ignores a saved Decimal Places',
+     '        const stepFormats = this.savedDecimalPlaces === null\n', '        const stepFormats = true\n', ['DR6']),
 ]
 
 

@@ -78,6 +78,13 @@ export interface SmRenderContext {
     palette: SmPalette;
     fonts: SmFonts;
     format: (v: number) => string;
+    /** In-plot value-label formats at fewer decimals than `format`, most precise first, down to 0 places (desk4,
+     *  certified bug: a step label that does not fit at the format's decimals steps down before it is dropped; the
+     *  header, tooltip and accessible name keep the format's decimals). Empty or absent: labels only use `format`. */
+    stepFormats?: Array<(v: number) => string>;
+    /** Internal (layoutOnce): the value-label format the grid chose, one for every in-plot value label of the grid
+     *  (steps and totals alike, so a grid never mixes "+6%" with "+13.0%"). Absent: `format`. */
+    stepFormat?: (v: number) => string;
     /** Accessible-text number: the configured format unless it prints a nonzero value as zero (then the
      *  real value), the same rule as the tooltip. */
     exact: (v: number, signed: boolean) => string;
@@ -318,11 +325,14 @@ function signed(format: (v: number) => string, v: number): string {
 }
 
 /** A total's value label in the header's own format (ctx.format, the form the panel's endpoint sub-line uses)
- *  when it fits maxW, else null: the label is dropped, never shortened to a coarser number ("2K" under a header
+ *  when it fits maxW, else null: the label is dropped, never abbreviated to a coarser unit ("2K" under a header
  *  reading "1.5K" for 1,547). The header and the tooltip keep the value. A suffix (" (partial)") gives way
- *  first: the number without it, since the header's marker and the panel note already say so. */
+ *  first: the number without it, since the header's marker and the panel note already say so. desk4: when the grid
+ *  stepped its value labels down a decimal (ctx.stepFormat, chosen by layoutOnce only when that draws labels the
+ *  format's decimals could not), a total's label takes the same precision as the steps beside it. */
 function fitValue(ctx: SmRenderContext, v: number, isSigned: boolean, suffix: string, maxW: number, size: number, weight: string): string | null {
-    const number = isSigned ? signed(ctx.format, v) : ctx.format(v);
+    const fmt = ctx.stepFormat || ctx.format;
+    const number = isSigned ? signed(fmt, v) : fmt(v);
     for (const text of suffix ? [number + suffix, number] : [number]) {
         if (measureText(text, size, ctx.fonts.family, weight) <= maxW) return text;
     }
@@ -902,11 +912,28 @@ function layoutOnce(ctx: SmRenderContext): Once {
     const sharedGrid = gridValues(model.sharedDomain);
     // One label mode for the whole grid (fix round 7 E4): the most detailed that every drawn panel shows whole.
     const domainOf = (pm: PanelModel): [number, number] => independent(pm) ? pm.domain : model.sharedDomain;
-    const labelMode: LabelMode = style === "horizontalRanked"
-        ? labelModeFor(panels.filter(drawable), pm => horizontalLabelsFit(ctx, pm, bridgeOf(pm), grid.panelWidth, rowH, sharedNames ? 0 : Math.ceil(cLabelW), totalLabelW, totalCap, domainOf(pm)))
+    const modeAt = (c: SmRenderContext): LabelMode => style === "horizontalRanked"
+        ? labelModeFor(panels.filter(drawable), pm => horizontalLabelsFit(c, pm, bridgeOf(pm), grid.panelWidth, rowH, sharedNames ? 0 : Math.ceil(cLabelW), totalLabelW, totalCap, domainOf(pm)))
         : style === "baselineBars"
-            ? { drivers: false, totals: panels.filter(drawable).every(pm => baselineLabelFits(ctx, pm, grid.panelWidth, grid.plotHeight, domainOf(pm), maxItems, ownClosing(pm))) }
-            : labelModeFor(panels.filter(drawable), (pm, on) => verticalLabels(ctx, pm, bridgeOf(pm), grid.panelWidth, grid.plotHeight, domainOf(pm), maxItems, on));
+            ? { drivers: false, totals: panels.filter(drawable).every(pm => baselineLabelFits(c, pm, grid.panelWidth, grid.plotHeight, domainOf(pm), maxItems, ownClosing(pm))) }
+            : labelModeFor(panels.filter(drawable), (pm, on) => verticalLabels(c, pm, bridgeOf(pm), grid.panelWidth, grid.plotHeight, domainOf(pm), maxItems, on));
+    let labelMode = modeAt(ctx);
+    // desk4 (certified bug, owner shot 400x250 on 1a38abb: "+0.0%" drew only the totals where 0 places drew every
+    // step): value labels that do not all place at the format's decimals step down a decimal at a time (to 0), one
+    // precision for the whole grid, before any is dropped. The grid takes the most precise step that draws every label
+    // the coarsest step draws; headers, tooltips and accessible names keep the format's decimals.
+    const steps = style === "baselineBars" ? [] : ctx.stepFormats || [];
+    const count = (m: LabelMode) => (m.drivers ? 2 : 0) + (m.totals ? 1 : 0);
+    if (steps.length && !(labelMode.drivers && labelMode.totals)) {
+        const atStep = steps.map(stepFormat => Object.assign({}, ctx, { stepFormat }) as SmRenderContext);
+        const best = count(modeAt(atStep[atStep.length - 1]));
+        if (best > count(labelMode)) {
+            for (const c of atStep) {
+                const m = modeAt(c);
+                if (count(m) === best) { ctx = c; labelMode = m; break; }
+            }
+        }
+    }
 
     // Fix round 8 (A5 follow-up): round 7 returned early here for a measured candidate that could show no label, and
     // A5 then had to redo it as a FULL render to count its headings (real scrollbars, 36 x 30 Vertical bridge, 1 px
@@ -1203,7 +1230,7 @@ function horizontalValueTexts(ctx: SmRenderContext, svg: Svg, pm: PanelModel, it
             const side = driverSide(ctx, b, x, width, rowH, labelW);
             if (!side) return;
             valueText(svg, side === "right" ? Math.max(x0, x1) + 4 : Math.min(x0, x1) - 4, i * rowH + rowH / 2, side === "right" ? "start" : "end",
-                Math.min(f.axisSize, rowH - 2), null, true).text(signed(format, b.value));
+                Math.min(f.axisSize, rowH - 2), null, true).text(signed(ctx.stepFormat || format, b.value));
         }
     });
 }
@@ -1453,7 +1480,7 @@ function verticalLabels(ctx: SmRenderContext, pm: PanelModel, items: BridgeStep[
     const PARTIAL = ctx.text.partialMark;
     const suffix = (b: BridgeStep) => b.kind === "end" && panelPartial(pm, ctx.partialTotals) ? PARTIAL : "";
     const isTotal = (b: BridgeStep) => b.kind === "start" || b.kind === "end";
-    const driverTexts = items.map(b => isTotal(b) || b.kind === "gap" ? null : signed(format, b.value));
+    const driverTexts = items.map(b => isTotal(b) || b.kind === "gap" ? null : signed(ctx.stepFormat || format, b.value));
     const stepLabelsFit = items.every((b, i) => driverTexts[i] === null || measureText(driverTexts[i] as string, f.valueSize, f.family, f.valueWeight) <= step - 2);
     const geo = items.map(b => {
         const y0 = y(b.cumStart), y1 = y(b.cumEnd);
@@ -1472,7 +1499,7 @@ function verticalLabels(ctx: SmRenderContext, pm: PanelModel, items: BridgeStep[
         if (isTotal(b)) {
             text = totals.get(b) ?? null;
             if (!text && !driversOn) {
-                const full = format(b.value) + suffix(b);
+                const full = (ctx.stepFormat || format)(b.value) + suffix(b);
                 const w = measureText(full, f.valueSize, f.family, b.kind === "end" ? "700" : f.valueWeight);
                 if (w <= step + Math.min(step, 12)) {
                     const n = i === 0 ? 1 : i === items.length - 1 ? i - 1 : -1;
@@ -1593,7 +1620,7 @@ function horizontalLabelsFit(ctx: SmRenderContext, pm: PanelModel, items: Bridge
 /** Style C driver value side: right of the bar, else left of it, else none (dropped). */
 function driverSide(ctx: SmRenderContext, b: BridgeStep, x: (v: number) => number, width: number, rowH: number, labelW: number): "right" | "left" | null {
     const f = ctx.fonts;
-    const lw = measureText(signed(ctx.format, b.value), Math.min(f.axisSize, rowH - 2), f.family);
+    const lw = measureText(signed(ctx.stepFormat || ctx.format, b.value), Math.min(f.axisSize, rowH - 2), f.family);
     const hi = Math.max(x(b.cumStart), x(b.cumEnd)), lo = Math.min(x(b.cumStart), x(b.cumEnd));
     return hi + 4 + lw <= width ? "right" : lo - 4 - lw >= labelW ? "left" : null;
 }
@@ -1665,7 +1692,7 @@ function drawHorizontal(ctx: SmRenderContext, section: Div, pm: PanelModel, item
             // Signed step value beside the bar (right of it, else left of it): carries the direction in words,
             // which high contrast's single ink cannot carry in colour. The grid's mode has it on only when every
             // panel's driver values place.
-            const label = signed(format, b.value);
+            const label = signed(ctx.stepFormat || format, b.value);
             const size = Math.min(f.axisSize, rowH - 2);
             const hi = Math.max(x0, x1), lo = Math.min(x0, x1);
             const side = driverSide(ctx, b, x, width, rowH, labelW);

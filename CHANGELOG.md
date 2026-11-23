@@ -10,3 +10,4 @@
 - Bookmarks: restoring a bookmark with selected steps dims the other bars again, in the single chart and in small multiples (nothing dimmed before).
 - Small multiples: a format that prints its own sign (`+0.0%;-0.0%`) reads one sign on a rise in panel deltas, step labels, tooltips and screen-reader text ("+3.2%", was "++3%").
 - Value labels, tooltips and screen-reader text keep the measure format's decimals when Decimal Places is not set (`+0.0%;-0.0%`: 3.22% reads "+3.2%", was "+3%"), in the single chart and small multiples; a set Decimal Places still wins, and single-chart value-axis ticks are unchanged.
+- A value label that does not fit at the measure format's decimals steps down to fewer decimals (to 0) before it is dropped, in small multiples (one precision per grid) and the single chart; tooltips and screen-reader text keep the format's decimals (small multiples at 400x250: "+6%" on every step, was no step labels; tooltip "+3.2%").
