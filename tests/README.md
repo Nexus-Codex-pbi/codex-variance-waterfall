@@ -347,6 +347,18 @@ Pre-cert round (2026-11-23, abf05f1, test-only; the owner was Desktop-retesting 
   64) falls under its 32 px plot floor and draws the "Resize" state, as the vertical chart already did; the case now
   asserts that state (last drew with its notice at 1646f72).
 
+Desk round 4 (2026-11-24, on 1a38abb). Coordinator rulings on the 1a38abb round, recorded:
+
+- Y7 re-expected to the format's decimals (Decimal Places not saved: `0.00%` labels read "-0.45%", "+0.08%",
+  "+1.25%"; were "0%", "+1%").
+- `format-decimals` registered (`registered_deltas.py`): legacy_raw `pin-literal` and `pin-negzero` print the format's
+  decimals where main printed 0 ("$1,200" -> "$1,200.00"; -0.004 in `$#,0.00;($#,0.00)` reads "($0.00)", the shared
+  formatter's output, not a VW decision).
+- label-precision renders 70 -> 75: accepted.
+- DR6 (`desktop_round3.py`): a value label that does not fit at the format's decimals steps down to 0 before it is
+  dropped (Small multiples: one precision per grid, totals with the steps; single chart: per label). DR7: a Small
+  multiples tooltip is never coarser than the single chart's (W6). Mutants VM8-VM12.
+
 ## Owner decisions (open; behaviour unchanged until ruled)
 
 Measured findings that are a design call, not a defect. Nothing here changes until the owner rules.

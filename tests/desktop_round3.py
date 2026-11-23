@@ -14,6 +14,8 @@
        fewer decimals (to 0) before it is dropped. Small multiples 400x250 draws every label f8ca89e drew, one sign
        each, while the tooltip and accessible name keep "+3.2%"; the single chart (12 steps, 300x180) draws the
        labels it hid; a saved Decimal Places is never stepped down.
+  DR7  desk4 W6: a Small multiples tooltip is never coarser than the single chart's tooltip for the same value
+       (South closing 1,575 under Auto units: "Actual=1.57K", was "1.6K").
 
 Every expected string is a literal here. Needs `node tests/build.cjs` first ($VW_OUT/bundle/visual.js).
 Prints one line per group and "DESKTOP_ROUND3: N/M groups pass"; exit 1 on a failed check.
@@ -249,7 +251,28 @@ def dr6(browser):
     return fails, line
 
 
-GROUPS = [('DR1', dr1), ('DR2', dr2), ('DR3', dr3), ('DR4', dr4), ('DR5', dr5), ('DR6', dr6)]
+W6_ROWS = [{'category': c, 'panel': p, 'start': s, 'variance': v} for c, p, s, v in (
+    ('Price', 'North', 1200, 1000), ('Volume', 'North', 1200, -903), ('Mix', 'North', 1200, 0.5),
+    ('Price', 'South', 950, 1000), ('Volume', 'South', 950, -400), ('Mix', 'South', 950, 25))]
+
+
+def dr7(browser):
+    fails = []
+    run = Run(browser, {'rows': W6_ROWS, 'objects': {'smallMultiples': {'enabled': True}}})
+    try:
+        marks = run.js(SM_MARKS_JS)
+        end = [m['tip'] for m in marks if (m['panel'] or '').endswith('South') and m['step'] == 'Actual']
+        single = run.js('() => VW.instances.host.visual.valueText(1575)')
+        if single != '1.57K':
+            fails.append(f'single chart tooltip for 1,575 {single!r}, want "1.57K"')
+        if not end or 'Actual=1.57K' not in end[0]:
+            fails.append(f'SM South Actual tooltip {end[:1]}, want "Actual=1.57K"')
+        return fails, f'SM South Actual tip {end[0] if end else None!r}'
+    finally:
+        run.close()
+
+
+GROUPS = [('DR1', dr1), ('DR2', dr2), ('DR3', dr3), ('DR4', dr4), ('DR5', dr5), ('DR6', dr6), ('DR7', dr7)]
 
 V, MR = 'src/visual.ts', 'src/multiplesRenderers.ts'
 # Each mutant plants one plausible defect; at least one named group must FAIL on it (`--mutants`).
@@ -275,6 +298,9 @@ MUTANTS = [
      '        return this.savedDecimalPlaces === null ? decimalPlaces : 0;', '        return 0;', ['DR6']),
     ('VM10', MR, 'a total keeps the format\'s decimals when the grid stepped down (so it is dropped)',
      '    const fmt = ctx.stepFormat || ctx.format;', '    const fmt = ctx.format;', ['DR6']),
+    ('VM11', V, 'a Small multiples tooltip prints the grid\'s raised precision even when coarser than the single chart',
+     'const body = single && digits(single) > digits(grid) && showsNonZero(single, this.smLiterals()) ? single : grid;',
+     'const body = grid;', ['DR7']),
     ('VM12', V, 'the step-down ignores a saved Decimal Places',
      '        const stepFormats = this.savedDecimalPlaces === null\n', '        const stepFormats = true\n', ['DR6']),
 ]

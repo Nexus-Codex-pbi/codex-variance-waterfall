@@ -2658,7 +2658,13 @@ export class Visual implements IVisual {
      *  `asSingle` keeps the grid's precision and strips only the trailing zero decimals the raise added ("1.00K" ->
      *  "1K", "1.02K" stays), never below the configured places. */
     private smTipNumber(v: number, signed: boolean, asSingle = false): string {
-        const body = asSingle ? this.smTipBody(v) : this.smFormatTip(v);
+        const grid = asSingle ? this.smTipBody(v) : this.smFormatTip(v);
+        // desk4 W6 (certified bug, failing since a66902b): never coarser than the single chart's tooltip for the same
+        // value. The single chart keeps 3 significant digits under K/M/B ("Actual=1.57K"); the grid's raised Auto
+        // precision printed "1.6K". When the single chart's reading carries more digits, it is the tooltip's.
+        const single = isFinite(v) ? this.valueText(v) : "";
+        const digits = (t: string) => (t.match(/[0-9]/g) || []).length;
+        const body = single && digits(single) > digits(grid) && showsNonZero(single, this.smLiterals()) ? single : grid;
         const s = Visual.plusSigned(body, signed && v > 0);
         return v !== 0 && !showsNonZero(s, this.smLiterals()) ? Visual.plusSigned(this.smNonZero(v), signed && v > 0) : s;
     }
