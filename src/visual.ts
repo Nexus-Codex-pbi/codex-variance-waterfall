@@ -124,6 +124,23 @@ export class Visual implements IVisual {
     private panelBound = false;
     private currentDisplayUnits: string = "auto";
     private currentDecimalPlaces: number = 0;
+    /** Decimal Places as saved in the report (labelSettings.decimalPlaces), or null when never set. */
+    private savedDecimalPlaces: number | null = null;
+
+    /** Places for value labels, tooltips and accessible names (Desktop report 2026-11-23, certified bug): the saved
+     *  Decimal Places, else the measure format's own, as Power BI's Auto does ("+0.0%;-0.0%" prints 3.22% as "+3.2%",
+     *  was "+3%"; "$#,0.00" keeps 2). Read after modelFormat is set. A format with no fraction reads 0, as before. */
+    private placesInForce(): number {
+        if (this.savedDecimalPlaces !== null) return clamp(this.savedDecimalPlaces, 0, 6);
+        const fraction = /\.([0#]+)/.exec(numericSections(this.modelFormat || "0")[0] || "");
+        return fraction ? clamp((fraction[1].match(/0/g) || []).length, 0, 6) : 0;
+    }
+
+    /** Places for value-axis ticks: the saved Decimal Places, else 0 (tickTexts raises them until ticks differ). The
+     *  axis keeps its certified reading ("$0 · $5K · $10K"); only labels and tooltips follow the format's places. */
+    private axisPlaces(): number {
+        return this.savedDecimalPlaces !== null ? clamp(this.savedDecimalPlaces, 0, 6) : 0;
+    }
     /** The bound measure's own Power BI format string and the host locale —
      *  the measure semantics every label used to throw away (cycle-14 §6). */
     private modelFormat: string | null = null;
@@ -798,6 +815,8 @@ export class Visual implements IVisual {
         this.formattingSettings = this.formattingSettingsService.populateFormattingSettingsModel(
             VisualFormattingSettingsModel, dataView
         );
+        const savedPlaces = dataView?.metadata?.objects?.labelSettings?.decimalPlaces;
+        this.savedDecimalPlaces = typeof savedPlaces === "number" && isFinite(savedPlaces) ? savedPlaces : null;
 
         // Clear previous render
         this.chartGroup.selectAll("*").remove();
@@ -1127,7 +1146,7 @@ export class Visual implements IVisual {
         const valuePosition = String(lbl.valuePosition.value?.value || "auto");
         const fontSize = clamp(lbl.fontSize.value || 11, 6, 30);
         const displayUnits = String(lbl.displayUnits.value?.value || "auto");
-        const decimalPlaces = clamp(lbl.decimalPlaces.value ?? 0, 0, 6);
+        const decimalPlaces = this.placesInForce();
         const customValueColor = lbl.valueFontColor.value.value;
 
         // Axis & gridline settings
@@ -1466,7 +1485,7 @@ export class Visual implements IVisual {
         const allVals = bars.flatMap(b => [b.cumStart, b.cumEnd]);
         const yScale = d3Scale.scaleLinear()
             .domain([d3Array.min(allVals) ?? 0, d3Array.max(allVals) ?? 0]).nice();
-        const tickWidth = Math.max(0, ...this.tickTexts(yScale.ticks(6), displayUnits, decimalPlaces).map(text =>
+        const tickWidth = Math.max(0, ...this.tickTexts(yScale.ticks(6), displayUnits, this.axisPlaces()).map(text =>
             this.textWidth(text, axisLabelFontSize, axisLabelFontFamily, axisLabelWeight)));
         const effectiveMargin = {
             top: Math.max(this.margin.top, showValues ? fontSize + 10 : 12) + titleH,
@@ -1652,7 +1671,7 @@ export class Visual implements IVisual {
             .domain([d3Array.min(allVals) ?? 0, d3Array.max(allVals) ?? 0]).nice();
         const categoryWidth = Math.min(width * 0.3, 2 + Math.max(0, ...bars.map(b =>
             this.textWidth(b.label, axisLabelFontSize, axisLabelFontFamily, axisLabelWeight))));
-        const tickWidth = Math.max(0, ...this.tickTexts(xScale.ticks(6), displayUnits, decimalPlaces).map(text =>
+        const tickWidth = Math.max(0, ...this.tickTexts(xScale.ticks(6), displayUnits, this.axisPlaces()).map(text =>
             this.textWidth(text, axisLabelFontSize, axisLabelFontFamily, axisLabelWeight)));
         // Outside value labels: reserve only the width a label actually pushes
         // past the plot, measured against the scale, not the widest label on
@@ -1720,7 +1739,7 @@ export class Visual implements IVisual {
         }
 
         if (showAxisLabels) {
-            const xTickTexts = this.tickTexts(xTicks, displayUnits, decimalPlaces);
+            const xTickTexts = this.tickTexts(xTicks, displayUnits, this.axisPlaces());
             this.chartGroup.selectAll(".x-tick").data(xTicks).enter()
                 .append("text").classed("x-tick", true)
                 .attr("x", d => xScale(d)).attr("y", plotHeight + 14)
@@ -2100,7 +2119,7 @@ export class Visual implements IVisual {
         axisLabelFontFamily: string, axisLabelWeight: string, axisLabelStyle: string, axisLabelDecoration: string
     ): void {
         const ticks = yScale.ticks(Math.max(1, Math.min(6, Math.floor(plotHeight / (axisLabelFontSize + 8)))));
-        const tickTexts = this.tickTexts(ticks, this.currentDisplayUnits, this.currentDecimalPlaces);
+        const tickTexts = this.tickTexts(ticks, this.currentDisplayUnits, this.axisPlaces());
 
         // Gridlines
         if (showGridlines) {
@@ -2328,7 +2347,7 @@ export class Visual implements IVisual {
             ? this.pageChrome(connectorDefault)
             : this.guardChrome(setConnector, connectorDefault, codex, false);
         const displayUnits = String(lbl.displayUnits.value?.value || "auto");
-        const decimalPlaces = clamp(lbl.decimalPlaces.value ?? 0, 0, 6);
+        const decimalPlaces = this.placesInForce();
         this.currentDisplayUnits = displayUnits;
         this.currentDecimalPlaces = decimalPlaces;
         this.smFormatAt = (v: number, compact: boolean) => this.smFmt(v, displayUnits, decimalPlaces, compact);

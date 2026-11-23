@@ -200,7 +200,7 @@ def dr5(browser):
         run.close()
 
 
-GROUPS = [('DR1', dr1), ('DR2', dr2), ('DR3', dr3), ('DR5', dr5)]
+GROUPS = [('DR1', dr1), ('DR2', dr2), ('DR3', dr3), ('DR4', dr4), ('DR5', dr5)]
 
 V, MR = 'src/visual.ts', 'src/multiplesRenderers.ts'
 # Each mutant plants one plausible defect; at least one named group must FAIL on it (`--mutants`).
@@ -215,6 +215,11 @@ MUTANTS = [
      'showsNonZero(body) && body.charAt(0) !== "+" ? "+"', 'showsNonZero(body) ? "+"', ['DR3']),
     ('VM5', V, 'a single-chart bar label adds "+" in front of a format\'s own sign',
      'd.value > 0 && body.charAt(0) !== "+" ? "+" : "";', 'd.value > 0 ? "+" : "";', ['DR3']),
+    ('VM6', V, 'an unsaved Decimal Places reads 0 again (the format\'s places dropped)',
+     '        return fraction ? clamp((fraction[1].match(/0/g) || []).length, 0, 6) : 0;\n', '        return 0;\n', ['DR4']),
+    ('VM7', V, 'Small multiples ignores the format\'s places',
+     '        const decimalPlaces = this.placesInForce();\n        this.currentDisplayUnits = displayUnits;',
+     '        const decimalPlaces = this.axisPlaces();\n        this.currentDisplayUnits = displayUnits;', ['DR4']),
 ]
 
 
