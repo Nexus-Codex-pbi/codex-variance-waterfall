@@ -3534,7 +3534,8 @@ def b4(browser, g):
 # segment-nulls-h and the control prove the bytes).
 P7_JS = """() => { const n = document.querySelector('.wf-unusable-notice'); const l = document.querySelector('svg.wf-content');
   const root = document.querySelector('#host svg'); const o = root ? root.getBoundingClientRect().left : 0;
-  if (!n) return { notice: null, box: null, text: '', title: null, nodes: document.querySelectorAll('#host svg *').length };
+  if (!n) { const e = document.querySelector('#host .empty-message');
+    return { notice: null, box: null, text: '', title: null, nodes: document.querySelectorAll('#host svg *').length, empty: e ? e.textContent : null }; }
   const r = n.getBoundingClientRect();
   const b = l ? [o + (+l.getAttribute('x')), o + (+l.getAttribute('x')) + (+l.getAttribute('width'))] : null;
   const t = n.querySelector('title');
@@ -3556,6 +3557,16 @@ def p7(browser, g):
                     d = c.js(P7_JS)
                 finally:
                     c.close()
+                if orient == 'horizontal' and size == (300, 200) and label == '64':
+                    # Pre-cert round (2026-11-23): since 24408b3 a bar label under K/M/B carries 3 significant digits
+                    # (CHANGELOG Unreleased: "Under K/M/B a bar label carries at least 3 significant digits ..."), so
+                    # the wider labels leave the 172x72 content box under the horizontal chart's 32 px plot floor and
+                    # it draws the "Resize" state, as the vertical chart already did at this size (skipped above).
+                    # Last passed with a notice at 1646f72. The state is asserted, so a chart that draws here again
+                    # without its notice still fails.
+                    g.check('horizontal 300x200 pad 64: the 172x72 content box draws the Resize state (no chart, so no notice)',
+                            d.get('empty') == 'Resize' and not d['notice'], d)
+                    continue
                 ok = bool(d['notice'] and d['box']) and d['notice'][1] <= d['box'][1] + 0.5 and d['notice'][0] >= d['box'][0] - 0.5
                 g.check(f'{orient} {size[0]}x{size[1]} pad {label}: notice inside the padded box', ok, d)
                 if size == (300, 200):

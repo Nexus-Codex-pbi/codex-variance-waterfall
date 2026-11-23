@@ -106,6 +106,10 @@ FX['pin-negzero'] = {'rows': rows(C6, [1200] * 6, [180, -0.004, 42, -0.001, 66, 
                      'formats': {'variance': '$#,0.00;($#,0.00)', 'start': '$#,0.00;($#,0.00)'},
                      'objects': copy.deepcopy(NOUNITS)}
 FX['pin-general'] = {'rows': rows(C6, [1.5e15] * 6, [2.5e14, -1e14, 4.2e13, -3e13, 6.6e13, -1.2e13]), 'objects': copy.deepcopy(NOUNITS)}
+# Pre-cert round (2026-11-23): currency-compact, a currency format under (Auto) display units.
+FX['pin-currency-compact'] = {'rows': rows(C6, [125000] * 6, [18000.5, -9500.25, 4200, -3000, 6600, -1200]),
+                              'formats': {'variance': '$#,0.00;($#,0.00)', 'start': '$#,0.00;($#,0.00)'},
+                              'objects': {'labelSettings': {'decimalPlaces': 2}}}
 FX['pin-accent-small'] = {'rows': rows(C6, [1200] * 6, STEPS), 'size': (150, 110),
                           'objects': {'cardSignature': {'show': True, 'style': 'glassTube'},
                                       'background': {'backgroundColor': {'solid': {'color': '#ffffff'}}}}}
@@ -249,7 +253,11 @@ def main():
                         used = set()
                         for k in ('html', 'rec'):
                             if k in d:
-                                e = RD.explain(cond, m[k], r[k], fx.get('formats')) if k == 'html' else RD.explain_rec(cond, m[k], r[k], fx.get('formats'))
+                                # Pre-cert round 2026-11-23: an html difference explained by a text delta that moves the
+                                # layout lets the receipts' pointer coordinates follow it (RD.explain_rec layout_moved).
+                                moved = k == 'rec' and 'html' in [x for x in ('html', 'png', 'rec', 'model') if r[x] != m[x]] \
+                                    and 'html' not in d and bool(used & {'label-precision', 'currency-compact'})
+                                e = RD.explain(cond, m[k], r[k], fx.get('formats')) if k == 'html' else RD.explain_rec(cond, m[k], r[k], fx.get('formats'), moved)
                                 if e is not None:
                                     d.remove(k)
                                     used |= set(e[0])

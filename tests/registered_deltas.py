@@ -46,6 +46,24 @@ grid).
         count (half up or half even) gives main's number exactly ("2K" -> "1.76K", "1K" -> "1.2K", "3K" -> "2.5K").
         Those texts are put back to main's before the other masks run; geometry numbers may move only in a render
         where such a text changed (the wider text moves the layout).
+        label-precision/led-fit (pre-cert round 2026-11-23): the wider label narrows the plot, so a bar drawn as LED
+        segments (n = floor((span + 3) / 12)) may hold one segment fewer or more. Proof: once the texts are put back
+        and geometry masked, the renders are equal apart from wf-led rects, the same bars in the same order, and each
+        bar's segment count differs by at most 1 (sort-asc-h narrow: Actual 24 -> 23).
+  currency-compact           (pre-cert round 2026-11-23; owner rulings 2026-11-22, CHANGELOG Unreleased "Currency under
+        display units: ... axis ticks and bar labels drop trailing zeros ("$12.5K")") a currency format saved (a "$",
+        "€", "£", "¥" or "[$" in it, or "Currency") and display units not off. Proof: each changed text has the same
+        characters around its numbers as main's, and every number that differs is the same value with trailing
+        fraction zeros dropped ("$20.00K" -> "$20K", "+$4.20K" -> "+$4.2K"); a unit main printed after a negative
+        section's closing parenthesis is read inside it first (main "($9.50)K", branch "($9.5K)": the shared
+        formatter places one unit inside the section, d77648c). Texts are put back to main's before the other masks;
+        geometry may move only where such a text changed. Exercised by control.sh's model-format (5 renders).
+Known browser classes (KNOWN_BROWSER_CLASSES; not certified-behaviour deltas, so never STALE and not in NAMES): applied
+by tests/control.sh to the branch render only, because tests/baselines were recorded on Chrome 152.0.7977.82.
+  chrome-color-mix-serialisation  Chrome 157 serialises color-mix(in srgb, C P%, transparent) with the complement
+        written out ("transparent 45%)"); Chrome 152 wrote "transparent)". The source string is unchanged since main
+        75cda48 (src/shared/codexThemeSettings.ts, cardSignature.ts). Rewritten back where P + Q = 100 exactly.
+        Seen only in codex-retired-neon (4 renders, not high contrast: no glow there).
 """
 import re
 from decimal import Decimal, ROUND_HALF_UP, ROUND_HALF_EVEN
@@ -59,8 +77,81 @@ NUMBER = re.compile(r'-?\d+(?:\.\d+)?(?:e[-+]?\d+)?')
 ACCENT_STYLE = re.compile(r'(<div class="codex-card-signature codex-card-signature-(?:tl|br)"[^>]*?style=")[^"]*(")')
 
 NAMES = ('auto-follows-report-theme', 'corner-accent-scales', 'scaling-comma', 'literal-text-format', 'grouping-follows-pattern',
-         'negative-rounds-to-zero', 'no-format-general', 'explicit-colour-verbatim', 'label-precision')
+         'negative-rounds-to-zero', 'no-format-general', 'explicit-colour-verbatim', 'label-precision', 'currency-compact')
 DARK_PAGES = {'#07071a'}
+KNOWN_BROWSER_CLASSES = ('chrome-color-mix-serialisation',)
+COLOR_MIX_157 = re.compile(r'(color-mix\(in srgb, (?:rgba?\([^()]*\)|#[0-9a-fA-F]+|[a-z]+) (\d+(?:\.\d+)?)%, transparent) '
+                           r'(\d+(?:\.\d+)?)%\)')
+CURRENCY = re.compile(r'[$€£¥]|\[\$')
+LED = re.compile(r'[ \t]*<rect class="wf-led"[^>]*>(?:</rect>)?\n?')   # raw innerHTML or normalize.js lines
+BAR = re.compile(r'<g aria-label="[^"]*" class="wf-bar"')
+
+
+def chrome_color_mix(html):
+    """chrome-color-mix-serialisation: Chrome 157's "C P%, transparent Q%)" (P + Q = 100) back to Chrome 152's
+    "C P%, transparent)". Returns (html, number of rewrites)."""
+    n = [0]
+
+    def back(m):
+        if Decimal(m.group(2)) + Decimal(m.group(3)) != 100:
+            return m.group(0)
+        n[0] += 1
+        return m.group(1) + ')'
+    return COLOR_MIX_157.sub(back, html), n[0]
+
+
+def _is_currency(f):
+    return bool(f) and (f.strip().lower() == 'currency' or bool(CURRENCY.search(f)))
+
+
+UNIT_AFTER_PAREN = re.compile(r'\)(K|M|bn|B|T)(?![A-Za-z])')
+
+
+def compacts(a, b):
+    """currency-compact: b is a with currency amounts printed without trailing fraction zeros (and a unit main put
+    after a negative section's parenthesis read inside it)."""
+    moved = UNIT_AFTER_PAREN.sub(r'\1)', a)
+    if a == b or NUMBER.sub('N', moved) != NUMBER.sub('N', b):
+        return False
+    a, dropped = moved, moved != a   # the unit read inside the parenthesis is itself the change
+    for p, q in zip(NUMBER.findall(a), NUMBER.findall(b)):
+        if p == q:
+            continue
+        if 'e' in p + q or _decimals(q) >= _decimals(p) or Decimal(p) != Decimal(q):
+            return False
+        dropped = True
+    return dropped
+
+
+def _compact_back(a, b):
+    """b with every text that compacts main's text at the same position put back to main's (currency-compact)."""
+    ta, tb = texts(a), texts(b)
+    if len(ta) != len(tb):
+        return b
+    back, clash = {}, set()
+    for x, y in zip(ta, tb):
+        if compacts(x, y):
+            if back.get(y, x) != x:
+                clash.add(y)
+            back[y] = x
+    for y in clash:
+        back.pop(y, None)
+    if not back:
+        return b
+    return _map_text(b, lambda t: t.replace(t.strip(), back[t.strip()]) if t.strip() in back else t)
+
+
+def _led_fit(a, b):
+    """label-precision/led-fit: equal once wf-led rects are removed (geometry masked), same bars, and each bar's LED
+    count within 1 of main's."""
+    ga, gb = _mask_geometry(a), _mask_geometry(b)
+    if LED.sub('', ga) != LED.sub('', gb):
+        return False
+    pa, pb = BAR.split(a), BAR.split(b)
+    if len(pa) != len(pb) or len(pa) < 2:
+        return False
+    # Each part after a split is one bar's markup up to the next bar (the LED rects sit inside their bar's group).
+    return all(abs(len(LED.findall(x)) - len(LED.findall(y))) <= 1 for x, y in zip(pa[1:], pb[1:])) and ga != gb
 
 
 def _unquoted(f):
@@ -156,6 +247,9 @@ def conditions(objects, formats, theme, viewport):
             cond |= {'saved-colour:' + c for c in saved}
     cond.add('negative-rounds-to-zero')   # any format: the proof itself is the narrow part
     cond.add('label-precision')           # any render: the proof itself is the narrow part
+    units = [(o.get(k) or {}).get('displayUnits') for k in ('labelSettings', 'axisSettings')]
+    if any(_is_currency(f) for f in (formats or {}).values()) and not all(u == 'none' for u in units):
+        cond.add('currency-compact')
     fmts = list((formats or {}).values()) or [None]
     for f in fmts:
         cond |= format_classes(f)
@@ -265,8 +359,10 @@ def _precision_back(a, b):
     return _map_text(b, lambda t: t.replace(t.strip(), back[t.strip()]) if t.strip() in back else t)
 
 
-def explain_rec(cond, a, b, formats=None):
-    """Receipts JSON: the same masks value by value; 'coordinates' may differ only where some text changed."""
+def explain_rec(cond, a, b, formats=None, layout_moved=False):
+    """Receipts JSON: the same masks value by value; 'coordinates' may differ only where some text changed, here or
+    (layout_moved, pre-cert round 2026-11-23) in the render's html under label-precision or currency-compact: the
+    interaction script aims at bar centres, which follow the moved layout although no tooltip text changed."""
     import json
     if a == b:
         return [], 0, None
@@ -293,8 +389,10 @@ def explain_rec(cond, a, b, formats=None):
     text_changed = [(x, y) for p, x, y in pairs if isinstance(x, str)]
     geometry = [(x, y) for p, x, y in pairs if not isinstance(x, str)]
     pointer = ('coordinates', '/pos/x', '/pos/y')
-    if geometry and not (text_changed and all(p.endswith(pointer) for p, x, y in pairs if not isinstance(x, str))):
+    if geometry and not ((text_changed or layout_moved) and all(p.endswith(pointer) for p, x, y in pairs if not isinstance(x, str))):
         return None
+    if not text_changed:
+        return [], 0, None   # pointer coordinates only, following the html's registered text delta
     used, nodes = set(), 0
     for x, y in text_changed:
         e = explain(cond, x, y, formats, text_only=True)
@@ -315,6 +413,8 @@ def explain(cond, a, b, formats=None, text_only=False):
             return ['grouping-follows-pattern'], 1, None
         if 'label-precision' in cond and refines(a, b):
             return ['label-precision'], 0, None
+        if 'currency-compact' in cond and compacts(a, b):
+            return ['currency-compact'], 0, None
         if (_nrz(a) != a or _nrz(b) != b) and _nrz(a) == _nrz(b):
             return ['negative-rounds-to-zero'], 0, None
         if 'no-format-general' in cond and _general_same(a, b):
@@ -334,6 +434,13 @@ def explain(cond, a, b, formats=None, text_only=False):
         b2 = _verbatim(cond, a, b)
         if b2 != b:
             used.append('explicit-colour-verbatim')
+            b = b2
+        if a == b:
+            return used, 0, None
+    if 'currency-compact' in cond:
+        b2 = _compact_back(a, b)
+        if b2 != b:
+            used.append('currency-compact')
             b = b2
         if a == b:
             return used, 0, None
@@ -385,8 +492,20 @@ def explain(cond, a, b, formats=None, text_only=False):
         number_deltas.append('no-format-general')
         fns.append(_general)
     if not fns:
-        # label-precision alone: the texts are main's again; the layout may follow the wider text.
-        return (used, 0, None) if 'label-precision' in used and _mask_geometry(a) == _mask_geometry(b) else None
+        # label-precision / currency-compact alone: the texts are main's again; the layout may follow the text.
+        text_deltas = [u for u in used if u in ('label-precision', 'currency-compact')]
+        if not text_deltas:
+            return None
+        if _mask_geometry(a) == _mask_geometry(b):
+            return used, 0, None
+        if 'label-precision' in text_deltas and _led_fit(a, b):
+            return used + ['label-precision/led-fit'], 0, None
+        # The changed number text moved the layout so a category label truncates differently (as the number deltas'
+        # fit change below; pre-cert round 2026-11-23, legacy_raw pin-currency-compact narrow: "Act..." -> "Actual").
+        trunc = _truncations(a, b, ta, tb)
+        if trunc:
+            return used + [d + '/fit' for d in text_deltas], 0, {'truncation main -> branch': trunc[:8]}
+        return None
 
     def fn(t):   # the masks of every delta that applies, composed in order
         for m in fns:
@@ -398,6 +517,15 @@ def explain(cond, a, b, formats=None, text_only=False):
     # Fit change: the number text became narrower or wider, so the layout moved and a category label now truncates
     # differently (or no longer truncates). Same elements (skeleton with every text replaced), every text pair equal
     # under the mask or one the truncation of the other. Counted apart, with the texts named.
+    trunc = _truncations(a, b, ta, tb, fn)
+    if trunc is None:
+        return None
+    return used + [d + '/fit' for d in number_deltas], nodes, {'truncation main -> branch': trunc[:8]}
+
+
+def _truncations(a, b, ta, tb, fn=lambda t: t):
+    """Fit change: same elements (skeleton with every text replaced, geometry masked) and every text pair equal under
+    fn or one the truncation of the other. The truncated pairs, or None."""
     skel = lambda h: _mask_geometry(_map_text(h, lambda t: 'T' if t.strip() else t))
     if len(ta) != len(tb) or skel(a) != skel(b):
         return None
@@ -412,4 +540,4 @@ def explain(cond, a, b, formats=None, text_only=False):
             trunc.append((x, y))
             continue
         return None
-    return used + [d + '/fit' for d in number_deltas], nodes, {'truncation main -> branch': trunc[:8]}
+    return trunc

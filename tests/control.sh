@@ -59,19 +59,25 @@ if missing:
     sys.exit(2)
 identical, different, findings = 0, [], []
 registered, reg_nodes, fits = {}, 0, []
+browser = {}   # pre-cert round 2026-11-23: RD.KNOWN_BROWSER_CLASSES (baselines recorded on Chrome 152), branch side only
 for n in names:
     a = (base / 'dom' / f'{n}.txt')
     b = (run / 'dom' / f'{n}.txt')
-    dom_same = b.exists() and a.read_bytes() == b.read_bytes()
+    b_text = b.read_text() if b.exists() else None
+    if b_text is not None:
+        b_text, k = RD.chrome_color_mix(b_text)
+        if k:
+            browser['chrome-color-mix-serialisation'] = browser.get('chrome-color-mix-serialisation', 0) + 1
+    dom_same = b_text is not None and a.read_text() == b_text
     ok = dom_same
     if ok and png_control:
         pa, pb = base / 'png' / f'{n}.png', run / 'png' / f'{n}.png'
         ok = pb.exists() and pa.read_bytes() == pb.read_bytes()
-    if not dom_same and b.exists():
+    if not dom_same and b_text is not None:
         fx, theme, vp = n.split('__')
         f = fixtures.get(fx, {})
         cond = RD.conditions(f.get('objects'), f.get('formats'), theme, render.VIEWPORTS[vp])
-        e = RD.explain(cond, a.read_text(), b.read_text(), f.get('formats'))
+        e = RD.explain(cond, a.read_text(), b_text, f.get('formats'))
         if e is not None:
             for u in e[0]:
                 registered[u] = registered.get(u, 0) + 1
@@ -86,6 +92,7 @@ for n in names:
     else: different.append(n)
 print(f'CONTROL {variant}: {identical}/{len(names)} identical up to the registered deltas (png compared: {png_control}; render findings: {len(findings)})')
 print(f'CONTROL {variant} registered deltas (renders): {json.dumps(registered, sort_keys=True)}; grouping text nodes {reg_nodes}')
+print(f'CONTROL {variant} known browser classes (renders, class d): {json.dumps(browser, sort_keys=True)}')
 for k, fdet in fits[:10]: print(f'CONTROL {variant} fit change {k} {fdet}')
 for n in different[:40]: print('  DIFFERS', n)
 for n in findings: print('  FINDING', n)

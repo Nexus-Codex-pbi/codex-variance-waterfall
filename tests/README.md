@@ -329,6 +329,24 @@ Fix round 9:
   defaults follow the mode"); K1 gains one check per site (nothing set: forced Dark and forced Light paint it
   differently) and catches S63 (96/102).
 
+Pre-cert round (2026-11-23, abf05f1, test-only; the owner was Desktop-retesting the dev package):
+
+- `currency-compact` registered (`registered_deltas.py`): a currency format under display units prints in-plot text
+  without trailing zeros ("$20.00K" -> "$20K", "+$4.20K" -> "+$4.2K"; CHANGELOG Unreleased "Currency under display
+  units"), and the unit sits inside a negative section's parentheses ("($9.50)K" -> "($9.5K)"). control.sh
+  `model-format` (5 renders) and the new legacy_raw pin `pin-currency-compact`. A text delta that moves the layout may
+  now also move the receipts' pointer coordinates (`explain_rec(..., layout_moved)`) and change a category label's
+  truncation (`<delta>/fit`).
+- `label-precision/led-fit`: the wider 3-significant-digit labels narrow the plot, so an LED bar may hold one segment
+  fewer (control.sh `sort-asc-h` narrow, light and dark: Actual 24 -> 23 segments).
+- Known browser class (d) `chrome-color-mix-serialisation` (`RD.KNOWN_BROWSER_CLASSES`, applied by control.sh to the
+  branch render only): Chrome 157 writes `color-mix(in srgb, C 45%, transparent 55%)` where Chrome 152 (the
+  baselines) wrote `transparent)`; source unchanged since main. control.sh `codex-retired-neon` (4 renders).
+  Control absent: 204/215 -> 215/215.
+- P7: since 24408b3 (3-significant-digit bar labels) the horizontal chart in a 172x72 content box (300x200, padding
+  64) falls under its 32 px plot floor and draws the "Resize" state, as the vertical chart already did; the case now
+  asserts that state (last drew with its notice at 1646f72).
+
 ## Owner decisions (open; behaviour unchanged until ruled)
 
 Measured findings that are a design call, not a defect. Nothing here changes until the owner rules.
