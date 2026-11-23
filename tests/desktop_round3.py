@@ -200,7 +200,7 @@ def dr5(browser):
         run.close()
 
 
-GROUPS = [('DR1', dr1), ('DR2', dr2), ('DR5', dr5)]
+GROUPS = [('DR1', dr1), ('DR2', dr2), ('DR3', dr3), ('DR5', dr5)]
 
 V, MR = 'src/visual.ts', 'src/multiplesRenderers.ts'
 # Each mutant plants one plausible defect; at least one named group must FAIL on it (`--mutants`).
@@ -209,6 +209,12 @@ MUTANTS = [
      'selected.some(s => !!s && id.equals(s))', 'selected.some(s => !!s && id.getKey() === s.getKey())', ['DR1', 'DR2']),
     ('VM2', V, 'an update no longer re-applies the selection (restore dims until the next update only)',
      '        this.prepareBarInteractions();\n        this.syncSelection();\n', '        this.prepareBarInteractions();\n', ['DR1']),
+    ('VM3', V, 'Small multiples adds "+" in front of a format\'s own sign',
+     'return (rise && body.charAt(0) !== "+" ? "+" : "") + body;', 'return (rise ? "+" : "") + body;', ['DR3']),
+    ('VM4', MR, 'a Small multiples step label adds "+" in front of a format\'s own sign',
+     'showsNonZero(body) && body.charAt(0) !== "+" ? "+"', 'showsNonZero(body) ? "+"', ['DR3']),
+    ('VM5', V, 'a single-chart bar label adds "+" in front of a format\'s own sign',
+     'd.value > 0 && body.charAt(0) !== "+" ? "+" : "";', 'd.value > 0 ? "+" : "";', ['DR3']),
 ]
 
 

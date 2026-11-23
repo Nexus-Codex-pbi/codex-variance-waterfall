@@ -313,7 +313,8 @@ function stepInk(p: SmPalette, step: BridgeStep): string {
  *  move were real and the other not). Its tooltip and accessible name carry the exact signed value ("+0.08%"). */
 function signed(format: (v: number) => string, v: number): string {
     const body = format(v);
-    return (v > 0 && showsNonZero(body) ? "+" : "") + body;
+    // One sign only: a format that prints its own ("+0.0%;-0.0%") already led with "+" (Desktop report 2026-11-23).
+    return (v > 0 && showsNonZero(body) && body.charAt(0) !== "+" ? "+" : "") + body;
 }
 
 /** A total's value label in the header's own format (ctx.format, the form the panel's endpoint sub-line uses)

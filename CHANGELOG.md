@@ -8,3 +8,4 @@
 - A format that prints its own sign (`+0.0%;-0.0%`, `+#,0;-#,0`) labels a rise with one sign ("+7.0%", was "++7.0%"; high contrast "▲ +7.0%", was "▲ ++7.0%").
 - Tooltips and screen-reader text are never coarser than the bar label: under K/M/B a value carries at least 3 significant digits and never fewer decimals than Decimal Places ("Actual=1.76K", was "Actual=2K"; "Running Total=16.9K", was "17K"); currency keeps its 2 decimals ("$12.50K").
 - Bookmarks: restoring a bookmark with selected steps dims the other bars again, in the single chart and in small multiples (nothing dimmed before).
+- Small multiples: a format that prints its own sign (`+0.0%;-0.0%`) reads one sign on a rise in panel deltas, step labels, tooltips and screen-reader text ("+3.2%", was "++3%").

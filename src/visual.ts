@@ -2588,7 +2588,13 @@ export class Visual implements IVisual {
     }
 
     private smSigned(v: number): string {
-        return (v > 0 ? "+" : "") + this.smFormat(v);
+        return Visual.plusSigned(this.smFormat(v), v > 0);
+    }
+
+    /** A rise's "+" in front of a printed number, unless the format already printed its own ("+0.0%;-0.0%" reads
+     *  "+3.2%", never "++3.2%"; Desktop report 2026-11-23, the single chart's fix round 1 rule in Small multiples). */
+    private static plusSigned(body: string, rise: boolean): string {
+        return (rise && body.charAt(0) !== "+" ? "+" : "") + body;
     }
 
     /** Tooltip number: the configured format, unless rounding would print a nonzero value as zero
@@ -2601,8 +2607,8 @@ export class Visual implements IVisual {
      *  "1K", "1.02K" stays), never below the configured places. */
     private smTipNumber(v: number, signed: boolean, asSingle = false): string {
         const body = asSingle ? this.smTipBody(v) : this.smFormatTip(v);
-        const s = (signed && v > 0 ? "+" : "") + body;
-        return v !== 0 && !showsNonZero(s, this.smLiterals()) ? (signed && v > 0 ? "+" : "") + this.smNonZero(v) : s;
+        const s = Visual.plusSigned(body, signed && v > 0);
+        return v !== 0 && !showsNonZero(s, this.smLiterals()) ? Visual.plusSigned(this.smNonZero(v), signed && v > 0) : s;
     }
 
     /** Fix round 6 (review 6 item 3): a nonzero value that rounds to zero at the display precision is printed in the
