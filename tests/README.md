@@ -393,3 +393,12 @@ Exit codes: 0 pass, 1 a check failed, 2 a build or harness error (never treated 
 
 Never re-record `baselines/` or `segment_baseline/` to make a run pass: a difference there
 is a finding about the product, not about the baseline.
+
+Desk round 10a (owner Desktop report on 59ae1bc, check 2; owner rule 2026-11-23):
+
+- `sm_tests.py` adds Z1: under forced Dark / Light an explicit TEXT ink (title, axis labels, value labels; single
+  chart and small multiples) is kept while it reads (>= 4.5:1 on the mode's surface) and flips to the mode's ink when
+  it would be dark on dark or light on light (navy #101018 flips on Dark and stays on Light; orange #FF8C00 stays on
+  Dark and flips on Light). Controls: an explicit connector and an Increase colour, and a CSS colour name (an fx rule
+  result), are painted as set. K1's text sites now expect the same rule for hex inks; chrome sites and CSS names keep
+  "painted as set". `sm_mutations.sh` adds S165 (text ink verbatim under a forced mode) and S166 (a CSS name guarded).

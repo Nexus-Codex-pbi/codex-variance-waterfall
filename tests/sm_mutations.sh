@@ -439,6 +439,11 @@ run S163-compact-fit-beats-scrolling-plots H4 src/multiplesRenderers.ts \
   'if (!scrolled.compact && (once.compact || (scrolled.heads ?? 0) >= (once.heads ?? 0))) return scrolled;' 'if (!scrolled.compact && ((scrolled.heads ?? 0) >= (once.heads ?? 0))) return scrolled;'
 run S164-column-search-ignores-plots L1 src/multiplesRenderers.ts \
   'const p = tried.compact ? 0 : 1;' 'const p = 0;'
+# desk10a (owner Desktop report on 59ae1bc, rule 2026-11-23): forced-mode text inks go through forcedInk.
+run S165-text-ink-verbatim-under-forced-mode Z1 src/visual.ts \
+  'if (!isDefault && !/^#[0-9a-f]{6}$/i.test(userHex)) return userHex;' 'if (!isDefault && this.forcedMode(codex)) return userHex;'
+run S166-css-name-fx-result-guarded Z1 src/visual.ts \
+  'if (!isDefault && !/^#[0-9a-f]{6}$/i.test(userHex)) return userHex;' 'if (!isDefault && userHex === "") return userHex;'
 # Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
 # mutant the tests "caught". Not counted in the harness-error total above.
 printf '\nconst broken: = 5;\n' >> src/visual.ts

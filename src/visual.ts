@@ -445,11 +445,14 @@ export class Visual implements IVisual {
         return !!codex && codex.mode !== "auto";
     }
 
-    /** The shared forcedInk guard for an untouched default only: under a forced mode an explicitly set colour
-     *  (static swatch or conditional-formatting rule, hex or CSS name: the two arrive on the same field) is painted
-     *  as set; an untouched default takes the mode's ink. Callers keep high contrast ahead of this. */
+    /** The shared forcedInk guard for every author TEXT ink (title, axis labels, value labels). Owner rule
+     *  2026-11-23: under a forced mode an explicitly set text colour is kept while it reads (>= 4.5:1 on the mode's
+     *  surface) and flips to the mode's ink when it would be dark on dark or light on light; an untouched default
+     *  takes the mode's ink. Data colours (bars, a value-label fx rule) never come through here. A CSS colour name
+     *  can only be an fx rule result (the pane's swatch always saves hex), so it is data and painted as set; the
+     *  shared contrast maths also cannot read a name (it scores it as black). Callers keep high contrast ahead of this. */
     private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string {
-        if (!isDefault && this.forcedMode(codex)) return userHex;
+        if (!isDefault && !/^#[0-9a-f]{6}$/i.test(userHex)) return userHex;
         return forcedInk(userHex, modeDefaultHex, codex, isDefault);
     }
 

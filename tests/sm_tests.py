@@ -2847,12 +2847,19 @@ def k1(browser, g):
                 cs = k_case(browser, mode, deep(colour(c), {'codexTheme': dict(codex)}))
                 try:
                     got = cs.js(K_INK_JS, [sel, prop])
+                    surf = cs.js(Z_SURFACE_JS)
                 finally:
                     cs.close()
                 n += 1
-                if got != want:
+                # desk10a (owner rule 2026-11-23): a hex TEXT ink that would not read (< 4.5:1 on the mode's
+                # surface) flips to an ink that does; a CSS name (an fx rule result) and chrome are painted as set.
+                if site in Z_TEXT_SITES and c.startswith('#') and _rgb(surf) and _ratio(_rgb(c), _rgb(surf)) < 4.5:
+                    if got == want or not _rgb(got) or _ratio(_rgb(got), _rgb(surf)) < 4.5:
+                        bad.append(f'{mname} {c}: {got} (should flip on {surf})')
+                elif got != want:
                     bad.append(f'{mname} {c}: {got}')
-        g.check(f'{"single" if mode == "single" else "sm"} {site}: {n} renders (3 modes x 6 colours) paint the set colour', not bad, bad[:6])
+        g.check(f'{"single" if mode == "single" else "sm"} {site}: {n} renders (3 modes x 6 colours) paint the set colour '
+                f'(text: hex that reads, or a name; else flipped to an ink that reads)', not bad, bad[:6])
         # untouched defaults follow the mode (fix round 9 V4 follow-up: S63 survived the rewrite): nothing set, the
         # site takes the mode's ink, so forced Dark and forced Light paint it differently; a guard that painted the
         # pane default verbatim would paint the same colour in both
@@ -2928,6 +2935,81 @@ K_PANE_PROPS_JS = """(obj) => { const m = VW.instances.host.visual.getFormatting
   (m.cards || []).filter(c => c.uid === obj + '-card').forEach(c => (c.groups || []).forEach(gr => (gr.slices || []).forEach(s => {
     const d = s.control && s.control.properties && s.control.properties.descriptor; if (d && d.objectName === obj) out.push(d.propertyName); })));
   return out; }"""
+
+
+def _lum(rgb):
+    def lin(c):
+        v = c / 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2])
+
+
+def _rgb(css):
+    import re
+    m = re.match(r'rgba?\((\d+),\s*(\d+),\s*(\d+)', css or '')
+    if m:
+        return tuple(int(x) for x in m.groups())
+    m = re.match(r'#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})', css or '', re.I)
+    return tuple(int(x, 16) for x in m.groups()) if m else None
+
+
+def _ratio(a, b):
+    la, lb = _lum(a), _lum(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+
+Z_SURFACE_JS = "() => { const b = document.querySelector('.wf-background'); return b ? b.getAttribute('fill') : null; }"
+Z_TEXT_SITES = ('title', 'value label (outside)', 'axis label', 'driver value label', 'step value label')
+
+
+def z1(browser, g):
+    """Z1 (desk10a, owner Desktop report on 59ae1bc check 2): under a forced Codex mode an author TEXT ink (title,
+    axis labels, value labels; single chart and small multiples) is kept while it reads (>= 4.5:1 on the mode's
+    surface) and flips to the mode's ink when it would be dark on dark or light on light. Navy #101018: flips on Dark,
+    kept on Light. Orange #FF8C00: kept on Dark, flips on Light. Chrome (connector) and data colours (Increase) are
+    painted as set (controls)."""
+    navy, orange = 'rgb(16, 16, 24)', 'rgb(255, 140, 0)'
+    for site, mode, sel, prop, colour in k_sites():
+        if site not in Z_TEXT_SITES:
+            continue
+        tag = 'single' if mode == 'single' else mode
+        for c, want_css in (('#101018', navy), ('#FF8C00', orange)):
+            for mname in ('dark', 'light'):
+                cs = k_case(browser, mode, deep(colour(c), {'codexTheme': {'mode': mname}}))
+                try:
+                    got, surf = cs.js(K_INK_JS, [sel, prop]), cs.js(Z_SURFACE_JS)
+                finally:
+                    cs.close()
+                sr, gr = _rgb(surf), _rgb(got)
+                if not sr or not gr:
+                    g.check(f'{tag} {site} {c} forced {mname}: painted {got} on {surf}', False, (got, surf))
+                    continue
+                reads = _ratio(_rgb(c), sr) >= 4.5
+                ok = (got == want_css) if reads else (got != want_css and _ratio(gr, sr) >= 4.5)
+                g.check(f'{tag} {site} {c} forced {mname} (set {_ratio(_rgb(c), sr):.2f}:1 on {surf}): painted {got} '
+                        f'({_ratio(gr, sr):.2f}:1), {"kept" if reads else "flipped"}', ok, (got, surf))
+    # controls: chrome and data colours are not text, painted as set under forced Dark
+    cs = k_case(browser, 'single', deep(k_sites()[3][4]('#101018'), {'codexTheme': {'mode': 'dark'}}))
+    try:
+        conn = cs.js(K_INK_JS, ['.chart-area .connector', 'stroke'])
+    finally:
+        cs.close()
+    g.check(f'control: connector #101018 on forced Dark painted as set ({conn})', conn == navy, conn)
+    # a CSS colour name is an fx rule result (data): painted as set on Dark and Light (the shared maths scores a name as black)
+    for mname in ('dark', 'light'):
+        cs = k_case(browser, 'single', deep(k_sites()[0][4]('Navy'), {'codexTheme': {'mode': mname}}))
+        try:
+            got = cs.js(K_INK_JS, ['.wf-title', 'fill'])
+        finally:
+            cs.close()
+        g.check(f'control: title fx result "Navy" on forced {mname} painted as set ({got})', got == 'rgb(0, 0, 128)', got)
+    cs = k_case(browser, 'sm', deep({'waterfallSettings': {'positiveColor': {'solid': {'color': '#101018'}}}},
+                                    {'codexTheme': {'mode': 'dark'}}))
+    try:
+        fills = cs.js("() => Array.from(document.querySelectorAll('.wf-sm-bar, .wf-sm-step rect, rect')).map(e => getComputedStyle(e).fill)")
+    finally:
+        cs.close()
+    g.check('control: Increase #101018 on forced Dark keeps a navy bar in small multiples', navy in fills, sorted(set(fills))[:6])
 
 
 K_PANE_JS = """(obj) => { const m = VW.instances.host.visual.getFormattingModel(); const out = [];
@@ -5239,7 +5321,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('P3 padding clamped to 0..64', p3), ('P4 padding yields before the content starves', p4),
           ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6),
           ('P7 omitted notice inside the padded box', p7),
-          ('K1 explicit colours', k1), ('B1 show background', b1),
+          ('K1 explicit colours', k1), ('Z1 forced-mode text flips', z1), ('B1 show background', b1),
           ('B2 show background off reads on the page', b2),
           ('B3 show background off: default marks read on the page', b3),
           ('B4 small multiples axis, earlier levels, blank dash', b4),
