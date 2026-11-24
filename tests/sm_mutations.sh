@@ -444,6 +444,9 @@ run S165-text-ink-verbatim-under-forced-mode Z1 src/visual.ts \
   'if (!isDefault && !/^#[0-9a-f]{6}$/i.test(userHex)) return userHex;' 'if (!isDefault && this.forcedMode(codex)) return userHex;'
 run S166-css-name-fx-result-guarded Z1 src/visual.ts \
   'if (!isDefault && !/^#[0-9a-f]{6}$/i.test(userHex)) return userHex;' 'if (!isDefault && userHex === "") return userHex;'
+# desk15 (ruling 2026-11-24): forced-mode chrome goes through forcedChrome, explicit colours included.
+run S167-chrome-verbatim-under-forced-mode Z2 src/visual.ts \
+  'return keepName(userHex, forcedChrome(cssHex(userHex), modeTokenHex, codex, isDefault));' 'return !isDefault && this.forcedMode(codex) ? userHex : forcedChrome(userHex, modeTokenHex, codex, isDefault);'
 # Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
 # mutant the tests "caught". Not counted in the harness-error total above.
 printf '\nconst broken: = 5;\n' >> src/visual.ts

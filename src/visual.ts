@@ -28,6 +28,7 @@ import { VisualFormattingSettingsModel, textAlignFor } from "./settings";
 import { unitScale, clamp } from "./utils";
 import { formatModelNumber, formatModelNumberInUnits, formatModelNumberInUnitsCompact, numericSections } from "./shared/numberFormat";
 import { toRgba, compositeOver, contrastInk, contrastRatio, mutedInk } from "./shared/colorHelpers";
+import { cssHex, keepName } from "./textInk";
 import { Theme, directionColor, accentToken } from "./shared/bandEngine";
 import { surfaceTokens, TABULAR_NUMS, mix } from "./shared/designTokens";
 import { resolveBorder } from "./shared/borderSettings";
@@ -456,9 +457,12 @@ export class Visual implements IVisual {
         return forcedInk(userHex, modeDefaultHex, codex, isDefault);
     }
 
-    /** The same over the shared forcedChrome guard (connector, gridline and axis-line pickers, all fx-capable). */
+    /** The shared forcedChrome guard (connector, gridline and axis-line pickers, all fx-capable). desk15 (ruling
+     *  2026-11-24): under a forced mode chrome is kept while it separates from the surface (>= 1.3:1) and takes the
+     *  mode's token when it does not, an explicit colour included; Automatic paints the user's value as before. A CSS
+     *  colour name (an fx rule result) is judged as the colour it names and kept in its own spelling. */
     private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string {
-        return !isDefault && this.forcedMode(codex) ? userHex : forcedChrome(userHex, modeTokenHex, codex, isDefault);
+        return keepName(userHex, forcedChrome(cssHex(userHex), modeTokenHex, codex, isDefault));
     }
 
     /** Show Background off: an untouched chrome default (gridline, axis line, connector) sits on the bare page, so it

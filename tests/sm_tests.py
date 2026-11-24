@@ -2988,13 +2988,14 @@ def z1(browser, g):
                 ok = (got == want_css) if reads else (got != want_css and _ratio(gr, sr) >= 4.5)
                 g.check(f'{tag} {site} {c} forced {mname} (set {_ratio(_rgb(c), sr):.2f}:1 on {surf}): painted {got} '
                         f'({_ratio(gr, sr):.2f}:1), {"kept" if reads else "flipped"}', ok, (got, surf))
-    # controls: chrome and data colours are not text, painted as set under forced Dark
-    cs = k_case(browser, 'single', deep(k_sites()[3][4]('#101018'), {'codexTheme': {'mode': 'dark'}}))
+    # controls: data colours are not text, painted as set under forced Dark. desk15: chrome (the connector this control
+    # read) moved to Z2's forcedChrome rule by the 2026-11-24 ruling; a connector that separates is still painted as set.
+    cs = k_case(browser, 'single', deep(k_sites()[3][4]('#FF8C00'), {'codexTheme': {'mode': 'dark'}}))
     try:
         conn = cs.js(K_INK_JS, ['.chart-area .connector', 'stroke'])
     finally:
         cs.close()
-    g.check(f'control: connector #101018 on forced Dark painted as set ({conn})', conn == navy, conn)
+    g.check(f'control: connector #FF8C00 on forced Dark painted as set ({conn})', conn == orange, conn)
     # a CSS colour name is an fx rule result (data): painted as set on Dark and Light (the shared maths scores a name as black)
     for mname in ('dark', 'light'):
         cs = k_case(browser, 'single', deep(k_sites()[0][4]('Navy'), {'codexTheme': {'mode': mname}}))
@@ -3010,6 +3011,44 @@ def z1(browser, g):
     finally:
         cs.close()
     g.check('control: Increase #101018 on forced Dark keeps a navy bar in small multiples', navy in fills, sorted(set(fills))[:6])
+
+
+Z2_CHROME_SITES = ('connector', 'gridline', 'axis line')
+
+
+def z2(browser, g):
+    """Z2 (desk15, ruling 2026-11-24): chrome (connector, gridline, axis line; single chart and small multiples) under a
+    forced Codex mode goes through the shared forcedChrome: an explicit colour is kept while it separates from the
+    mode's surface (>= 1.3:1) and takes the mode's token when it does not. Navy #101018 is replaced on Dark and kept on
+    Light; near-white #f4f4f4 is replaced on Light and kept on Dark. Automatic paints the set colour (light and dark
+    report themes). Fails at aad2ff9 (guardChrome painted an explicit colour verbatim under a forced mode)."""
+    cols = {'#101018': 'rgb(16, 16, 24)', '#f4f4f4': 'rgb(244, 244, 244)'}
+    for site, mode, sel, prop, colour in k_sites():
+        if site not in Z2_CHROME_SITES:
+            continue
+        tag = 'single' if mode == 'single' else mode
+        for c, want_css in cols.items():
+            for mname in ('dark', 'light'):
+                cs = k_case(browser, mode, deep(colour(c), {'codexTheme': {'mode': mname}}))
+                try:
+                    got, surf = cs.js(K_INK_JS, [sel, prop]), cs.js(Z_SURFACE_JS)
+                finally:
+                    cs.close()
+                sr = _rgb(surf)
+                if not sr or not got:
+                    g.check(f'{tag} {site} {c} forced {mname}: painted {got} on {surf}', False, (got, surf))
+                    continue
+                sep = _ratio(_rgb(c), sr)
+                ok = (got == want_css) if sep >= 1.3 else (got != want_css)
+                g.check(f'{tag} {site} {c} forced {mname} (set {sep:.2f}:1 on {surf}): painted {got}, '
+                        f'{"kept" if sep >= 1.3 else "replaced by the mode token"}', ok, (got, surf))
+            for theme in ('light', 'dark'):
+                cs = k_case(browser, mode, deep(colour(c), {'codexTheme': {'mode': 'auto'}}), theme=theme)
+                try:
+                    got = cs.js(K_INK_JS, [sel, prop])
+                finally:
+                    cs.close()
+                g.check(f'{tag} {site} {c} Automatic ({theme} report): painted as set ({got})', got == want_css, got)
 
 
 K_PANE_JS = """(obj) => { const m = VW.instances.host.visual.getFormattingModel(); const out = [];
@@ -5321,7 +5360,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('P3 padding clamped to 0..64', p3), ('P4 padding yields before the content starves', p4),
           ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6),
           ('P7 omitted notice inside the padded box', p7),
-          ('K1 explicit colours', k1), ('Z1 forced-mode text flips', z1), ('B1 show background', b1),
+          ('K1 explicit colours', k1), ('Z1 forced-mode text flips', z1), ('Z2 forced-mode chrome', z2), ('B1 show background', b1),
           ('B2 show background off reads on the page', b2),
           ('B3 show background off: default marks read on the page', b3),
           ('B4 small multiples axis, earlier levels, blank dash', b4),
