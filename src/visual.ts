@@ -703,8 +703,10 @@ export class Visual implements IVisual {
             let fitted = fit();
             // desk4 (certified bug): a step label too wide to draw at the format's decimals steps down a decimal at a
             // time (to 0) before it is dropped; its tooltip and accessible name keep the format's decimals. A label that
-            // fits at none keeps its text and is hidden, as before.
-            if (fitted < 6 && relabel && places > 0 && d.type !== "total") {
+            // fits at none keeps its text and is hidden, as before. desk15 (certified bug since 1a38abb): a total's
+            // label steps down too (Forecast / Actual "1,200.0 kg" at 360 px wide was hidden, main drew "1,200"), as a
+            // small multiples total takes the grid's stepped precision.
+            if (fitted < 6 && relabel && places > 0) {
                 const full = node.textContent;
                 for (let p = places - 1; p >= 0 && fitted < 6; p--) {
                     node.textContent = relabel(d, p);

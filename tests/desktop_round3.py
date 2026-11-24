@@ -213,6 +213,12 @@ DR6_SM_WANT = ['+13%', '-3%', '+6%', '+3%', '-2%', '+18%', '+10%', '-1%', '+3%',
 SINGLE12 = {'rows': [{'category': f'{c}{i}', 'start': 0.13, 'variance': v} for i in range(3) for c, v in STEPS],
             'objects': {}, 'formats': {'variance': PCT, 'start': PCT}}
 
+KG = '#,0.0" kg"'
+KG_TOTALS = {'rows': [{'category': c, 'start': 1200, 'variance': v} for c, v in
+                      zip(['Price', 'Volume', 'Mix', 'FX', 'Freight', 'Rebates'], [180, -95, 42, -30, 66, -12])],
+             'objects': {'labelSettings': {'displayUnits': 'none'}, 'axisSettings': {'displayUnits': 'none'}},
+             'formats': {'variance': KG, 'start': KG}}
+
 
 def dr6(browser):
     fails = []
@@ -237,6 +243,17 @@ def dr6(browser):
         if tip != '-1.8%':
             fails.append(f'single tooltip {tip!r}, want "-1.8%"')
         line += f'; single 300x180: {drawn}'
+    finally:
+        run.close()
+    # desk15 (certified bug since 1a38abb): a single-chart TOTAL label steps down too. legacy_raw pin-literal at 360x520
+    # hid Forecast "1,200.0 kg" and Actual "1,351.0 kg" (main 75cda48 drew "1,200" and "1,351").
+    run = Run(browser, KG_TOTALS, size=(360, 520))
+    try:
+        drawn = run.js(VISIBLE_LABELS_JS)
+        for want in ('1,200', '1,351'):
+            if not any(t.startswith(want) for t in drawn):
+                fails.append(f'single "#,0.0 kg" 360x520: the {want} total label is not drawn: {drawn}')
+        line += f'; single kg 360x520: {drawn}'
     finally:
         run.close()
     for name, fx, size in (('single', SINGLE12, (300, 180)), ('SM', SM, (400, 250))):
@@ -303,6 +320,8 @@ MUTANTS = [
      'const body = grid;', ['DR7']),
     ('VM12', V, 'the step-down ignores a saved Decimal Places',
      '        const stepFormats = this.savedDecimalPlaces === null\n', '        const stepFormats = true\n', ['DR6']),
+    ('VM13', V, 'desk15: a single-chart total label never steps down (hidden at the format\'s decimals, the 1a38abb defect)',
+     'if (fitted < 6 && relabel && places > 0) {', 'if (fitted < 6 && relabel && places > 0 && d.type !== "total") {', ['DR6']),
 ]
 
 
