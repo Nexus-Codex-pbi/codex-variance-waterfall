@@ -402,3 +402,20 @@ Desk round 10a (owner Desktop report on 59ae1bc, check 2; owner rule 2026-11-23)
   Dark and flips on Light). Controls: an explicit connector and an Increase colour, and a CSS colour name (an fx rule
   result), are painted as set. K1's text sites now expect the same rule for hex inks; chrome sites and CSS names keep
   "painted as set". `sm_mutations.sh` adds S165 (text ink verbatim under a forced mode) and S166 (a CSS name guarded).
+
+## desk15 (2026-11-24)
+
+- `sm_tests.py` adds Z2 (ruling 2026-11-24): chrome (connector, gridline, axis line; single chart and small multiples)
+  under a forced Dark / Light mode goes through the shared forcedChrome, explicit colours included: kept while it
+  separates from the mode's surface (>= 1.3:1), else the mode's token (navy #101018 replaced on Dark, kept on Light;
+  near-white #f4f4f4 replaced on Light, kept on Dark); Automatic paints the set colour. 30/40 at aad2ff9, 40/40 at
+  305237c. Z1's chrome control (navy connector painted as set on Dark) moved to an orange connector that separates.
+  `sm_mutations.sh` adds S167 (chrome verbatim under a forced mode).
+- `sm_tests.py` adds Z3: the small multiples panel net figure is text in the Increase / Decrease bar colour; under a
+  forced mode a set colour stays on the bar and the figure keeps its hue at a lightness that reads (hueKeptInk, ported
+  from pbiForecastGap src/textInk.ts at 2a20da2; #2e7d32 on Dark paints #348e39 at 4.61:1) or, near-neutral, takes
+  the shared forcedInk result (navy #101018 on Dark paints #ffffff). 10/12 at aad2ff9, 12/12 at 3e0eba3. S168.
+- `desktop_round3.py` DR6 adds the single chart's TOTAL labels: "#,0.0 kg" at 360x520 draws "1,200 kg" and "1,351 kg"
+  (hidden since 1a38abb; legacy_raw pin-literal narrow, 14 unregistered renders). VM13 plants the total exclusion.
+- `legacy_raw.py` adds `pin-negzero-dp` (Decimal Places 2 saved): negative-rounds-to-zero was STALE since b83bb2e
+  because format-decimals explains pin-negzero's zero readings first (a registry gap; no visual change).
