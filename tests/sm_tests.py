@@ -3051,6 +3051,51 @@ def z2(browser, g):
                 g.check(f'{tag} {site} {c} Automatic ({theme} report): painted as set ({got})', got == want_css, got)
 
 
+Z3_NET_JS = """() => { const n = Array.from(document.querySelectorAll('.wf-sm-net')).find(x => x.textContent.trim().startsWith('+'));
+  const bars = Array.from(document.querySelectorAll('.wf-sm-bar, .wf-sm-step rect, rect')).map(e => getComputedStyle(e).fill);
+  return { net: n ? getComputedStyle(n).color : null, text: n ? n.textContent : null, bars }; }"""
+
+
+def _hue(rgb):
+    import colorsys
+    h, l, s = colorsys.rgb_to_hls(*(x / 255 for x in rgb))
+    return h * 360, s
+
+
+def z3(browser, g):
+    """Z3 (desk15, ruling 2026-11-24): the small multiples panel net figure is TEXT painted in the Increase / Decrease
+    bar colour. Under a forced mode a report-set colour stays on the bar as set, and the figure reads (>= 4.5:1 on the
+    surface): a hued colour keeps its hue (green #2e7d32 on Dark is lightened, hue within 2 degrees), a near-neutral one
+    (navy #101018, HSL saturation 0.20) takes the mode's ink; a colour that already reads is kept (#2e7d32 and #101018
+    on Light). Automatic paints the bar colour (control). Fails at aad2ff9 (the figure was painted in the bar colour)."""
+    cases = (('#2e7d32', 'dark', 'hue'), ('#101018', 'dark', 'flip'), ('#2e7d32', 'light', 'kept'), ('#101018', 'light', 'kept'),
+             ('#2e7d32', 'auto', 'kept'), ('#101018', 'auto', 'kept'))
+    for c, mname, want in cases:
+        set_rgb = _rgb(c)
+        css = f'rgb({set_rgb[0]}, {set_rgb[1]}, {set_rgb[2]})'
+        theme = 'dark' if mname == 'auto' and c == '#101018' else 'light'
+        objs = {'waterfallSettings': {'positiveColor': {'solid': {'color': c}}}, 'codexTheme': {'mode': mname}}
+        cs = k_case(browser, 'sm', objs, theme=theme)
+        try:
+            r, surf = cs.js(Z3_NET_JS), cs.js(Z_SURFACE_JS)
+        finally:
+            cs.close()
+        got, sr = _rgb(r['net']), _rgb(surf)
+        if not got or not sr:
+            g.check(f'{c} {mname}: net figure {r["net"]} ({r["text"]}) on {surf}', False, r)
+            continue
+        ratio = _ratio(got, sr)
+        g.check(f'{c} {mname}: the Increase bar keeps {css}', css in r['bars'], sorted(set(r['bars']))[:6])
+        if want == 'kept':
+            ok = r['net'] == css
+        elif want == 'flip':
+            ok = r['net'] != css and ratio >= 4.5 and _hue(got)[1] < 0.25
+        else:
+            ok = r['net'] != css and ratio >= 4.5 and abs(_hue(got)[0] - _hue(set_rgb)[0]) <= 2
+        g.check(f'{c} {mname} ({theme} report): net figure "{r["text"]}" painted {r["net"]} ({ratio:.2f}:1 on {surf}), '
+                f'want {want}', ok, (r['net'], surf))
+
+
 K_PANE_JS = """(obj) => { const m = VW.instances.host.visual.getFormattingModel(); const out = [];
   (m.cards || []).filter(c => c.uid === obj + '-card').forEach(c => (c.groups || []).forEach(gr => (gr.slices || []).forEach(s => out.push(s.displayName))));
   return out; }"""
@@ -5360,7 +5405,7 @@ GROUPS = [('G3 missing numeric drivers', g3), ('G4 opening semantics', g4), ('G5
           ('P3 padding clamped to 0..64', p3), ('P4 padding yields before the content starves', p4),
           ('P5 no right-click dead zone', p5), ('P6 pane shows the padding in force', p6),
           ('P7 omitted notice inside the padded box', p7),
-          ('K1 explicit colours', k1), ('Z1 forced-mode text flips', z1), ('Z2 forced-mode chrome', z2), ('B1 show background', b1),
+          ('K1 explicit colours', k1), ('Z1 forced-mode text flips', z1), ('Z2 forced-mode chrome', z2), ('Z3 panel net figure ink', z3), ('B1 show background', b1),
           ('B2 show background off reads on the page', b2),
           ('B3 show background off: default marks read on the page', b3),
           ('B4 small multiples axis, earlier levels, blank dash', b4),

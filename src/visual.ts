@@ -28,7 +28,7 @@ import { VisualFormattingSettingsModel, textAlignFor } from "./settings";
 import { unitScale, clamp } from "./utils";
 import { formatModelNumber, formatModelNumberInUnits, formatModelNumberInUnitsCompact, numericSections } from "./shared/numberFormat";
 import { toRgba, compositeOver, contrastInk, contrastRatio, mutedInk } from "./shared/colorHelpers";
-import { cssHex, keepName } from "./textInk";
+import { cssHex, keepName, hueKeptInk } from "./textInk";
 import { Theme, directionColor, accentToken } from "./shared/bandEngine";
 import { surfaceTokens, TABULAR_NUMS, mix } from "./shared/designTokens";
 import { resolveBorder } from "./shared/borderSettings";
@@ -463,6 +463,16 @@ export class Visual implements IVisual {
      *  colour name (an fx rule result) is judged as the colour it names and kept in its own spelling. */
     private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string {
         return keepName(userHex, forcedChrome(cssHex(userHex), modeTokenHex, codex, isDefault));
+    }
+
+    /** A mark-and-text colour used as TEXT under a forced mode (the small multiples panel net figure in a report-set
+     *  Increase / Decrease colour; desk15, ruling 2026-11-24): kept while it reads (>= 4.5:1 on `surface`), else a
+     *  hued colour keeps its hue at a lightness that reads and a near-neutral one takes the shared forcedInk result.
+     *  A CSS colour name is judged as the colour it names and kept in its own spelling. The bar keeps the colour. */
+    private netTextInk(colour: string, codex: ResolvedCodexTheme, surface: string): string {
+        const hex = cssHex(colour);
+        if (!/^#[0-9a-f]{6}$/i.test(hex)) return colour;
+        return keepName(colour, hueKeptInk(hex, forcedInk(hex, this.surfaceInk, codex, false, surface), surface));
     }
 
     /** Show Background off: an untouched chrome default (gridline, axis line, connector) sits on the bare page, so it
@@ -2416,10 +2426,14 @@ export class Visual implements IVisual {
             // ladder the value labels use (>= 4.5:1). Absent with the fill shown: the renderer keeps the bar colour.
             // Under a forced mode a report-set Increase / Decrease colour is exempt from that ladder, as every other
             // guarded colour is (fix round 9 V4: the colour the author set is drawn verbatim).
-            netInk: this.bgOff ? (sign: 1 | -1) => {
+            // desk15 (ruling 2026-11-24): the net figure is TEXT painted in the bar colour (a mark and text colour). Under
+            // a forced mode a report-set Increase / Decrease colour stays on the bar as set, and the figure's text keeps
+            // its hue at a lightness that reads (>= 4.5:1; a near-neutral colour takes the mode's ink): netTextInk.
+            netInk: this.bgOff || (!hc && this.forcedMode(this.codex)) ? (sign: 1 | -1) => {
                 const set = sign > 0 ? wf.positiveColor.value.value !== POSITIVE_COLOR_DEFAULT : wf.negativeColor.value.value !== NEGATIVE_COLOR_DEFAULT;
                 const c = sign > 0 ? positiveColor : negativeColor;
-                return set && this.forcedMode(this.codex) ? c : this.pageDirectionInk(c);
+                if (set && this.codex && this.forcedMode(this.codex)) return this.netTextInk(c, this.codex, surface);
+                return this.bgOff ? this.pageDirectionInk(c) : c;
             } : undefined,
         };
         const fontSize = clamp(lbl.fontSize.value || 11, 6, 30);
