@@ -450,6 +450,9 @@ run S167-chrome-verbatim-under-forced-mode Z2 src/visual.ts \
 # desk15 (ruling 2026-11-24): the panel net figure is text in the bar colour; forced modes keep its hue where it reads.
 run S168-net-figure-in-bar-colour-under-forced-mode Z3 src/visual.ts \
   'if (set && this.codex && this.forcedMode(this.codex)) return this.netTextInk(c, this.codex, surface);' 'if (set && this.codex && this.forcedMode(this.codex)) return c;'
+# desk19 (ruling): B2's restated net-figure check (fill off, forced Dark, #8aff2b) must see the verbatim figure too.
+run S169-net-figure-verbatim-with-fill-off B2 src/visual.ts \
+  'if (set && this.codex && this.forcedMode(this.codex)) return this.netTextInk(c, this.codex, surface);' 'if (set && this.codex && this.forcedMode(this.codex)) return c;'
 # Harness self-check (fix round 2): a mutant that does not parse must be a HARNESS ERROR (the build fails), never a
 # mutant the tests "caught". Not counted in the harness-error total above.
 printf '\nconst broken: = 5;\n' >> src/visual.ts

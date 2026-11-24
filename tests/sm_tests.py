@@ -3235,7 +3235,7 @@ def b1(browser, g):
 # horizontal, Small multiples mini waterfalls, bars against baseline, horizontal ranked). Every visible text run reads
 # against the page (>= 4.5:1) and every chrome stroke (connectors, gridlines, axis lines, border) separates from it
 # (>= 1.3:1), translucent strokes judged as composited. Under a forced mode a report-set Increase colour on the panel
-# net figure is painted as set (fix round 9 V4); in Automatic the figure takes the value-label ladder.
+# net figure reads (>= 4.5:1) and keeps its hue; the bar keeps the colour as set (desk19 ruling, owner rule).
 B2_MEASURE = """(pageHex) => {
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const page = hex(pageHex);
@@ -3293,7 +3293,7 @@ def b2_case(browser, kind, name, objs, page):
 
 def b2(browser, g):
     """B2 Show Background off: text >= 4.5:1 and chrome >= 1.3:1 against a light and a dark page, every mode and
-    display mode; under a forced mode a set net colour is painted as set (fix round 9 V4: no toggle)."""
+    display mode; under a forced mode a set net colour reads at 4.5:1 with its hue kept, the bar as set (desk19)."""
     for page in B2_PAGES:
         for dlabel, kind, name in B2_DISPLAYS:
             for mlabel, codex in B2_MODES:
@@ -3307,20 +3307,28 @@ def b2(browser, g):
                         f'{len(c)} chrome strokes >= 1.3:1 (min {c[0][0] if c else None})',
                         r['fill'] == 'none' and len(t) > 5 and len(c) > 3 and t[0][0] >= 4.5 and c[0][0] >= 1.3,
                         (t[:2], c[:2]))
-    # The net figure: forced Dark, light page, Increase set to #8aff2b (1.09:1 on the page): painted as set; Automatic
-    # (the same page) steps it to read; a saved keepReportColours changes nothing.
+    # The net figure (desk19 ruling, owner rule): forced Dark, light page, fill off, Increase set to #8aff2b (1.09:1 on
+    # the page). The figure is TEXT: it reads (>= 4.5:1 on the page) and keeps the set hue (within 2 degrees); a saved
+    # keepReportColours false changes nothing; the bar colour stays as set. Fails on a figure restored to the verbatim
+    # bar colour (rgb(138, 255, 43), 1.09:1).
     nets = {}
-    for label, codex in (('dark', {'mode': 'dark'}), ('dark keep false', {'mode': 'dark', 'keepReportColours': False}),
-                         ('auto', {'mode': 'auto'})):
+    for label, codex in (('dark', {'mode': 'dark'}), ('dark keep false', {'mode': 'dark', 'keepReportColours': False})):
         cs = b2_case(browser, 'sm', 'sm-vertical', deep(B2_OBJ, {'codexTheme': codex,
                      'waterfallSettings': {'positiveColor': {'solid': {'color': '#8aff2b'}}}}), '#e8f0e0')
         try:
-            nets[label] = cs.js(K_INK_JS, ['+.wf-sm-net', 'color'])
+            nets[label] = cs.js(Z3_NET_JS)
         finally:
             cs.close()
-    g.check(f'net figure, set #8aff2b, fill off: forced Dark paints it as set ({nets["dark"]}, saved keep false '
-            f'{nets["dark keep false"]}), Automatic steps it to read ({nets["auto"]})',
-            nets['dark'] == nets['dark keep false'] == 'rgb(138, 255, 43)' and nets['auto'] not in (None, 'rgb(138, 255, 43)'), nets)
+    page, set_rgb, set_css = _rgb('#e8f0e0'), _rgb('#8aff2b'), 'rgb(138, 255, 43)'
+    for label, r in nets.items():
+        got = _rgb(r['net']) if r['net'] else None
+        ratio = _ratio(got, page) if got else 0
+        dh = abs(_hue(got)[0] - _hue(set_rgb)[0]) if got else 999
+        g.check(f'net figure, set #8aff2b, fill off, forced {label}: "{r["text"]}" painted {r["net"]} ({ratio:.2f}:1 on '
+                f'#e8f0e0, hue off by {dh:.1f} deg), bar keeps {set_css}',
+                bool(got) and ratio >= 4.5 and dh <= 2 and set_css in r['bars'], (r['net'], sorted(set(r['bars']))[:6]))
+    g.check(f'net figure: keep false paints as plain forced Dark ({nets["dark"]["net"]} / {nets["dark keep false"]["net"]})',
+            nets['dark']['net'] == nets['dark keep false']['net'], nets)
 
 
 # ─── Follow-ups after the suite roll (Small multiples only; the single chart is untouched) ─────────────────────────
