@@ -105,6 +105,13 @@ FX['pin-literal'] = {'rows': rows(C6, [1200] * 6, STEPS), 'formats': {'variance'
 FX['pin-negzero'] = {'rows': rows(C6, [1200] * 6, [180, -0.004, 42, -0.001, 66, -12]),
                      'formats': {'variance': '$#,0.00;($#,0.00)', 'start': '$#,0.00;($#,0.00)'},
                      'objects': copy.deepcopy(NOUNITS)}
+# desk15: negative-rounds-to-zero had no render of its own once format-decimals (b83bb2e) explained pin-negzero's
+# zero readings first (STALE since b83bb2e, a registry gap, no visual change). A saved Decimal Places keeps
+# format-decimals' condition off, so this fixture's -0.004 / -0.001 readings are explained by negative-rounds-to-zero.
+FX['pin-negzero-dp'] = {'rows': rows(C6, [1200] * 6, [180, -0.004, 42, -0.001, 66, -12]),
+                        'formats': {'variance': '$#,0.00;($#,0.00)', 'start': '$#,0.00;($#,0.00)'},
+                        'objects': {'labelSettings': {'displayUnits': 'none', 'decimalPlaces': 2},
+                                    'axisSettings': {'displayUnits': 'none'}}}
 FX['pin-general'] = {'rows': rows(C6, [1.5e15] * 6, [2.5e14, -1e14, 4.2e13, -3e13, 6.6e13, -1.2e13]), 'objects': copy.deepcopy(NOUNITS)}
 # Pre-cert round (2026-11-23): currency-compact, a currency format under (Auto) display units.
 FX['pin-currency-compact'] = {'rows': rows(C6, [125000] * 6, [18000.5, -9500.25, 4200, -3000, 6600, -1200]),
