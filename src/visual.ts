@@ -719,6 +719,57 @@ export class Visual implements IVisual {
         });
     }
 
+    /** A narrow vertical column can fit its total and its unit on two lines even when
+     * the one-line fitter has to drop digits or hide the label. Keep the exact formatted
+     * value, within the same horizontal slot and its existing inside/outside region. */
+    private fitStackedVerticalTotals(
+        groups: d3Selection.Selection<SVGGElement, WaterfallBar, SVGGElement, unknown>,
+        yScale: d3Scale.ScaleLinear<number, number>, maxWidth: number, top: number,
+        position: string, fontSize: number, fullLabel: (bar: WaterfallBar) => string
+    ): void {
+        groups.filter(d => d.key === "#start" || d.key === "#end")
+            .select<SVGTextElement>(".bar-label").each((d, index, nodes) => {
+                const node = nodes[index];
+                const text = d3Selection.select(node);
+                const prior = node.textContent || "";
+                const full = fullLabel(d);
+                const size = node.getAttribute("font-size") || `${fontSize}px`;
+                const hidden = node.style.display === "none";
+                const minSize = 6;
+                if (!hidden && prior === full && parseFloat(size) >= 8) return;
+                // Break after the numeric value, never in a space-grouped number.
+                const parts = full.match(/^(.+?\d[KMBT]?)(\s+)([^\d\s].*)$/iu);
+                if (!parts || fontSize < minSize || maxWidth <= 0) return;
+
+                const x = node.getAttribute("x");
+                const baseline = node.getAttribute("dominant-baseline");
+                const barTop = yScale(Math.max(d.cumStart, d.cumEnd));
+                const barBottom = yScale(Math.min(d.cumStart, d.cumEnd));
+                const inside = this.resolvePosition(position, barBottom - barTop, fontSize) === "inside";
+                const lo = inside ? barTop + 2 : top + 2;
+                const hi = inside ? barBottom - 2 : barTop - 4;
+                if (hi <= lo) return;
+
+                text.style("display", null).attr("dominant-baseline", "auto").text("");
+                const first = text.append("tspan").attr("x", x).text(parts[1] + parts[2]);
+                const second = text.append("tspan").attr("x", x).text(parts[3]);
+                for (let px = Math.floor(fontSize * 2) / 2; px >= minSize; px -= 0.5) {
+                    text.attr("font-size", `${px}px`);
+                    first.attr("y", 0);
+                    second.attr("y", Math.ceil(px * 1.25));
+                    const box = node.getBBox();
+                    if (box.width > maxWidth || box.height > hi - lo) continue;
+                    const dy = (inside ? (lo + hi - box.height) / 2 : hi - box.height) - box.y;
+                    first.attr("y", dy);
+                    second.attr("y", dy + Math.ceil(px * 1.25));
+                    return;
+                }
+                // A very small slot still uses the established single-line fit/hide rule.
+                text.text(prior).attr("font-size", size).attr("dominant-baseline", baseline)
+                    .style("display", hidden ? "none" : null);
+            });
+    }
+
     /** The places a value label may step down from (desk4): the format's own decimals when Decimal Places was never
      *  saved, else none (a saved Decimal Places is the author's choice and a label that cannot show it is dropped). */
     private stepDownPlaces(decimalPlaces: number): number {
@@ -1640,8 +1691,12 @@ export class Visual implements IVisual {
                     return pos === "inside" ? hcBg : hcFg;
                 });
             }
-            this.fitValueLabels(barGroup, Math.max(0, xScale.step() - 6), Number.POSITIVE_INFINITY,
+            const labelWidth = Math.max(0, xScale.step() - 6);
+            this.fitValueLabels(barGroup, labelWidth, Number.POSITIVE_INFINITY,
                 this.stepDownPlaces(decimalPlaces), (d, places) => this.barLabel(d, displayUnits, places));
+            // A backing uses two pixels either side; keep it inside the band pitch.
+            this.fitStackedVerticalTotals(barGroup, yScale, Math.max(0, xScale.step() - 4), titleH - effectiveMargin.top,
+                valuePosition, fontSize, d => this.barLabel(d, displayUnits, decimalPlaces));
             this.addLabelBackings(barGroup,
                 d => this.resolvePosition(valuePosition, Math.abs(yScale(d.cumStart) - yScale(d.cumEnd)), fontSize) === "inside",
                 d => this.resolveBarColor(d, positiveColor, negativeColor, totalColor));
