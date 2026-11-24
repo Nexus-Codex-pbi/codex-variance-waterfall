@@ -30,12 +30,10 @@ move only where a text changed.
         Proof: the two texts hold no nonzero digit and are equal once "-", "+" and parentheses are removed.
   no-format-general          (shared fa1de0ba) no format saved: Power BI's General reading (exponent form past 15
         digits or below the smallest fixed text, at most three decimals). Proof: equal once number text is masked.
-  explicit-colour-verbatim   (fix round 9 V4, owner 2026-11-21: "a colour the author set survives every theme mode
-        verbatim outside high contrast"; the Keep report colours toggle, never certified, is removed) Codex Theme Mode
-        forced (Dark, Light, Neon; not Automatic), not high contrast, at least one colour saved in the objects. Main
-        replaced a saved ink under 4.5:1 (chrome under 1.3:1) on the mode's surface with the mode's default. Proof:
-        the same number of colour values in the same places, and every colour that differs is, on the branch, one of
-        the saved colours (#rrggbb, alpha ignored); those are put back to main's value before the other masks run.
+  explicit-colour-verbatim   RETIRED (desk19, 2026-11-24): the owner rule (forced Light/Dark flips text that would be
+        dark on dark or light on light through the shared forcedInk at 4.5:1; data colours stay as set) replaced the
+        2026-11-21 verbatim rule, so a saved ink is no longer drawn verbatim on the branch and the delta no longer
+        exists. Removed from NAMES, conditions() and the comparison.
 Every number-format proof above is checked against the recorded reference by tests/nf_before_after.cjs (N2: legacy
 grid).
   label-precision            (fix round 1, owner Desktop report 2026-11-22; coordinator ruling 2026-11-23 "ACCEPT")
@@ -85,7 +83,7 @@ NUMBER = re.compile(r'-?\d+(?:\.\d+)?(?:e[-+]?\d+)?')
 ACCENT_STYLE = re.compile(r'(<div class="codex-card-signature codex-card-signature-(?:tl|br)"[^>]*?style=")[^"]*(")')
 
 NAMES = ('auto-follows-report-theme', 'corner-accent-scales', 'scaling-comma', 'literal-text-format', 'grouping-follows-pattern',
-         'negative-rounds-to-zero', 'no-format-general', 'explicit-colour-verbatim', 'label-precision', 'currency-compact',
+         'negative-rounds-to-zero', 'no-format-general', 'label-precision', 'currency-compact',
          'format-decimals')
 DARK_PAGES = {'#07071a'}
 KNOWN_BROWSER_CLASSES = ('chrome-color-mix-serialisation',)
@@ -189,53 +187,6 @@ def format_classes(f):
     return out
 
 
-def _hex(c):
-    """A colour value as lower-case #rrggbb (alpha dropped), or None (a CSS name is not read)."""
-    c = c.strip().lower()
-    m = re.fullmatch(r'#([0-9a-f]{6})(?:[0-9a-f]{2})?', c)
-    if m:
-        return '#' + m.group(1)
-    m = re.fullmatch(r'#([0-9a-f])([0-9a-f])([0-9a-f])', c)
-    if m:
-        return '#' + ''.join(x * 2 for x in m.groups())
-    m = re.fullmatch(r'rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,[^)]*)?\)', c)
-    if m:
-        return '#' + ''.join(f'{int(x):02x}' for x in m.groups())
-    return None
-
-
-def saved_colours(objects):
-    """Every colour saved in the objects (a {'solid': {'color': ...}} fill), as #rrggbb."""
-    out = set()
-
-    def walk(x):
-        if isinstance(x, dict):
-            s = x.get('solid')
-            if isinstance(s, dict) and isinstance(s.get('color'), str) and _hex(s['color']):
-                out.add(_hex(s['color']))
-            for v in x.values():
-                walk(v)
-        elif isinstance(x, list):
-            for v in x:
-                walk(v)
-    walk(objects or {})
-    return out
-
-
-def _verbatim(cond, a, b):
-    """explicit-colour-verbatim: b with each differing colour that is a saved colour put back to a's value."""
-    saved = {c.split(':', 1)[1] for c in cond if isinstance(c, str) and c.startswith('saved-colour:')}
-    ca, cb = list(COLOUR.finditer(a)), list(COLOUR.finditer(b))
-    if not saved or len(ca) != len(cb):
-        return b
-    out, at = [], 0
-    for x, y in zip(ca, cb):
-        if x.group(0) != y.group(0) and _hex(y.group(0)) in saved:
-            out.append(b[at:y.start()] + x.group(0))
-            at = y.end()
-    return ''.join(out) + b[at:] if out else b
-
-
 def conditions(objects, formats, theme, viewport):
     """The registered deltas whose condition this render meets (read from inputs only)."""
     o = objects or {}
@@ -249,11 +200,6 @@ def conditions(objects, formats, theme, viewport):
     bw = (border.get('width', 1) if border.get('show') else 0) or 0
     if sig.get('show') and sig.get('style', 'corner') != 'flatBar' and min(viewport) - 2 * bw < 156:
         cond.add('corner-accent-scales')
-    if theme != 'hc' and mode not in (None, 'auto'):
-        saved = saved_colours(o)
-        if saved:
-            cond.add('explicit-colour-verbatim')
-            cond |= {'saved-colour:' + c for c in saved}
     cond.add('negative-rounds-to-zero')   # any format: the proof itself is the narrow part
     cond.add('label-precision')           # any render: the proof itself is the narrow part
     units = [(o.get(k) or {}).get('displayUnits') for k in ('labelSettings', 'axisSettings')]
@@ -475,13 +421,6 @@ def explain(cond, a, b, formats=None, text_only=False):
     if a == b:
         return [], 0, None
     used = []
-    if 'explicit-colour-verbatim' in cond:
-        b2 = _verbatim(cond, a, b)
-        if b2 != b:
-            used.append('explicit-colour-verbatim')
-            b = b2
-        if a == b:
-            return used, 0, None
     if 'currency-compact' in cond:
         b2 = _compact_back(a, b)
         if b2 != b:
