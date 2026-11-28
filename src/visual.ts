@@ -1101,7 +1101,13 @@ export class Visual implements IVisual {
             // forced mode keeps an explicitly picked title ink while it reads
             // on the Codex surface, instead of discarding it outright.
             const setTitle = titleFmt.titleColor.value.value;
-            const adaptiveTitle = this.guardInk(setTitle, this.surfaceInk, inkCodex, setTitle === "#1a1a2e");
+            const titleIsDefault = setTitle === "#1a1a2e";
+            const guardedTitle = this.guardInk(setTitle, this.surfaceInk, inkCodex, titleIsDefault);
+            // In forced Light, keep an explicit hue such as amber when it needs darker text.
+            // The shared guard still handles neutral/default ink, Automatic, and Dark as before.
+            const adaptiveTitle = inkCodex.mode === "light" && !titleIsDefault && /^#[0-9a-f]{6}$/i.test(setTitle)
+                ? hueKeptInk(setTitle, guardedTitle, inkCodex.surfaceHex)
+                : guardedTitle;
             this.titleEl
                 .attr("x", x)
                 .attr("y", titleFontSize + 4)
