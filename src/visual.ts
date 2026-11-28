@@ -454,7 +454,12 @@ export class Visual implements IVisual {
      *  shared contrast maths also cannot read a name (it scores it as black). Callers keep high contrast ahead of this. */
     private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string {
         if (!isDefault && !/^#[0-9a-f]{6}$/i.test(userHex)) return userHex;
-        return forcedInk(userHex, modeDefaultHex, codex, isDefault);
+        const guarded = forcedInk(userHex, modeDefaultHex, codex, isDefault);
+        // Neil 2026-11-28 ("the hue switch needs to work properly"): under a forced mode an explicit hued text colour
+        // that misses 4.5:1 keeps its hue at a lightness that reads (the netTextInk rule) for every author text role
+        // (title, axis labels, value labels) in Light and Dark; near-neutral colours, defaults and Automatic unchanged.
+        if (isDefault || codex.mode === "auto") return guarded;
+        return hueKeptInk(userHex, guarded, codex.surfaceHex);
     }
 
     /** The shared forcedChrome guard (connector, gridline and axis-line pickers, all fx-capable). desk15 (ruling
