@@ -538,7 +538,37 @@ export class Visual implements IVisual {
      * value (or "#333" if that swatch is left empty — D-06 parity with the
      * pre-existing "leave empty to use auto colour" behaviour).
      */
+    /** Desktop 2026-11-28 (Lyra, test-report-7949608d): Power BI Desktop saves a CONSTANT value-label swatch under
+     *  the all-instances wildcard selector only, so the pane value arrives empty and the old `!customValueColor`
+     *  branch painted the author's #1D3A7A verbatim (unguarded) on forced Dark. A colour that is identical on every
+     *  category is the author's constant ink, not a data rule: return it so it takes the shared guard. A rule that
+     *  resolves to one colour for every bar is indistinguishable and is harmlessly guarded the same way. */
+    private wcvCache: { cats: unknown; colour: string } | null = null;
+    private wildcardConstantValueColor(): string {
+        const cats = this.categoricalCategories;
+        if (this.wcvCache && this.wcvCache.cats === cats) return this.wcvCache.colour;
+        const colour = this.computeWildcardConstantValueColor();
+        this.wcvCache = { cats, colour };
+        return colour;
+    }
+    private computeWildcardConstantValueColor(): string {
+        const cats = this.categoricalCategories;
+        if (!cats || !this.valueFontColorHelper || cats.values.length === 0) return "";
+        let common = "";
+        for (let i = 0; i < cats.values.length; i++) {
+            const o = cats.objects?.[i];
+            if (!dataViewObjects.getFillColor(o, { objectName: "labelSettings", propertyName: "valueFontColor" })) return "";
+            const c = this.valueFontColorHelper.getColorForMeasure(o, "valueFontColor");
+            if (!c || (common && c.toLowerCase() !== common.toLowerCase())) return "";
+            common = c;
+        }
+        return common;
+    }
+
     private resolveValueFontColor(d: WaterfallBar, customValueColor: string): string {
+        // Forced modes only: Automatic keeps the certified behaviour (per-bar verbatim, totals on the auto ink).
+        const forced = (this.inkCodex || this.codex)?.mode;
+        if (!customValueColor && forced && forced !== "auto") customValueColor = this.wildcardConstantValueColor();
         if (d.categoryIndex >= 0 && this.valueFontColorHelper) {
             const instanceObjects = this.categoricalCategories?.objects?.[d.categoryIndex];
             const rule = dataViewObjects.getFillColor(instanceObjects, {
@@ -1504,6 +1534,7 @@ export class Visual implements IVisual {
             dataViewWildcard.DataViewWildcardMatchingOption.InstancesAndTotals
         );
         lbl.valueFontColor.altConstantSelector = undefined; // card-level constant persistence: swatch edits apply to ALL instances + round-trip into the pane (first-instance binding persisted a row-0-only override); fx rules stay per-instance via the wildcard selector;
+        this.wcvCache = null;
         this.valueFontColorHelper = new ColorHelper(
             this.host.colorPalette,
             { objectName: "labelSettings", propertyName: "valueFontColor" },
